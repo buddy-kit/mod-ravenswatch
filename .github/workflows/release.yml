@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   release:
-    uses: buddy-kit/buddy/.github/workflows/plugin-release.yml@v0.1.0
+    name: Release
+    uses: buddy-kit/buddy/.github/workflows/plugin-release.yml@v-ci-1
     with:
       buddy_ref: v0.1.0
       plugin_id: ravenswatch

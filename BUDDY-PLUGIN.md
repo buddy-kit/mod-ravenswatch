@@ -25,7 +25,7 @@ Supported targets:
 
 The shared Buddy release wrapper generates root `manifest.json`, a uniform `buddy-plugin-ravenswatch-<version>-<target>.zip` for every platform, checksums, and `plugin-release.json`. The host can install from those archives without depending on Ravenswatch-specific package formats. Use the exact immutable Buddy commit or tag; no source checkout is needed at runtime.
 
-The active `.github/workflows/release.yml` invokes `buddy-kit/buddy/.github/workflows/plugin-release.yml@v0.1.0` with the matching immutable `buddy_ref: v0.1.0`. Publish the Buddy source and this SDK tag first, then publish the Ravenswatch source and tag. Manual dispatch builds and tests artifacts without creating a release; an exact plugin-version tag permits release publication. The optional narrowly scoped `BUDDY_READ_TOKEN` secret is needed only if the SDK repository is private. Neither repository has been published by this local setup.
+The active `.github/workflows/release.yml` invokes `buddy-kit/buddy/.github/workflows/plugin-release.yml@v-ci-1` with the separate immutable SDK pin `buddy_ref: v0.1.0`. Publish the Buddy source and this SDK tag first, then publish the Ravenswatch source and tag. Manual dispatch builds and tests artifacts without creating a release; an exact plugin-version tag permits release publication. The optional narrowly scoped `BUDDY_READ_TOKEN` secret is needed only if the SDK repository is private. Neither repository has been published by this local setup.
 
 Original recorder/viewer upstream: [pegasd/mod-ravenswatch-buddy](https://github.com/pegasd/mod-ravenswatch-buddy). The new plugin homepage is [buddy-kit/mod-ravenswatch](https://github.com/buddy-kit/mod-ravenswatch).
 

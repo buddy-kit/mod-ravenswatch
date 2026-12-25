@@ -1,4 +1,4 @@
-name: Verify Ravenswatch plugin
+name: Verify plugin (manual)
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-22.04
+          - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
           - runner: windows-latest
             target: x86_64-pc-windows-msvc
@@ -39,14 +39,14 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup override set stable
           rustup target add "${{ matrix.target }}"
-      - name: Verify original viewer and headless report parser
+      - name: Test viewer & parser
         shell: bash
         working-directory: mod-ravenswatch
         run: |
           cargo check --locked --features desktop,buddy-plugin-ui --target "${{ matrix.target }}"
           cargo check --locked --features report-index --target "${{ matrix.target }}"
           cargo test --locked --features desktop,buddy-plugin-ui --target "${{ matrix.target }}"
-      - name: Verify plugin discovery
+      - name: Check plugin
         shell: bash
         working-directory: mod-ravenswatch
         run: |
