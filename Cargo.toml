@@ -1,0 +1,64 @@
+[package]
+name = "ravenswatch-buddy"
+version = "0.4.1"
+edition = "2024"
+publish = false
+build = "packaging/windows/build-resource.rs"
+
+[features]
+windows-gui = ["desktop"]
+report-index = []
+buddy-plugin-ui = ["desktop", "dep:buddy-plugin-api"]
+desktop = ["dep:sha2","dep:eframe", "dep:libloading", "dep:objc2-game-controller"]
+
+[dependencies]
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"], optional = true }
+chrono = {version = "0.4", default-features = false, features = ["clock", "serde", "wasmbind"]}
+web-time = "1"
+blake3 = { version = "1", features = ["pure"] }
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+fontdue = "0.9"
+bcdec_rs = "0.2.1"
+sha2 = { version = "0.10.9", optional = true }
+memchr = "2"
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+sha2 = "0.10.9"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_UI_Input_XboxController", "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_Diagnostics_Debug", "Win32_System_Memory", "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation", "Win32_UI_Shell", "Win32_System_Com",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs", "process"] }
+x11rb = { version = "0.13", features = ["shape"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+buddy-plugin-api = { path = "../Buddy/rust/plugin-api", optional = true }
+zstd = "0.13"
+signal-hook = "0.3"
+
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "macos")))'.dependencies]
+libloading = {version = "0.8", optional = true}
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSFileManager", "NSPathUtilities", "NSArray", "NSURL", "NSString"] }
+objc2-game-controller = { version = "0.3.2", optional = true, default-features = false, features = [
+    "std", "GCController", "GCControllerAxisInput", "GCControllerButtonInput",
+    "GCControllerDirectionPad", "GCControllerElement", "GCDevice",
+    "GCExtendedGamepad", "GCPhysicalInputProfile",
+] }
+
+[dev-dependencies]
+tempfile = "3"
