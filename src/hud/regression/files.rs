@@ -34,10 +34,20 @@ fn discover(root: &Path, files: &mut BTreeSet<PathBuf>) -> Result<()> {
         Ok(())
     };
     add(&root.join("library"))?;
-    let remote = root.join("devices");
-    if !remote.is_symlink() && remote.is_dir() {
+    for source in ["devices", "paired"] {
+        let remote = root.join(source);
+        if remote.is_symlink() || !remote.is_dir() {
+            continue;
+        }
         for entry in std::fs::read_dir(remote)? {
             let entry = entry?;
+            if source == "paired"
+                && !entry.file_name().to_str().is_some_and(|id| {
+                    id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())
+                })
+            {
+                continue;
+            }
             if entry.file_type()?.is_dir() {
                 add(&entry.path())?;
             }
