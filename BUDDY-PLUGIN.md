@@ -25,7 +25,7 @@ Supported targets:
 
 The shared Buddy release wrapper generates root `manifest.json`, a uniform `buddy-plugin-ravenswatch-<version>-<target>.zip` for every platform, checksums, and `plugin-release.json`. The host can install from those archives without depending on Ravenswatch-specific package formats. Use the exact immutable Buddy commit or tag; no source checkout is needed at runtime.
 
-Both workflows pin the same Buddy source revision for the replication API.
+Both workflows pin Buddy v0.2.0 for plugin API 1. The host can read the packaged buddy-theme.css and buddy-heading.ttf when Ravenswatch is active.
 Keep the reusable release workflow separate from that source pin. Review both
 before tagging. Migration builds have no published version of their own.
 
@@ -88,9 +88,9 @@ through a trusted channel. Keep the private keys in `recording-peers` local.
    on the viewer with its app closed. Use `peers forget ID` to revoke access
    and stop following a device. Previously downloaded files stay local.
 
-Each game has its own identity in this preview. Legacy share and follow permissions stay one-way until upgraded. The gaming device shares original run-*.jsonl and
+Buddy shares a device identity across participating games. Each game needs separate consent. Legacy share and follow permissions stay one-way until upgraded. The gaming device shares original run-*.jsonl and
 run-*.jsonl.zst recordings, including co-op data. It never forwards peer caches,
-save profiles or settings. Older unprefixed files and recovered runs with pause
+or full save profiles. Paired devices can exchange saved chapter summaries. Remote settings edits require an explicit grant on the gaming device. Older unprefixed files and recovered runs with pause
 metadata remain readable in existing caches. Fresh sync skips those formats.
 
 
