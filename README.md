@@ -48,13 +48,9 @@ To uninstall, remove the Buddy launch command from Steam and run `sh ~/Applicati
 The viewer checks the configured game folder, Setup metadata and Steam's
 library list, including libraries on other drives. The Windows builds also
 accept `play`, `bridge` and `overlay` without `--game` for a single detected installation.
-In Settings or the empty Run History, choose **RSMM** with the Buddy mod enabled,
-or **Standalone** for a preview with a supported clean game.
-In combined Buddy the Ravenswatch settings show the current Win32 or Vulkan
-output. If an earlier Buddy HUD is still running with live RSMM data, use
-**Connect HUD** to replace its display for the session without restarting the
-game or opening a second recorder.
-Start the game in Steam within two minutes. Use only one launcher per session.
+In **Settings → Ravenswatch**, select **Launch Ravenswatch** to start through Steam.
+If the game is already open, select **Start Buddy Bridge**.
+Use one launcher per session. **Bridge running** means the recorder is active.
 Bridge diagnostics go to `logs/desktop-bridge.log` in the Buddy data folder.
 
 
@@ -82,7 +78,6 @@ The viewer can open existing libraries without the game. Run History lists files
 - On Windows, the viewer supports Xbox and other XInput-compatible controllers.
 - To use a different local folder, open **Settings → Connections** and select a library or enter a folder path. **All Devices** includes paired recordings and existing cached archives.
 - Paired devices exchange recordings and read-only saved chapter summaries. Restore from the original device’s local library. Use **Rename** in Connections to change your shared name or set a local nickname for a peer.
-- The combined Buddy controls visibility with Alt+D and mouse interaction with Alt+I by default. Change these under **General**. The Bridge can switch renderers when launched through Buddy. Vulkan requires a compatible game session and the Buddy layer. Without an active layer the native window remains available. On Linux, **Auto** follows the launcher. Select **X11** or **Gamescope** to override it for the window renderer.
 
 ## Where Buddy stores your data
 
