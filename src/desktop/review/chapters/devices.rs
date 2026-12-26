@@ -15,12 +15,12 @@ impl Aliases {
                 continue;
             }
             if let Ok(meta) = path.metadata()
-                && let Ok(time) = meta.modified()
+                && let Some(stamp) = file_stamp(path, &meta)
             {
                 candidates
                     .entry((path.file_name(), meta.len()))
                     .or_default()
-                    .push((path, (time, meta.len())));
+                    .push((path, stamp));
             }
         }
         let mut skip = std::collections::HashSet::new();
@@ -29,7 +29,9 @@ impl Aliases {
         for copies in candidates.values().filter(|v| v.len() > 1) {
             let mut seen = std::collections::HashSet::new();
             for &(path, stamp) in copies {
-                let key = if let Some((old, hash)) = self.0.get(path)
+                let key = if let Some(hash) = stamp.3 {
+                    hash
+                } else if let Some((old, hash)) = self.0.get(path)
                     && *old == stamp
                 {
                     *hash

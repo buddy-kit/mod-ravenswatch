@@ -975,7 +975,24 @@ impl Progress {
     }
 }
 
-type FileStamp = (SystemTime, u64);
+type FileStamp = (SystemTime, u64, Option<SystemTime>, Option<blake3::Hash>);
+
+fn file_stamp(path: &Path, meta: &std::fs::Metadata) -> Option<FileStamp> {
+    // A short chapter or sidecar can be rewritten within one timestamp tick.
+    // Keep normal gameplay recordings on the metadata-only path.
+    const LIMIT: u64 = 8192;
+    let digest = if meta.is_file() && meta.len() <= LIMIT {
+        let mut bytes = [0; LIMIT as usize];
+        std::fs::File::open(path)
+            .and_then(|mut file| file.read_exact(&mut bytes[..meta.len() as usize]))
+            .ok()
+            .map(|()| blake3::hash(&bytes[..meta.len() as usize]))
+    } else {
+        None
+    };
+    Some((meta.modified().ok()?, meta.len(), meta.created().ok(), digest))
+}
+
 type Loaded = std::result::Result<Vec<Arc<Run>>, String>;
 type Cached = (FileStamp, [Option<FileStamp>; 2], Loaded, Option<Notice>);
 
@@ -1034,7 +1051,7 @@ fn read_changes(files: &mut [Pending]) {
 fn dependencies(path: &Path) -> [Option<FileStamp>; 2] {
     let stamp = |p: PathBuf| {
         let m = p.metadata().ok()?;
-        Some((m.modified().ok()?, m.len()))
+        file_stamp(&p, &m)
     };
     if path.extension().is_some_and(|ext| ext == "ob") {
         [
@@ -1069,7 +1086,7 @@ impl Index {
                     && data.as_ref().is_ok_and(|runs| !runs.is_empty())
                     && path
                         .metadata()
-                        .is_ok_and(|m| m.len() == stamp.1 && m.modified().ok() == Some(stamp.0))
+                        .is_ok_and(|m| file_stamp(path, &m) == Some(*stamp))
             })
     }
 
@@ -1119,8 +1136,7 @@ impl Index {
         let mut pending = Vec::new();
         for p in paths {
             let Ok(m) = p.metadata() else { continue };
-            let Ok(time) = m.modified() else { continue };
-            let stamp = (time, m.len());
+            let Some(stamp) = file_stamp(&p, &m) else { continue };
             let deps = dependencies(&p);
             if self
                 .files
