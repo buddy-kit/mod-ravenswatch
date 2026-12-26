@@ -106,6 +106,8 @@ with tarfile.open(out / sys.argv[2], 'w:gz') as archive:
     archive.addfile(info, io.BytesIO(manifest))
     archive.add("buddy-window.json", filter=public)
     archive.add("data/app-icon.png", arcname="buddy-icon.png", filter=public)
+    archive.add("buddy-theme.css", filter=public)
+    archive.add("data/germania-one/GermaniaOne-Regular.ttf", arcname="buddy-heading.ttf", filter=public)
     for notice in ("ThirdPartyNotices.txt", "HostNotices.txt", "VulkanNotices.txt"):
         archive.add(out / notice, arcname="licenses/" + notice, filter=public)
     archive.add('data/germania-one/OFL.txt', arcname='licenses/GermaniaOne-OFL.txt', filter=public)

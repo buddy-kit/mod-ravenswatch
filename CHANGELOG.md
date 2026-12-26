@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Desktop** — Manage games uses the Ravenswatch colors and heading font in Buddy versions with picker theme support.
+
 - **Desktop + In-game** — Adjust overlay opacity, size and position reset from Ravenswatch settings. SteamOS players can select Vulkan for in-game rendering. Automatic keeps the native overlay. Apply changes and restart the game.
 
 - **Desktop** — Buddy shows the golden raven while Ravenswatch is active, including in the macOS Dock. The window title changes to Buddy · Ravenswatch.

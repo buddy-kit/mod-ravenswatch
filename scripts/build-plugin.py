@@ -57,6 +57,8 @@ def build(target: str, stage: Path) -> None:
                        env={**os.environ, "BUDDY_HOST_MANIFEST": manifest})
     icon = "app-icon-macos.png" if target.endswith("-apple-darwin") else "app-icon.png"
     shutil.copy2(ROOT / "data" / icon, stage / "buddy-icon.png")
+    shutil.copy2(ROOT / "buddy-theme.css", stage)
+    shutil.copy2(ROOT / "data/germania-one/GermaniaOne-Regular.ttf", stage / "buddy-heading.ttf")
     for name in ("README.md", "CHANGELOG.md", "buddy-window.json"):
         shutil.copy2(ROOT / name, stage / name)
 
