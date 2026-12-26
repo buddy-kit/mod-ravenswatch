@@ -31,7 +31,7 @@ before tagging. Migration builds have no published version of their own.
 
 ## SteamOS preview installer
 
-Check out the pinned Buddy revision in the sibling directory `../Buddy`. Run `bash package.sh` with the Linux x86-64 Rust target and linker configured. Copy the generated `.desktop` file from the Cargo target directory to the SteamOS desktop. Make it executable, open it in Desktop Mode and follow the prompts. Leave Steam running to request a shortcut, then exit Steam when prompted to update launch options.
+Check out the pinned Buddy revision in the sibling directory `../Buddy`. Run `bash package.sh` with the Linux x86-64 Rust target and linker configured. Copy the generated `.desktop` file from the Cargo target directory to the SteamOS desktop. Make it executable, open it in Desktop Mode and follow the prompts. Leave Steam running. Setup uses the existing local Steam UI when available and offers a copyable launch command otherwise. Decky is optional.
 
 The installer puts Buddy and the plugin in `~/Applications/ravenswatch-buddy`. The host discovers the same files through a version link under `$XDG_DATA_HOME/buddy/platform-v1/plugins/ravenswatch` (defaults to `~/.local/share` for the data root). It leaves other games and recording libraries alone. Use the installed `uninstall.sh` to remove this bundle. Remove the non-Steam shortcut in Steam afterwards.
 
