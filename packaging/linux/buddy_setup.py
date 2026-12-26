@@ -26,7 +26,7 @@ STATE = APP / ".buddy-install.json"
 PENDING = APP / ".steam-requested"
 PLUGIN = DATA / "buddy/platform-v1/plugins/ravenswatch"
 FILES = (
-    "buddy", "manifest.json", "buddy-window.json", "licenses/HostNotices.txt",
+    "buddy", "manifest.json", "buddy-window.json", "buddy-icon.png", "licenses/HostNotices.txt",
     "ravenswatch-buddy", "viewer.sh", "steam.sh",
     "install.sh", "uninstall.sh", "buddy_setup.py", "steam_art.py", "launch_options.py", "steam_live.py",
     "README.md", "CHANGELOG.md", "licenses/ThirdPartyNotices.txt", "licenses/GermaniaOne-OFL.txt",

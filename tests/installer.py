@@ -164,6 +164,8 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
             self.assertTrue(os.access(self.app / "buddy", os.X_OK))
             self.assertIn("exec ./buddy", (self.app / "viewer.sh").read_text())
             self.assertTrue((active / "buddy-window.json").is_file())
+            self.assertEqual((active / "buddy-icon.png").read_bytes(),
+                             (active / "artwork/icon.png").read_bytes())
             manifest = json.loads((active / "manifest.json").read_text())
             self.assertEqual(manifest["version"], active.name)
             self.assertEqual(manifest["target"], "x86_64-unknown-linux-gnu")
