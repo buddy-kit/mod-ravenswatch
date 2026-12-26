@@ -2,60 +2,31 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
+Ravenswatch runs inside Buddy 0.2.0. Follow live runs from another device, revisit saved chapters and switch games in one window.
+
 ### Added
 
-- **Desktop** — Manage games uses the Ravenswatch colors and heading font in Buddy versions with picker theme support.
-
-- **Desktop + In-game** — Adjust overlay opacity, size and position reset from Ravenswatch settings. SteamOS players can select Vulkan for in-game rendering. Automatic keeps the native overlay. Apply changes and restart the game.
-
-- **Desktop** — Buddy shows the golden raven while Ravenswatch is active, including in the macOS Dock. The window title changes to Buddy · Ravenswatch.
-
-- **Desktop** — Reuse trusted Buddy devices without another pairing code. Enable Ravenswatch sync on both devices. Each game keeps separate sharing and editing permissions. Forget removes the device across participating games on this computer.
-
-- **Desktop** — Choose a device in Run History or Saved Games with either bumper, Page Up or Page Down, or the header menu. Buddy remembers the choice and keeps synced libraries available offline. All Devices still joins chapters across devices.
-
-- **Desktop** — Pair two devices with one code. Check the requesting device’s name and ID, then accept or decline in Connections. Update both viewers before pairing.
-
-- **Installer** — The offline SteamOS installer now includes Buddy Kit, the Ravenswatch plugin and the in-game overlay. Existing recordings and backups stay in place.
-
-- **Desktop** — Pair devices with five-minute codes, name them and control replay sharing in Settings. On Mac, press ⌘, to open Settings.
-
-- **Desktop + In-game** — Buddy Kit can open the Ravenswatch plugin and follow live and completed recordings from a trusted gaming device.
+- **Desktop** — Pair two devices with a five-minute code and approve the request on the other device. Reuse trusted devices with separate permissions for each game. [#18](https://github.com/buddy-kit/mod-ravenswatch/pull/18) [#21](https://github.com/buddy-kit/mod-ravenswatch/pull/21)
+- **Desktop** — Follow live recordings and saved chapter summaries both ways. Upgrade older connections with **Pair both ways** on both devices. Full save profiles and restoration stay on the original device. [#10](https://github.com/buddy-kit/mod-ravenswatch/pull/10)
+- **Desktop** — Choose a device or join chapters across devices in **All Devices**. New transfers use Buddy networking. Existing offline caches remain readable. [#19](https://github.com/buddy-kit/mod-ravenswatch/pull/19)
+- **Desktop** — Enable remote Bridge edits on the gaming device, then apply settings from a paired viewer. [#14](https://github.com/buddy-kit/mod-ravenswatch/pull/14)
+- **Desktop + In-game** — Adjust overlay size and opacity or reset its position. SteamOS offers Vulkan alongside the default native overlay. [#26](https://github.com/buddy-kit/mod-ravenswatch/pull/26)
 
 ### Changed
 
-- **Desktop + In-game** — Solo Save & Quit backups start enabled on new installations. Existing opt-outs are respected. Choose 10, 50 or 100 runs and 5, 10 or 20 saved games inline, or keep Unlimited. Existing limits remain until changed.
-- **Desktop** — General now explains the selected preference and labels preview builds “Include beta versions”.
-
-- **Desktop** — Controls uses the game's Page Up and Page Down icons for tabs and devices. About no longer repeats shortcuts.
-
-- **Installer** — SteamOS installs Buddy in `~/Applications/buddy` and keeps Ravenswatch in the versioned plugin library. When upgrading an earlier preview, uninstall the old preview and update Steam’s launch command.
-
-- **Desktop** — Default device names omit network suffixes such as `.lan`. Custom names and nicknames stay unchanged.
-
-- **Desktop** — Larger settings tab hints use the game’s controller icons when available and match Help.
-
-- **Desktop** — Pairing now syncs runs and saved chapter summaries both ways. Upgrade existing one-way connections with **Pair both ways** on both devices. Full profiles and restore stay on the original device.
-- **Desktop** — Connections shows device names and lets you rename this device or give a peer a local nickname. All Devices keeps local Bridge settings available on gaming PCs.
-
-- **Desktop** — Settings now sits alongside Run History and Saved Games. Use triggers to switch pages and bumpers to move between General, Connections and Ravenswatch. Pairing is visible in Connections. Adjust scale and preview releases in General.
-
-- **Installer** — Steam’s library banner keeps the raven closer to the center on narrow displays. Custom artwork stays in place.
-
-- **Installer** — SteamOS setup shows checkboxes for optional components when Zenity is available.
-
-- **Desktop** — Open fullscreen in SteamOS Gaming Mode and size the interface for the actual display.
-
-- **Installer** — Keep Steam open during SteamOS setup. Buddy verifies launch options through Steam when available and offers a copyable command otherwise.
-
-- **Desktop** — Buddy opens the last game directly in one window. Return from Settings without losing the selected run, timeline position or search.
-
-- **Desktop** — All Devices reads paired recordings and existing offline caches. New transfers use Buddy networking. Manage saves and Bridge settings on the gaming device.
+- **Installer** — Install through Buddy’s game catalog. Keep your game launcher. Plugin archives alone do not configure launch options. The separate SteamOS setup uses ~/Applications/buddy and can keep Steam open. [#5](https://github.com/buddy-kit/mod-ravenswatch/pull/5) [#23](https://github.com/buddy-kit/mod-ravenswatch/pull/23)
+- **Desktop** — Buddy opens the last game directly. The window icon and game picker follow Ravenswatch’s theme. [#22](https://github.com/buddy-kit/mod-ravenswatch/pull/22) [#28](https://github.com/buddy-kit/mod-ravenswatch/pull/28)
+- **Desktop** — Switch pages with triggers and settings tabs or devices with bumpers. Gaming Mode opens fullscreen. [#9](https://github.com/buddy-kit/mod-ravenswatch/pull/9)
+- **Desktop + In-game** — Solo Save & Quit backups default to on for new installs. Existing opt-outs and limits remain intact. Keep 10, 50 or 100 runs and 5, 10 or 20 saves, or leave both unlimited. Restoring replaces the whole profile, including permanent progression. [#25](https://github.com/buddy-kit/mod-ravenswatch/pull/25)
 
 ### Fixed
 
-- **In-game** — Clear the native Gamescope overlay when Vulkan takes over so the startup message does not linger.
-- **Desktop** — Show the restart reminder only for changed settings during play. Apply uses the controller icon and names the device only for remote edits.
+- **In-game** — Clear the frozen startup message when Vulkan takes over. [#27](https://github.com/buddy-kit/mod-ravenswatch/pull/27)
+- **Desktop** — Show restart reminders only for changed settings during play. [#27](https://github.com/buddy-kit/mod-ravenswatch/pull/27)
+
+[Full comparison](https://github.com/buddy-kit/mod-ravenswatch/compare/ddb1f0f1ee5f151d3e5338ab3d0ef5d2a63fcd49...v0.5.0)
 
 ## [0.4.2] - 2026-12-26
 
@@ -252,7 +223,8 @@ Windows x64 support debuts in this release with an experimental installer and a 
 - **Installer** — Drag-to-install disk image for Apple silicon Macs.
 - **Desktop + In-game** — Opt-in chapter backups, local whole-profile recovery, and separate retention settings for runs and saves.
 
-[Unreleased]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/buddy-kit/mod-ravenswatch/compare/ddb1f0f1ee5f151d3e5338ab3d0ef5d2a63fcd49...v0.5.0
 [0.4.2]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.3.0...v0.4.0
