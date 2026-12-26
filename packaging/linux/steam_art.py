@@ -1,11 +1,13 @@
 """Read Steam's shortcut IDs. All shortcut writes go through SteamOS."""
 from pathlib import Path
+import hashlib
 import shutil
 import struct
 import subprocess
 import time
 
 NAME = "Ravenswatch Buddy"
+OLD_HERO = "3c5271c53e91afcd60961a20173d49d7ebbb98435c214ae6d198b5115d1140a3"
 ART = {"portrait.jpg": "p.jpg", "landscape.jpg": ".jpg", "hero.jpg": "_hero.jpg",
        "icon.png": "_icon.png"}
 
@@ -91,6 +93,9 @@ def sync(config, app, desktop, remove=False):
         if remove:
             if dest.is_file() and src.exists() and dest.read_bytes() == src.read_bytes():
                 dest.unlink()
+        elif (source == "hero.jpg" and dest.is_file() and not dest.is_symlink()
+              and hashlib.sha256(dest.read_bytes()).hexdigest() == OLD_HERO):
+            shutil.copyfile(src, dest)
         elif not any(dest.with_suffix(ext).exists() for ext in (".png", ".jpg", ".jpeg", ".webp")):
             # Do not replace custom artwork.
             shutil.copyfile(src, dest)
