@@ -152,6 +152,15 @@ mod tests {
         assert!(!valid(&data));
     }
     #[test]
+    fn use_short_hostnames_unless_the_owner_set_a_name() {
+        let dir = crate::library::tests::Temp::new();
+        assert!(!local(&dir.0).contains('.'));
+        fs::write(dir.0.join("device-name.txt"), "Living Room.2").unwrap();
+        let data = export(&dir.0.join("library/recordings")).unwrap();
+        assert_eq!(serde_json::from_slice::<Catalog>(&data).unwrap().name, "Living Room.2");
+    }
+
+    #[test]
     fn share_only_local_checkpoints_and_keep_peer_names_out_of_profiles() {
         let dir = crate::library::tests::Temp::new();
         let root = &dir.0;
