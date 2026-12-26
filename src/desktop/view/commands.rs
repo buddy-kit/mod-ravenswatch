@@ -17,12 +17,12 @@ enum Action {
     Change,
     Apply,
     Select,
-    Forget,
+    Sections,
     Back,
     Cancel,
     Confirm,
 }
-const SETTINGS: &[Action] = &[Pages, Setting, Change, Select, Apply, Forget, Scroll, Back];
+const SETTINGS: &[Action] = &[Pages, Sections, Setting, Change, Select, Apply, Scroll, Back];
 const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, Favorite, Scroll];
 const SAVES: &[Action] = &[Pages, Browse, Inspect, Restore, Favorite, Scroll];
 fn actions_for(tab: Tab, local_restore: bool) -> &'static [Action] {
@@ -109,7 +109,7 @@ impl Action {
             Confirm => ("OK", a, if pad { &[0] } else { &[17] }),
             Back => ("Back", b, if pad { &[1] } else { &[0] }),
             Select => ("Select / connect", a, if pad { &[0] } else { &[17] }),
-            Forget => ("Forget device", y, if pad { &[3] } else { &[0] }),
+            Sections => ("Settings tabs", device.bumpers(), &[]),
             Apply => ("Apply", x, if pad { &[2] } else { &[0] }),
             Latest => ("Latest event", a, if pad { &[0] } else { &[17] }),
             Favorite => ("Favorite", y, if pad { &[3] } else { &[0] }),
@@ -302,7 +302,7 @@ impl App {
                             keycaps(
                                 p,
                                 rect.left_center() + vec2(52., 0.),
-                                texture,
+                                if action == Sections { None } else { texture },
                                 device,
                                 hint,
                                 keys,
