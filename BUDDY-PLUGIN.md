@@ -37,7 +37,7 @@ The installer puts Buddy and the plugin in `~/Applications/ravenswatch-buddy`. T
 
 ## Native window preview
 
-The native package includes `buddy-window.json`. With the pinned SDK the last installed game opens directly. A single installed game needs no chooser. Use **Settings → General → Manage games** to switch, or the crest when multiple games are available. Returning from game management keeps the current viewer alive. Native window requests add clipboard output, repaint scheduling and close negotiation. The older Render protocol remains available.
+The native package includes `buddy-window.json` and `buddy-icon.png`. Buddy uses the macOS-specific raven for the running Dock tile and the standard raven for other native windows. With the pinned SDK the last installed game opens directly. A single installed game needs no chooser. Use **Settings → General → Manage games** to switch, or the crest when multiple games are available. Returning from game management keeps the current viewer alive. Native window requests add clipboard output, repaint scheduling and close negotiation. The older Render protocol remains available.
 
 ## Settings
 
