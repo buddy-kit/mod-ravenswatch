@@ -94,12 +94,28 @@ pub enum Archive {
     Saves,
 }
 
+impl Archive {
+    pub(crate) fn limits(&self) -> &'static [u8] {
+        match self {
+            Self::Runs => &[10, 50, 100, 0],
+            Self::Saves => &[5, 10, 20, 0],
+        }
+    }
+
+    pub(crate) fn accepts(&self, n: u8) -> bool {
+        // Preserve older policies until the player chooses another limit.
+        self.limits().contains(&n) || matches!(n, 0 | 5 | 20 | 50)
+    }
+}
+
 pub fn trim(root: &Path, archive: Archive, row: &Row) -> Result<()> {
     let (folder, key) = match archive {
         Archive::Runs => ("recordings", "keep_runs"),
         Archive::Saves => ("checkpoints", "keep_saves"),
     };
-    let Some(limit @ (5 | 20 | 50)) = row.get(key).and_then(|n| n.as_u64()) else {
+    let Some(limit) = row.get(key).and_then(|n| n.as_u64())
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|&n| n != 0 && archive.accepts(n)) else {
         return Ok(());
     };
     let dir = root.join(folder);
@@ -849,11 +865,14 @@ pub(crate) mod tests {
         .unwrap();
         let mut row = Row::new();
         row.insert("keep_saves".into(), 5.into());
-        for n in [0, 1, 10, 100, 500] {
+        for n in [0, 1, 11, 100, 500, 266] {
             row.insert("keep_runs".into(), n.into());
             trim(&tmp.0, Archive::Runs, &row).unwrap();
         }
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 14);
+        row.insert("keep_runs".into(), 10.into());
+        trim(&tmp.0, Archive::Runs, &row).unwrap();
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 13);
         row.insert("keep_runs".into(), 5.into());
         trim(&tmp.0, Archive::Runs, &row).unwrap();
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 8);

@@ -209,7 +209,7 @@ impl Desktop {
                 };
                 ui.horizontal_wrapped(|ui| {
                     ui.label(tr("Keep runs", "Хранить забегов"));
-                    for value in [0_u8, 5, 20, 50] {
+                    for &value in crate::library::Archive::Runs.limits() {
                         ui.selectable_value(
                             &mut self.editor.draft.keep_runs,
                             value,
@@ -219,7 +219,7 @@ impl Desktop {
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label(tr("Keep saves", "Хранить копий"));
-                    for value in [0_u8, 5, 20, 50] {
+                    for &value in crate::library::Archive::Saves.limits() {
                         ui.selectable_value(
                             &mut self.editor.draft.keep_saves,
                             value,

@@ -1,6 +1,6 @@
 //! Per-device settings. Capture one policy at game launch so cleanup cannot
 //! change underneath a running session.
-use crate::Result;
+use crate::{Result, library::Archive};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -45,9 +45,7 @@ impl Preferences {
     }
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         let value: Self = serde_json::from_slice(bytes)?;
-        if ![value.keep_runs, value.keep_saves]
-            .iter()
-            .all(|n| matches!(n, 0 | 5 | 20 | 50))
+        if !Archive::Runs.accepts(value.keep_runs) || !Archive::Saves.accepts(value.keep_saves)
         {
             return Err("Invalid Bridge retention limit".into());
         }
