@@ -53,9 +53,9 @@ fn reply(peer: &str, data: &[u8]) -> Result<Vec<u8>> {
     let response = if cfg!(target_os = "macos") {
         Response::Viewer
     } else {
-        let dir = crate::paths::current().map_err(|e| anyhow!("{e}"))?.config;
+        let dir = &crate::paths::current().map_err(|e| anyhow!("{e}"))?.config;
         handle(
-            &dir,
+            dir,
             serde_json::from_slice(data)?,
             replica()?.settings_editors().contains(peer),
             cfg!(target_os = "linux"),

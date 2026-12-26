@@ -1,5 +1,5 @@
-pub(crate) mod settings;
 //! Temporary native adapter until the Buddy host exposes recording RPC.
+pub(crate) mod settings;
 pub(crate) mod catalog;
 use crate::plugin;
 use anyhow::{Result, anyhow, bail, ensure};

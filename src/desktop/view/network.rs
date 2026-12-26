@@ -7,7 +7,7 @@ use std::{collections::BTreeSet, thread::JoinHandle, time::Duration};
 pub(in crate::desktop) struct Network {
     loaded: bool,
     readers: BTreeSet<String>,
-    paired: BTreeSet<String>,
+    pub(super) paired: BTreeSet<String>,
     confirmed: BTreeSet<String>,
     editors: BTreeSet<String>,
     checked: Option<Instant>,

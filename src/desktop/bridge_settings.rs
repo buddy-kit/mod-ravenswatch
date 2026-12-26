@@ -39,6 +39,12 @@ impl Source {
 
 #[derive(Default)]
 pub(super) struct Editor {
+    pub remote: Option<String>,
+    pub read_only: bool,
+    #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+    pub task: Option<std::thread::JoinHandle<anyhow::Result<crate::peers::settings::Response>>>,
+    #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+    pub screenshots: bool,
     pub runtime: Runtime,
     pub checked: Option<web_time::Instant>,
     pub compatibility: Option<&'static str>,
