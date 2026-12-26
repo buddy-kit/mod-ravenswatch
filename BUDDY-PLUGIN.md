@@ -29,7 +29,15 @@ Both workflows pin the same Buddy source revision for the replication API.
 Keep the reusable release workflow separate from that source pin. Review both
 before tagging. Migration builds have no published version of their own.
 
+## Native window preview
+
+The native package includes `buddy-window.json`. With the pinned SDK the last installed game opens directly. A single installed game needs no chooser. Use **Settings → Manage games** to switch, or the crest when multiple games are available. Returning from game management keeps the current viewer alive. Native window requests add clipboard output, repaint scheduling and close negotiation. The older Render protocol remains available.
+
 ## Recording sync preview
+
+In Settings, open **Manage libraries** if collapsed. Under **Device sync**, copy each public ID to the other device. On the gaming machine enter the viewer ID and confirm **Share**. On the viewer enter the gaming machine ID, choose **Follow** and open **All Devices**. Names are local labels. To revoke access select **Forget** on the sharing device. Downloaded runs stay available offline.
+
+### Command line
 
 Use the SDK checkout pinned in `.github/workflows/ci.yml` at `../Buddy`.
 Build with `cargo build --locked --features buddy-plugin-ui`.
@@ -49,7 +57,7 @@ access to your recordings. The gaming device shares original run-*.jsonl and
 run-*.jsonl.zst recordings, including co-op data. It never forwards peer caches,
 save profiles or settings. Older unprefixed files and recovered runs with pause
 metadata remain readable in existing caches. Fresh sync skips those formats.
-Device pairing in the new host UI and controller navigation are pending.
+Short invitation codes and discovery are pending.
 
 Original recorder/viewer upstream: [pegasd/mod-ravenswatch-buddy](https://github.com/pegasd/mod-ravenswatch-buddy). The new plugin homepage is [buddy-kit/mod-ravenswatch](https://github.com/buddy-kit/mod-ravenswatch).
 
