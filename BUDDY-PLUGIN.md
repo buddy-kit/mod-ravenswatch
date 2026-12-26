@@ -35,7 +35,15 @@ The native package includes `buddy-window.json`. With the pinned SDK the last in
 
 ## Recording sync preview
 
-In Settings, open **Manage libraries** if collapsed. Under **Device sync**, copy each public ID to the other device. On the gaming machine enter the viewer ID and confirm **Share**. On the viewer enter the gaming machine ID, choose **Follow** and open **All Devices**. Names are local labels. To revoke access select **Forget** on the sharing device. Downloaded runs stay available offline.
+Open **Settings → Device sync** on both devices. Expand **Manage libraries** if needed.
+
+1. Choose **Show pairing code** on each device. Exchange the codes privately. Each lasts five minutes.
+2. On the gaming device, enter the viewer’s code and select **Pair device**. Choose **Share** and confirm to allow access to live and recorded runs.
+3. On the viewer, enter the gaming device’s code and select **Pair device → Follow**. Open **All Devices** to see synced runs.
+
+Codes accept eight letters or digits, with or without the middle hyphen. Creating a code publishes a temporary signed lookup record on the public Mainline DHT. Lookup requires internet access. Neither step grants access on its own. If lookup is unavailable, use the command line below.
+
+Names are local labels. Existing pairings survive code expiry and upgrades. To revoke access select **Forget** on the sharing device. Downloaded runs stay available offline.
 
 ### Command line
 

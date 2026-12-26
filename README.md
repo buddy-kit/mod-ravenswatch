@@ -6,7 +6,7 @@ An unofficial in-game overlay and desktop run viewer for Ravenswatch. Get sugges
 
 Launch Ravenswatch with the installed SteamOS launch option or the Windows **Ravenswatch with Buddy** shortcut. The Rust Buddy Bridge runs alongside the game, feeds the HUD and archives runs independently of the desktop window. The viewer can stay closed, including on Steam Deck.
 
-The Buddy Kit preview uses [device pairing](BUDDY-PLUGIN.md#recording-sync-preview) to follow live and completed recordings. Select **All Devices** in the viewer. Open **Settings → Device sync** to exchange IDs. The standalone installers below describe the previous distribution.
+The Buddy Kit preview uses [device pairing](BUDDY-PLUGIN.md#recording-sync-preview) to follow live and completed recordings. Select **All Devices** in the viewer. Open **Settings → Device sync** to exchange eight-character pairing codes. The standalone installers below describe the previous distribution.
 
 ## Standalone Bridge
 
