@@ -55,6 +55,10 @@ Open **Settings → Connections** on both devices.
 2. On the other device enter the code and choose **Pair device**, then **Confirm pairing**. Check that the short ID on both screens matches. Choose **Accept** on the first device. Decline any unexpected request.
 3. In Run History or Saved Games, open the device menu with either bumper, Page Up, Page Down or a click. Use the D-pad or arrows to move, confirm to select, or Back to cancel.
 
+If a device already appears as **Trusted**, choose **Enable sync** and **Confirm sync** on both machines instead of exchanging codes. This shares Ravenswatch data only. Other games must enable their own sync and editing permissions. **Forget** removes trust and access across participating Buddy games on this computer. Downloaded runs stay on disk.
+
+The viewer and Bridge use the same per-user Buddy device registry. The first launch imports the existing Ravenswatch identity and grants once. A conflicting identity stops migration so neither key is overwritten. Portable installations and custom `RW_BUDDY_HOME` folders keep their own registry. Each game still runs its own sync worker. Only one game can use the shared identity at a time.
+
 Choose **All Devices** to join chapters played on different machines. Choose one device to see only its runs and saved chapters. Paired libraries appear after the first recording or saved chapter arrives and remain available offline. Buddy remembers your selection across launches and renames. The Mac acts as a viewer and has no local game entry. **Manage devices…** opens Connections.
 
 **Rename** beside this device changes the name other paired computers see. Rename a peer to give it a local nickname. Clear the nickname to use its shared name again. Neither action changes the operating system hostname or pairing ID.
