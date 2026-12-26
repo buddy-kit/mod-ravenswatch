@@ -84,7 +84,7 @@ impl Run {
                 None => local,
                 Some(id) if labels.contains_key(id) => labels[id].as_str(),
                 Some(id) if id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {
-                    &id[..10]
+                    "Archived device"
                 }
                 Some(id) => id,
             };

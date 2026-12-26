@@ -41,7 +41,7 @@ impl App {
             .device_names
             .get(id)
             .cloned()
-            .unwrap_or_else(|| format!("Device · {}", &id[..8]));
+            .unwrap_or_else(|| "New device".into());
         let rows = if self.editor.screenshots { 5 } else { 4 };
         self.setting = self
             .setting
