@@ -20,14 +20,14 @@ DATA = Path(os.environ.get("XDG_DATA_HOME", ""))
 if not DATA.is_absolute():
     DATA = Path.home() / ".local/share"
 CLI = Path.home() / ".local/bin/ravenswatch-buddy"
-APP = Path.home() / "Applications/ravenswatch-buddy"
-ENTRY = DATA / "applications/ravenswatch-buddy.desktop"
+APP = Path.home() / "Applications/buddy"
+ENTRY = DATA / "applications/buddy.desktop"
 STATE = APP / ".buddy-install.json"
 PENDING = APP / ".steam-requested"
 PLUGIN = DATA / "buddy/platform-v1/plugins/ravenswatch"
+GAME_FILES = ("manifest.json", "buddy-window.json", "buddy-icon.png", "ravenswatch-buddy")
 FILES = (
-    "buddy", "manifest.json", "buddy-window.json", "buddy-icon.png", "licenses/HostNotices.txt",
-    "ravenswatch-buddy", "viewer.sh", "steam.sh",
+    "buddy", "licenses/HostNotices.txt", "viewer.sh", "steam.sh",
     "install.sh", "uninstall.sh", "buddy_setup.py", "steam_art.py", "launch_options.py", "steam_live.py",
     "README.md", "CHANGELOG.md", "licenses/ThirdPartyNotices.txt", "licenses/GermaniaOne-OFL.txt",
     *("artwork/" + name for name in steam_art.ART),
@@ -73,17 +73,17 @@ def desktop():
 def install_files(managed):
     if not managed and any((APP / name).exists() for name in FILES):
         raise ValueError(f"Setup would overwrite files in {APP}. Move them aside before setup.")
-    for name in FILES:
+    for name in FILES + GAME_FILES:
         if not (SOURCE / name).is_file():
             raise ValueError(f"Missing package file {name}. Extract the whole Linux archive.")
     for name in FILES:
         if (APP / name).parent.is_symlink():
             raise ValueError(f"Unexpected linked installation directory for {name}.")
-        executable = name.endswith(".sh") or name in ("buddy", "ravenswatch-buddy")
+        executable = name.endswith(".sh") or name == "buddy"
         write(APP / name, (SOURCE / name).read_bytes(), 0o755 if executable else 0o644)
 
 
-def plugin_link(version):
+def plugin_dir(version):
     if not isinstance(version, str) or not version or Path(version).name != version or version in (".", ".."):
         raise ValueError("Invalid plugin version.")
     return PLUGIN / version
@@ -92,29 +92,42 @@ def plugin_link(version):
 def unregister(version):
     if not version:
         return
-    link = plugin_link(version)
-    if link.is_symlink() and link.readlink() == APP:
-        active = PLUGIN / "active"
-        if active.is_file() and not active.is_symlink() and active.read_text().strip() == version:
-            active.unlink()
-        link.unlink()
+    link = plugin_dir(version)
+    if link.is_symlink() or not link.is_dir() or not (link / ".buddy-bundle").is_file():
+        return
+    active = PLUGIN / "active"
+    if active.is_file() and not active.is_symlink() and active.read_text().strip() == version:
+        active.unlink()
+    for name in (*GAME_FILES, ".buddy-bundle"):
+        (link / name).unlink(missing_ok=True)
+    for folder in (link, PLUGIN):
         with contextlib.suppress(OSError):
-            PLUGIN.rmdir()
+            folder.rmdir()
 
 
 def install_plugin(state):
     version = json.loads((SOURCE / "manifest.json").read_text())["version"]
-    link = plugin_link(version)
+    link = plugin_dir(version)
     active = PLUGIN / "active"
-    if (link.is_symlink() and link.readlink() != APP) or (not link.is_symlink() and link.exists()):
+    bridge = APP / "ravenswatch-buddy"
+    if link.is_symlink() or (link.exists() and (
+            state.get("plugin") != version or not (link / ".buddy-bundle").is_file())):
         raise ValueError("This Ravenswatch version is already managed by another installer.")
+    if bridge.is_symlink() or bridge.exists():
+        if not state.get("plugin") or not bridge.is_symlink() or bridge.readlink() != plugin_dir(state["plugin"]) / bridge.name:
+            raise ValueError("Existing game launcher differs.")
     if active.is_symlink() or (active.exists() and active.read_text().strip() not in
                                (version, state.get("plugin"))):
         raise ValueError("Another Ravenswatch plugin is active. Remove it before installing.")
     install_files(state.get("installed"))
-    PLUGIN.mkdir(parents=True, exist_ok=True)
-    if not link.is_symlink():
-        link.symlink_to(APP, target_is_directory=True)
+    link.mkdir(parents=True, exist_ok=True)
+    for name in GAME_FILES:
+        write(link / name, (SOURCE / name).read_bytes(), 0o755 if name == bridge.name else 0o644)
+    write(link / ".buddy-bundle", version.encode())
+    with tempfile.TemporaryDirectory(dir=APP) as tmp:
+        staged = Path(tmp) / bridge.name
+        staged.symlink_to(link / bridge.name)
+        staged.replace(bridge)
     write(active, version.encode())
     if state.get("plugin") != version:
         unregister(state.get("plugin"))
@@ -122,6 +135,9 @@ def install_plugin(state):
 
 
 def remove_files(state):
+    bridge = APP / "ravenswatch-buddy"
+    if state.get("plugin") and bridge.is_symlink() and bridge.readlink() == plugin_dir(state["plugin"]) / bridge.name:
+        bridge.unlink()
     unregister(state.get("plugin"))
     config = state.get("steam")
     if config and Path(config) in steam_art.accounts() and state.get("artwork"):

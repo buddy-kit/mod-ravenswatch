@@ -34,8 +34,8 @@ class Setup(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         home = self.home = Path(temp.name) / "Test Player"
         data = home / ".local/share"
-        self.app = home / "Applications/ravenswatch-buddy"
-        self.desktop = data / "applications/ravenswatch-buddy.desktop"
+        self.app = home / "Applications/buddy"
+        self.desktop = data / "applications/buddy.desktop"
         self.config = data / "Steam/userdata/42/config"
         self.config.mkdir(parents=True)
         self.game = home / "SD Card/steamapps/common/Ravenswatch"
@@ -160,20 +160,28 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
         for _ in range(2):
             self.command("--desktop")
             active = plugin / (plugin / "active").read_text().strip()
-            self.assertEqual(active.resolve(), self.app.resolve())
+            self.assertFalse(active.is_symlink())
+            self.assertEqual((self.app / "ravenswatch-buddy").resolve(), (active / "ravenswatch-buddy").resolve())
             self.assertTrue(os.access(self.app / "buddy", os.X_OK))
             self.assertIn("exec ./buddy", (self.app / "viewer.sh").read_text())
             self.assertTrue((active / "buddy-window.json").is_file())
             self.assertEqual((active / "buddy-icon.png").read_bytes(),
-                             (active / "artwork/icon.png").read_bytes())
+                             (self.app / "artwork/icon.png").read_bytes())
             manifest = json.loads((active / "manifest.json").read_text())
             self.assertEqual(manifest["version"], active.name)
             self.assertEqual(manifest["target"], "x86_64-unknown-linux-gnu")
             self.assertTrue(os.access(active / manifest["entrypoint"], os.X_OK))
         self.command("--yes", script=self.app / "uninstall.sh")
-        self.assertFalse(active.is_symlink())
+        self.assertFalse(active.exists())
         self.assertFalse((plugin / "active").exists())
         self.assertEqual(recording.read_text(), "test")
+
+    def test_preserve_unmanaged_host(self):
+        self.app.mkdir(parents=True)
+        host = self.app / "buddy"
+        host.write_bytes(b"existing")
+        self.command("--desktop", success=False)
+        self.assertEqual(host.read_bytes(), b"existing")
 
     def test_other_plugin_install_is_preserved(self):
         plugin = self.home / ".local/share/buddy/platform-v1/plugins/ravenswatch"

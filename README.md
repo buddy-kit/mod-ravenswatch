@@ -29,7 +29,7 @@ Leave Steam running. The preview installer can set empty launch options through 
 If the interface is unavailable or you have custom launch options, Setup offers a command to copy into **Ravenswatch → Properties → Launch Options**. Keep any custom settings. For the standard SteamOS user, the command is
 
 ```sh
-"/home/deck/Applications/ravenswatch-buddy/ravenswatch-buddy" play -- %command%
+"/home/deck/Applications/buddy/ravenswatch-buddy" play -- %command%
 ```
 
 - **SteamOS / Linux** — Put `"/absolute/path/to/ravenswatch-buddy" play -- %command%` in the game's Steam launch options. Bridge uses the game in the launch command, including an installation on removable storage. To specify a folder, add `--game "/path/to/Ravenswatch"` before `--`. Add `--headless` for recording alone. Removing the launch option disables the integration.
@@ -41,7 +41,7 @@ If the interface is unavailable or you have custom launch options, Setup offers 
 
 Bridge reads the local hero, held talents and tiers, item stacks, stats, modifiers, game time and score counters. In co-op, talent advice requires a verified local menu owner. When Bridge identifies the full party, switch heroes in Run History to see observed teammate health. The host usually has no separate damage counter for an ally. Buddy leaves that total unavailable and keeps your damage separate. In solo and co-op, Buddy can suggest magical objects, consumables, Grimoire rewards and Sandman purchases, and explain known refugee and corpse trades. In co-op, Bridge checks that the menu belongs to your game window and waits for the choices to settle after a reroll. Opening advice can also use the fixed starting pool. These menu readers are experimental. Exact refugee trades, teammate details, hit targets and victory detection still need work. A sustained solo death with no feathers followed by a level exit can register as Defeat. A co-op defeat requires the game's loss signal, no feathers and verified zero health for everyone at exit. Ambiguous exits stay Recorded.
 
-To uninstall, remove the Buddy launch command from Steam and run `sh ~/Applications/ravenswatch-buddy/uninstall.sh`. Recordings and backups stay in place.
+To uninstall, remove the Buddy launch command from Steam and run `sh ~/Applications/buddy/uninstall.sh`. Recordings and backups stay in place.
 
 ## Windows desktop recording from source
 
@@ -89,7 +89,7 @@ Close the old viewer and game before updating. The first launch moves managed da
 | Windows Setup | `%LOCALAPPDATA%\Programs\Ravenswatch Buddy` | `%LOCALAPPDATA%\Ravenswatch Buddy` |
 | Earlier Windows portable builds | Extracted folder | `Data` beside the EXE |
 | macOS | `/Applications/Ravenswatch Buddy.app` | `~/Library/Application Support/Ravenswatch Buddy` |
-| Linux and SteamOS | `~/Applications/ravenswatch-buddy` | `~/.local/share/ravenswatch-buddy` |
+| Linux and SteamOS | `~/Applications/buddy` | `~/.local/share/ravenswatch-buddy` |
 
 - Local runs live in `library/recordings`, save backups in `library/checkpoints` and local stars in `library/favorites.json`. Previously downloaded libraries in `devices/<host>` include downloaded save profiles. Treat them as private. All Devices and imported folders store favorites under `all-devices` and `imports`.
 - On Windows, settings are in `config/settings.json`, artwork in `cache/artwork` and logs in `logs` inside the data folder. On Mac, settings use the same relative path, artwork lives in `~/Library/Caches/Ravenswatch Buddy/artwork` and the log directory is `~/Library/Logs/Ravenswatch Buddy`.

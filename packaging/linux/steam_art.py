@@ -6,7 +6,7 @@ import struct
 import subprocess
 import time
 
-NAME = "Ravenswatch Buddy"
+NAME = "Buddy"
 OLD_HERO = "3c5271c53e91afcd60961a20173d49d7ebbb98435c214ae6d198b5115d1140a3"
 ART = {"portrait.jpg": "p.jpg", "landscape.jpg": ".jpg", "hero.jpg": "_hero.jpg",
        "icon.png": "_icon.png"}

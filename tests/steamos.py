@@ -29,7 +29,7 @@ esac
     assert cmd.pop() == '%k'
     env = dict(HOME=str(home), PATH=f"{home}:{os.environ['PATH']}")
     subprocess.run([*cmd, entry.as_uri()], env=env, check=True)
-    buddy = home / 'Applications/ravenswatch-buddy/ravenswatch-buddy'
+    buddy = home / 'Applications/buddy/ravenswatch-buddy'
     assert buddy.is_file()
     if sys.platform == 'linux':
         exe = home / 'SD Card/Ravenswatch.exe'
