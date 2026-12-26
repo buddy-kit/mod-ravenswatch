@@ -23,3 +23,14 @@ jobs:
     secrets:
       buddy_read_token: ${{ secrets.BUDDY_READ_TOKEN }}
       catalog_token: ${{ secrets.BUDDY_CATALOG_TOKEN }}
+
+  package-hub-publish:
+    name: Notify Package Hub
+    needs: release
+    if: github.server_url == 'https://github.com' && github.repository == 'buddy-kit/mod-ravenswatch' && github.event_name == 'push' && github.event.deleted != true && startsWith(github.ref, 'refs/tags/v') && !startsWith(github.ref_name, 'v-ci-') && vars.PACKAGE_HUB_ENABLED == 'true'
+    uses: house-of-vanity/package-hub/.github/workflows/publish-packages.yml@v0.1.0
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      required: false
