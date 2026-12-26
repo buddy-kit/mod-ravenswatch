@@ -85,4 +85,4 @@ def configure(account, command, remove):
     except Exception:
         # Optional Steam UI and aiohttp versions vary across SteamOS releases.
         return False
-    return False
+    return None

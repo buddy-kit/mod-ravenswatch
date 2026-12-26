@@ -75,8 +75,11 @@ def stopped():
 
 
 def configure(config, command, remove=False):
-    if not stopped():
-        return steam_live.configure(Path(config).parent.name, command, remove)
+    offline = stopped()
+    if not offline:
+        live = steam_live.configure(Path(config).parent.name, command, remove)
+        if live is not None:
+            return live
     file = Path(config) / 'localconfig.vdf'
     if file.is_symlink() or not file.is_file():
         return False
@@ -87,6 +90,8 @@ def configure(config, command, remove=False):
     updated = edit(original, command, remove)
     if updated is None or original == updated:
         return original == updated
+    if not offline:
+        return False
     with tempfile.TemporaryDirectory(dir=file.parent) as temp:
         staged = Path(temp) / file.name
         staged.write_bytes(updated.encode())

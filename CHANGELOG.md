@@ -12,6 +12,8 @@
 
 ### Changed
 
+- **Installer** — Keep Steam open during SteamOS setup. Buddy verifies launch options through Steam when available and offers a copyable command otherwise.
+
 - **Desktop** — Buddy opens the last game directly in one window. Return from Settings without losing the selected run, timeline position or search.
 
 - **Desktop** — All Devices reads paired recordings and existing offline caches. New transfers use Buddy networking. Manage saves and Bridge settings on the gaming device.

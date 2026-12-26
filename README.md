@@ -24,9 +24,9 @@ Keep the Steam launch command unchanged. If Buddy cannot verify the game build, 
 
 In Desktop Mode, download **`ravenswatch-buddy-<version>-linux-x86_64.desktop`** from Releases and open it. Allow execution when KDE prompts. The installer contains the viewer, Bridge and Steam artwork. Leave the default choices selected for the complete installation.
 
-When prompted, choose **Steam → Exit** and confirm after Steam closes. Reopen Steam and play Ravenswatch normally. Setup only fills empty launch options for the selected account. If the command is already installed, you can leave Steam running.
+Leave Steam running. The preview installer can set empty launch options through Steam’s existing local UI interface and verify the change. It never enables debugging. If Steam is already closed, setup can configure the saved options directly.
 
-If Steam has a custom command, remains open, or has no Ravenswatch entry yet, Setup offers a command to copy into **Ravenswatch → Properties → Launch Options**. Keep any custom settings. For the standard SteamOS user, the command is
+If the interface is unavailable or you have custom launch options, Setup offers a command to copy into **Ravenswatch → Properties → Launch Options**. Keep any custom settings. For the standard SteamOS user, the command is
 
 ```sh
 "/home/deck/Applications/ravenswatch-buddy/ravenswatch-buddy" play -- %command%
