@@ -70,22 +70,38 @@ elif [[ ${1:-} == --windows ]]; then
     pwsh -NoProfile -File packaging/windows/build-setup.ps1 "$version" "$binaries" "${archive%.exe}"
 elif [[ $# == 0 ]]; then
     target=x86_64-unknown-linux-gnu
-    cargo build --locked --release --features desktop --target "$target"
-    python3 packaging/notices.py "$target" target/ThirdPartyNotices.txt
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
+    host=../Buddy/app/Cargo.toml
+    cargo build --locked --release --features desktop,buddy-plugin-ui --target "$target"
+    cargo build --locked --release --manifest-path "$host" --target "$target"
+    RAVEN_PACKAGE_FEATURES=desktop,buddy-plugin-ui python3 packaging/notices.py "$target" "$CARGO_TARGET_DIR/ThirdPartyNotices.txt"
+    BUDDY_HOST_MANIFEST="$host" python3 packaging/notices.py "$target" "$CARGO_TARGET_DIR/HostNotices.txt"
     archive="ravenswatch-buddy-$version-linux-x86_64.tar.gz"
     python3 - "$target" "$archive" <<'PY'
 from pathlib import Path
-import sys
-import tarfile
+import io, json, os, sys, tarfile
 
 def public(info):
     info.uid = info.gid = 0
     info.uname = info.gname = "root"
     return info
 
-with tarfile.open(f'target/{sys.argv[2]}', 'w:gz') as archive:
-    archive.add(f'target/{sys.argv[1]}/release/ravenswatch-buddy', arcname='ravenswatch-buddy', filter=public)
-    archive.add('target/ThirdPartyNotices.txt', arcname='licenses/ThirdPartyNotices.txt', filter=public)
+out = Path(os.environ["CARGO_TARGET_DIR"])
+target = sys.argv[1]
+meta = json.loads(Path("plugin.json").read_text())
+meta["target"] = target
+meta["entrypoint"] = meta.pop("entrypoints")[target]
+meta.pop("cargo")
+manifest = json.dumps(meta).encode()
+with tarfile.open(out / sys.argv[2], 'w:gz') as archive:
+    for binary in ("buddy", meta["entrypoint"]):
+        archive.add(out / target / "release" / binary, arcname=binary, filter=public)
+    info = tarfile.TarInfo("manifest.json")
+    info.size = len(manifest)
+    archive.addfile(info, io.BytesIO(manifest))
+    archive.add("buddy-window.json", filter=public)
+    for notice in ("ThirdPartyNotices.txt", "HostNotices.txt"):
+        archive.add(out / notice, arcname="licenses/" + notice, filter=public)
     archive.add('data/germania-one/OFL.txt', arcname='licenses/GermaniaOne-OFL.txt', filter=public)
     for path in ['README.md', 'CHANGELOG.md']:
         archive.add(path, filter=public)
@@ -97,13 +113,14 @@ with tarfile.open(f'target/{sys.argv[2]}', 'w:gz') as archive:
             archive.add(path, arcname=str(path.relative_to(linux)), filter=public)
 PY
     payload="$archive"
+    package_dir="$CARGO_TARGET_DIR"
     archive="ravenswatch-buddy-$version-linux-x86_64.desktop"
-    python3 packaging/steamos.py "target/$payload" "target/$archive"
+    python3 packaging/steamos.py "$CARGO_TARGET_DIR/$payload" "$CARGO_TARGET_DIR/$archive"
 else
     echo "Usage: $0 [--macos|--windows]" >&2
     exit 2
 fi
-cd target
+cd "${package_dir:-target}"
 for file in "$archive"; do
     if [[ $file == *.dmg ]]; then
         shasum -a 256 "$file" > "$file.sha256"
