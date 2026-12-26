@@ -37,6 +37,7 @@ impl App {
         let mut area = Rect::from_center_size(bar.center(), vec2(width, 40.));
         if device.pad() {
             let texture = self.texture(ui, "", device.sheet());
+            let texture = self.textures.get(&texture).map(|t| t.id());
             area = commands::section_keys(ui, area, device, texture);
         }
         let w = area.width() / 3.;
