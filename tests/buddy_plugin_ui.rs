@@ -194,3 +194,70 @@ fn offline_saved_chapters_preserve_peer_and_never_appear_as_local_profiles()
     }
     Ok(())
 }
+
+#[test]
+fn keyboard_picker_remembers_offline_peer_by_id() -> Result<(), Box<dyn std::error::Error>> {
+    let home = tempfile::tempdir()?;
+    let id = "a".repeat(64);
+    let grants = home.path().join("recording-peers/follow");
+    std::fs::create_dir_all(&grants)?;
+    std::fs::write(grants.join(&id), [])?;
+    let cache = home.path().join("paired").join(&id).join("recordings");
+    std::fs::create_dir_all(&cache)?;
+    std::fs::write(cache.join("run-20261224-131602-000000.jsonl"), b"")?;
+    // Explicit import keeps the synthetic device off the network.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
+        .env("RW_BUDDY_HOME", home.path())
+        .args(["--buddy-plugin-ui", "--library"])
+        .arg(home.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut send = child.stdin.take().unwrap();
+    let mut recv = child.stdout.take().unwrap();
+    let settings = home.path().join("config/settings.json");
+    for n in 0..70 {
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280., 800.),
+            )),
+            time: Some(n as f64 / 30.),
+            ..Default::default()
+        };
+        // Open at All Devices, move up past Manage to the last peer.
+        if let Some(key) = match n {
+            12 | 13 => Some(egui::Key::PageDown),
+            14..=17 => Some(egui::Key::ArrowUp),
+            18 | 19 => Some(egui::Key::Enter),
+            _ => None,
+        } {
+            input.events.push(egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: n % 2 == 0,
+                repeat: false,
+                modifiers: Default::default(),
+            });
+        }
+        api::request(
+            &mut send,
+            &Request::Window {
+                protocol: api::PROTOCOL,
+                input,
+                closing: false,
+                multiple: false,
+            },
+        )?;
+        api::receive_window(&mut recv)?;
+        if n > 19 && settings.exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    api::request(&mut send, &Request::Exit)?;
+    assert!(child.wait()?.success());
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(settings)?)?;
+    assert_eq!(saved["desktop"]["source"], format!("peer://{id}"));
+    Ok(())
+}

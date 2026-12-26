@@ -157,3 +157,93 @@ impl App {
         }
     }
 }
+
+#[test]
+fn handheld_picker_keeps_navigation_inside_the_menu() {
+    let tmp = crate::library::tests::Temp::new();
+    let ctx = Context::default();
+    let mut fonts = FontDefinitions::default();
+    add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+    let mut app = App::new(
+        &ctx,
+        false,
+        Source {
+            root: tmp.0.clone(),
+            local: false,
+            all_devices: true,
+            peer: None,
+        },
+        None,
+        Default::default(),
+        Default::default(),
+    );
+    app.tab = Tab::Saves;
+    app.local_device_name = "Local".into();
+    let id = "a".repeat(64);
+    app.device_names.insert(id.clone(), "Dingo".into());
+    app.sources.push(id.clone());
+    let rows = app.libraries();
+    assert_eq!(
+        rows.iter().any(|r| r.0 == "Local"),
+        !cfg!(target_os = "macos")
+    );
+    assert_eq!(rows.last().unwrap().1, format!("peer://{id}"));
+    let frame = |app: &mut App, mut input: Input| {
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(760., 520.))),
+                ..Default::default()
+            },
+            |ctx| {
+                app.header(ctx, None, &mut input);
+            },
+        );
+    };
+    frame(
+        &mut app,
+        Input {
+            section: 1,
+            ..Default::default()
+        },
+    );
+    assert_eq!(app.picker.as_deref(), Some(ALL_DEVICES));
+    frame(
+        &mut app,
+        Input {
+            row: -1,
+            ..Default::default()
+        },
+    );
+    assert_eq!(app.picker.as_deref(), Some(MANAGE));
+    frame(
+        &mut app,
+        Input {
+            back: true,
+            ..Default::default()
+        },
+    );
+    assert!(app.picker.is_none() && app.tab == Tab::Saves);
+    frame(
+        &mut app,
+        Input {
+            section: -1,
+            ..Default::default()
+        },
+    );
+    frame(
+        &mut app,
+        Input {
+            inspect: [0, -1],
+            ..Default::default()
+        },
+    );
+    frame(
+        &mut app,
+        Input {
+            accept: true,
+            ..Default::default()
+        },
+    );
+    assert!(app.tab == Tab::Options && app.section == Section::Connections);
+}

@@ -375,6 +375,30 @@ mod tests {
         assert_eq!(Index::default().scan(&tmp.0).unwrap().len(), 3);
     }
 
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn peer_filter_runs_before_cross_device_stitching() {
+        let tmp = Temp::new();
+        let root = &tmp.0;
+        let a = "a".repeat(64);
+        let b = "b".repeat(64);
+        write(&root.join("paired").join(&a), 0, "", "first", false);
+        write(&root.join("paired").join(&b), 1, "first", "", false);
+        let all = Index::new(true).scan(root).unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].parts.len(), 2);
+        for id in [a, b] {
+            let source = crate::desktop::source::Source {
+                root: root.clone(), local: false, all_devices: true, peer: Some(id.clone()),
+            };
+            let runs = Index::for_source(&source).scan(root).unwrap();
+            assert_eq!(runs.len(), 1);
+            assert_eq!(runs[0].parts.len(), 1);
+            assert!(runs[0].id.starts_with(&format!("remote/{id}/")));
+            assert!(!source.can_restore());
+        }
+    }
+
     #[test]
     fn cached_round_trip_backfills_a_missing_chapter_once() {
         let tmp = Temp::new();
