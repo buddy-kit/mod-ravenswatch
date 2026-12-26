@@ -52,12 +52,16 @@ Use the triggers (L2/R2) or Tab and Shift+Tab to switch main pages. In Settings,
 Open **Settings → Connections** on both devices.
 
 1. Choose **Show pairing code** on each device. Exchange the codes privately. Each lasts five minutes.
-2. On the gaming device, enter the viewer’s code and select **Pair device**. Choose **Share** and confirm to allow access to live and recorded runs.
-3. On the viewer, enter the gaming device’s code and select **Pair device → Follow**. Open **All Devices** to see synced runs.
+2. Enter the other device’s code on each computer. Choose **Pair device**, then **Confirm pairing**. For a previous one-way connection choose **Pair both ways** on each end.
+3. Choose **All Devices** under Connections. Run History and Saved Games show the source device even when only one peer is configured.
+
+**Rename** beside this device changes the name other paired computers see. Rename a peer to give it a local nickname. Clear the nickname to use its shared name again. Neither action changes the operating system hostname or pairing ID.
+
+Both devices must run Buddy or Bridge to sync. Each pair exchanges its own recordings and saved chapter summaries. Pair each trusted device directly. Cached data stays available offline and is never forwarded. Save profiles stay on the gaming device. To restore a save, select its local library there.
 
 Codes accept eight letters or digits, with or without the middle hyphen. Creating a code publishes a temporary signed lookup record on the public Mainline DHT. Lookup requires internet access. Neither step grants access on its own. If lookup is unavailable, use the command line below.
 
-Names are local labels. Existing pairings survive code expiry and upgrades. To revoke access select **Forget** on the sharing device. Downloaded runs stay available offline.
+Pairings survive code expiry and upgrades. **Forget** stops incoming and outgoing sync here. Downloaded copies remain available offline.
 
 ### Command line
 
@@ -66,20 +70,19 @@ Build with `cargo build --locked --features buddy-plugin-ui`.
 Run `ravenswatch-buddy peers id` on both machines and exchange public IDs
 through a trusted channel. Keep the private keys in `recording-peers` local.
 
-1. On the gaming device run `ravenswatch-buddy peers share VIEWER_ID`.
-2. On the viewer run `ravenswatch-buddy peers follow GAMING_ID`.
+1. On the gaming device run `ravenswatch-buddy peers pair VIEWER_ID`.
+2. On the viewer run `ravenswatch-buddy peers pair GAMING_ID`.
 3. Start the plugin on both devices. The gaming device can use the existing
    Steam play command. Select **All Devices** on the viewer.
 4. For a terminal-only check use `peers serve` on the source and `peers sync`
    on the viewer with its app closed. Use `peers forget ID` to revoke access
    and stop following a device. Previously downloaded files stay local.
 
-Each game has its own identity in this preview. Following a device grants no
-access to your recordings. The gaming device shares original run-*.jsonl and
+Each game has its own identity in this preview. Legacy share and follow permissions stay one-way until upgraded. The gaming device shares original run-*.jsonl and
 run-*.jsonl.zst recordings, including co-op data. It never forwards peer caches,
 save profiles or settings. Older unprefixed files and recovered runs with pause
 metadata remain readable in existing caches. Fresh sync skips those formats.
-Short invitation codes and discovery are pending.
+
 
 Original recorder/viewer upstream: [pegasd/mod-ravenswatch-buddy](https://github.com/pegasd/mod-ravenswatch-buddy). The new plugin homepage is [buddy-kit/mod-ravenswatch](https://github.com/buddy-kit/mod-ravenswatch).
 
