@@ -12,6 +12,8 @@
 
 ### Changed
 
+- **Installer** — Steam’s library banner keeps the raven closer to the center on narrow displays. Custom artwork stays in place.
+
 - **Installer** — SteamOS setup shows checkboxes for optional components when Zenity is available.
 
 - **Desktop** — Open fullscreen in SteamOS Gaming Mode and size the interface for the actual display.
