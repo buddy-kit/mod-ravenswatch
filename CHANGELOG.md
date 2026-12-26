@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Desktop + In-game** — Adjust overlay opacity, size and position reset from Ravenswatch settings. SteamOS players can select Vulkan for in-game rendering. Automatic keeps the native overlay. Apply changes and restart the game.
+
 - **Desktop** — Buddy shows the golden raven while Ravenswatch is active, including in the macOS Dock. The window title changes to Buddy · Ravenswatch.
 
 - **Desktop** — Reuse trusted Buddy devices without another pairing code. Enable Ravenswatch sync on both devices. Each game keeps separate sharing and editing permissions. Forget removes the device across participating games on this computer.

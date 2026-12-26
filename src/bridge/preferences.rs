@@ -4,6 +4,69 @@ use crate::{Result, library::Archive};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Output {
+    #[default]
+    Automatic,
+    Transparent,
+    Gamescope,
+    Vulkan,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Overlay {
+    pub output: Output,
+    pub opacity: u8,
+    pub scale: u8,
+    pub position_revision: u32,
+}
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Self {
+            output: Output::Automatic,
+            opacity: 100,
+            scale: 100,
+            position_revision: 0,
+        }
+    }
+}
+
+#[cfg(all(feature = "buddy-plugin-ui", target_os = "linux"))]
+pub(crate) fn layer_dir() -> Option<std::path::PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.join("vulkan");
+    buddy_vulkan_bridge::available(&dir).then_some(dir)
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) fn has_vulkan() -> bool {
+    #[cfg(all(feature = "buddy-plugin-ui", target_os = "linux"))]
+    {
+        layer_dir().is_some()
+    }
+    #[cfg(not(all(feature = "buddy-plugin-ui", target_os = "linux")))]
+    {
+        false
+    }
+}
+
+impl Overlay {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    pub(crate) fn active() -> Self {
+        ACTIVE.get().copied().unwrap_or_default()
+    }
+}
+
+// Bridge has one game launch per process. Keep display and recording policy in sync.
+#[cfg(any(windows, target_os = "linux"))]
+static ACTIVE: std::sync::OnceLock<Overlay> = std::sync::OnceLock::new();
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Preferences {
@@ -14,6 +77,8 @@ pub(crate) struct Preferences {
     pub hide_overlay: bool,
     #[serde(default)]
     pub screenshots: Option<bool>,
+    #[serde(default, skip_serializing_if = "Overlay::is_default")]
+    pub overlay: Overlay,
 }
 
 impl Default for Preferences {
@@ -24,6 +89,7 @@ impl Default for Preferences {
             keep_saves: 0,
             hide_overlay: false,
             screenshots: None,
+            overlay: Overlay::default(),
         }
     }
 }
@@ -31,7 +97,7 @@ impl Default for Preferences {
 impl Preferences {
     #[cfg(any(windows, target_os = "linux"))]
     pub fn launch() -> Self {
-        crate::paths::current()
+        let prefs = crate::paths::current()
             .and_then(|p| Self::read(&p.config))
             .unwrap_or_else(|e| {
                 eprintln!(
@@ -41,13 +107,19 @@ impl Preferences {
                     backup_saves: false,
                     ..Self::default()
                 }
-            })
+            });
+        let _ = ACTIVE.set(prefs.overlay);
+        prefs
     }
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         let value: Self = serde_json::from_slice(bytes)?;
-        if !Archive::Runs.accepts(value.keep_runs) || !Archive::Saves.accepts(value.keep_saves)
-        {
+        if !Archive::Runs.accepts(value.keep_runs) || !Archive::Saves.accepts(value.keep_saves) {
             return Err("Invalid Bridge retention limit".into());
+        }
+        if !(20..=100).contains(&value.overlay.opacity)
+            || !(70..=150).contains(&value.overlay.scale)
+        {
+            return Err("Invalid overlay dimensions or opacity".into());
         }
         Ok(value)
     }
@@ -90,6 +162,7 @@ fn limits_and_backup_require_valid_policy_and_solo() {
         keep_saves: 5,
         hide_overlay: false,
         screenshots: None,
+        overlay: Overlay::default(),
     };
     settings.attach(&mut row);
     assert_eq!(row["backup_enabled"], false);

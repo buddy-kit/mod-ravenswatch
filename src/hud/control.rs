@@ -28,6 +28,25 @@ impl Control {
         self.gamescope.unwrap_or(auto)
     }
 
+    #[cfg(any(windows, target_os = "linux"))]
+    pub fn live() -> Option<Self> {
+        use crate::bridge::preferences::{Output, Overlay};
+        let prefs = Overlay::active();
+        if hosted() {
+            return Self::read();
+        }
+        Some(Self {
+            opacity: prefs.opacity,
+            vulkan: prefs.output == Output::Vulkan,
+            gamescope: match prefs.output {
+                Output::Transparent => Some(false),
+                Output::Gamescope => Some(true),
+                _ => None,
+            },
+            ..Self::default()
+        })
+    }
+
     pub fn read() -> Option<Self> {
         let file = crate::paths::current()
             .ok()?
@@ -63,6 +82,9 @@ impl Control {
         })
     }
 }
+#[cfg(all(feature = "buddy-plugin-ui", target_os = "linux"))]
+pub use buddy_vulkan_bridge::Paint;
+#[cfg(not(all(feature = "buddy-plugin-ui", target_os = "linux")))]
 pub enum Paint<'a> {
     Check,
     Hide,
@@ -83,6 +105,8 @@ pub fn install_sink(sink: Sink) {
 #[cfg(any(windows, target_os = "linux"))]
 pub(super) fn hosted() -> bool {
     SINK.get().is_some()
+        && crate::bridge::preferences::Overlay::active().output
+            != crate::bridge::preferences::Output::Vulkan
 }
 #[cfg(any(windows, target_os = "linux"))]
 pub fn paint(image: &image::RgbaImage, x: i32, y: i32, w: u16, h: u16) -> bool {

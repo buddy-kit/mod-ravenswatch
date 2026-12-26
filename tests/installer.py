@@ -167,6 +167,9 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
             self.assertTrue((active / "buddy-window.json").is_file())
             self.assertEqual((active / "buddy-icon.png").read_bytes(),
                              (self.app / "artwork/icon.png").read_bytes())
+            layer = json.loads((active / "vulkan/buddy.json").read_text())["layer"]
+            self.assertEqual(layer["enable_environment"], {"BUDDY_VULKAN": "1"})
+            self.assertTrue((active / "vulkan" / layer["library_path"]).is_file())
             manifest = json.loads((active / "manifest.json").read_text())
             self.assertEqual(manifest["version"], active.name)
             self.assertEqual(manifest["target"], "x86_64-unknown-linux-gnu")
@@ -175,6 +178,21 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
         self.assertFalse(active.exists())
         self.assertFalse((plugin / "active").exists())
         self.assertEqual(recording.read_text(), "test")
+
+    def test_layer_install_rejects_linked_directory(self):
+        self.command("--desktop")
+        plugin = self.home / ".local/share/buddy/platform-v1/plugins/ravenswatch"
+        active = plugin / (plugin / "active").read_text().strip()
+        layer = active / "vulkan"
+        layer.rename(active / "previous")
+        external = self.home / "external"
+        external.mkdir()
+        (external / "buddy.json").write_text("unmanaged")
+        layer.symlink_to(external, target_is_directory=True)
+        self.command("--desktop", success=False)
+        self.command("--yes", script=self.app / "uninstall.sh", success=False)
+        self.assertEqual((external / "buddy.json").read_text(), "unmanaged")
+        self.assertTrue((plugin / "active").is_file())
 
     def test_preserve_unmanaged_host(self):
         self.app.mkdir(parents=True)

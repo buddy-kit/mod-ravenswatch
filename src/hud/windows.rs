@@ -293,7 +293,7 @@ fn display(
         feed,
         renderer,
         stop,
-        super::control::Control::read,
+        super::control::Control::live,
         || {
             let mut rect = RECT::default();
             let mut origin = POINT::default();
@@ -448,7 +448,9 @@ fn display_frames(
         if next != previous || control != before || layer != last_layer || save {
             let resized = previous.as_ref().map(|(_, w, h, _, _)| (*w, *h)) != Some((w, h));
             if let Some((panel, ..)) = &next {
-                renderer.scale = (f32::from(w) / 1920.).clamp(0.85, 2.5);
+                renderer.scale = (f32::from(w) / 1920.).clamp(0.85, 2.5)
+                    * f32::from(crate::bridge::preferences::Overlay::active().scale)
+                    / 100.;
                 let mut layout = renderer.layout(w, h);
                 if resized || anchor.is_none() {
                     anchor = Some(layout.load());

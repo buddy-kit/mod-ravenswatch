@@ -43,6 +43,18 @@ def build(target: str, stage: Path) -> None:
     subprocess.run([sys.executable, str(ROOT / "packaging/notices.py"), target,
                     str(licenses / "ThirdPartyNotices.txt")], cwd=ROOT, check=True,
                    env={**os.environ, "RAVEN_PACKAGE_FEATURES": meta["cargo"]["features"]})
+    if target == "x86_64-unknown-linux-gnu":
+        layer = ROOT.parent / "Buddy/rust/vulkan-layer"
+        manifest = str(layer / "Cargo.toml")
+        subprocess.run(["cargo", "build", "--locked", "--release", "--manifest-path", manifest,
+                        "--target-dir", str(output), "--target", target], cwd=ROOT, check=True)
+        folder = stage / "vulkan"
+        folder.mkdir(exist_ok=True)
+        shutil.copy2(layer / "buddy.json", folder)
+        shutil.copy2(executable.parent / "libdk2b_vulkan_layer.so", folder)
+        subprocess.run([sys.executable, str(ROOT / "packaging/notices.py"), target,
+                        str(licenses / "VulkanNotices.txt")], cwd=ROOT, check=True,
+                       env={**os.environ, "BUDDY_HOST_MANIFEST": manifest})
     icon = "app-icon-macos.png" if target.endswith("-apple-darwin") else "app-icon.png"
     shutil.copy2(ROOT / "data" / icon, stage / "buddy-icon.png")
     for name in ("README.md", "CHANGELOG.md", "buddy-window.json"):

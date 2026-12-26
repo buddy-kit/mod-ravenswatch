@@ -25,9 +25,10 @@ ENTRY = DATA / "applications/buddy.desktop"
 STATE = APP / ".buddy-install.json"
 PENDING = APP / ".steam-requested"
 PLUGIN = DATA / "buddy/platform-v1/plugins/ravenswatch"
-GAME_FILES = ("manifest.json", "buddy-window.json", "buddy-icon.png", "ravenswatch-buddy")
+GAME_FILES = ("manifest.json", "buddy-window.json", "buddy-icon.png", "ravenswatch-buddy",
+              "vulkan/buddy.json", "vulkan/libdk2b_vulkan_layer.so")
 FILES = (
-    "buddy", "licenses/HostNotices.txt", "viewer.sh", "steam.sh",
+    "buddy", "licenses/HostNotices.txt", "licenses/VulkanNotices.txt", "viewer.sh", "steam.sh",
     "install.sh", "uninstall.sh", "buddy_setup.py", "steam_art.py", "launch_options.py", "steam_live.py",
     "README.md", "CHANGELOG.md", "licenses/ThirdPartyNotices.txt", "licenses/GermaniaOne-OFL.txt",
     *("artwork/" + name for name in steam_art.ART),
@@ -95,12 +96,14 @@ def unregister(version):
     link = plugin_dir(version)
     if link.is_symlink() or not link.is_dir() or not (link / ".buddy-bundle").is_file():
         return
+    if (link / "vulkan").is_symlink():
+        raise ValueError("Unexpected linked Vulkan directory.")
     active = PLUGIN / "active"
     if active.is_file() and not active.is_symlink() and active.read_text().strip() == version:
         active.unlink()
     for name in (*GAME_FILES, ".buddy-bundle"):
         (link / name).unlink(missing_ok=True)
-    for folder in (link, PLUGIN):
+    for folder in (link / "vulkan", link, PLUGIN):
         with contextlib.suppress(OSError):
             folder.rmdir()
 
@@ -119,6 +122,8 @@ def install_plugin(state):
     if active.is_symlink() or (active.exists() and active.read_text().strip() not in
                                (version, state.get("plugin"))):
         raise ValueError("Another Ravenswatch plugin is active. Remove it before installing.")
+    if (link / "vulkan").is_symlink():
+        raise ValueError("Unexpected linked Vulkan directory.")
     install_files(state.get("installed"))
     link.mkdir(parents=True, exist_ok=True)
     for name in GAME_FILES:
@@ -135,10 +140,10 @@ def install_plugin(state):
 
 
 def remove_files(state):
+    unregister(state.get("plugin"))
     bridge = APP / "ravenswatch-buddy"
     if state.get("plugin") and bridge.is_symlink() and bridge.readlink() == plugin_dir(state["plugin"]) / bridge.name:
         bridge.unlink()
-    unregister(state.get("plugin"))
     config = state.get("steam")
     if config and Path(config) in steam_art.accounts() and state.get("artwork"):
         steam_art.sync(Path(config), APP, ENTRY, remove=True)

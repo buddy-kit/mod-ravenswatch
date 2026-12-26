@@ -53,7 +53,7 @@ fn render(
     // Keep results and the writer across Gamescope surface changes.
     let mut results = super::damage::EndScreen::default();
     while !stop.load(Ordering::Acquire) {
-        let external = super::control::Control::read()
+        let external = super::control::Control::live()
             .unwrap_or_default()
             .external_layer(gamescope);
         if let Err(error) = run_display(path, font, external, gamescope, feed, &mut results, stop) {
@@ -143,6 +143,7 @@ fn run_display(
     };
     eprintln!("HUD surface {width_px}x{height_px}");
     let mut renderer = Renderer::new(width_px, font)?.with_game(path.ancestors().nth(3));
+    renderer.scale *= f32::from(crate::bridge::preferences::Overlay::active().scale) / 100.;
     let mut placement = renderer.layout(width_px, height_px);
     conn.change_window_attributes(
         screen.root,
@@ -151,9 +152,10 @@ fn run_display(
     .check()?;
     let (w, h) = renderer.dimensions();
     let (w, h) = (w as u16, h as u16);
-    let mut control = super::control::Control::read().unwrap_or_default();
+    let mut control = super::control::Control::live().unwrap_or_default();
     let mut interactive = control.mouse || std::env::var("RW_BUDDY_DRAG").as_deref() == Ok("1");
     let mut last_layer = false;
+    let mut layer_origin = None;
     let mut anchor = placement.load();
     let mut pos = anchor;
     let mut visible_height = 0;
@@ -241,7 +243,7 @@ fn run_display(
             return Ok(());
         }
         if let Some(watcher) = &mut shots {
-            watcher.poll((pos.0 + i32::from((w - rect.width) / 2), pos.1));
+            watcher.poll(layer_origin.unwrap_or((pos.0 + i32::from((w - rect.width) / 2), pos.1)));
         }
         let mut save = false;
         let mut moved = anchor;
@@ -346,7 +348,7 @@ fn run_display(
             last_status = Some(status);
         }
         let before = control;
-        if let Some(new) = super::control::Control::read() {
+        if let Some(new) = super::control::Control::live() {
             if new.external_layer(auto_gamescope) != gamescope {
                 let _ = control.use_layer(false);
                 return Ok(());
@@ -368,22 +370,24 @@ fn run_display(
         if !control.visible || control.suspended {
             panel = None;
         }
-        let layer = control.use_layer(panel.is_some());
-        if layer && let Some(p) = &panel {
+        layer_origin = None;
+        if control.use_layer(panel.is_some())
+            && let Some(p) = &panel
+        {
             let (mut image, lift) = renderer.draw_with_lift(p);
             placement.lift = lift;
             control.tint(&mut image);
             let (x, y) = placement.visible(anchor, image.height() as u16);
-            if super::control::paint(
-                &image,
-                x + ((w - image.width() as u16) / 2) as i32,
-                y,
-                width_px,
-                height_px,
-            ) {
+            let left = x + i32::from((w - image.width() as u16) / 2);
+            if super::control::paint(&image, left, y, width_px, height_px) {
+                layer_origin = Some((left, y));
+                if let Some(watcher) = &mut shots {
+                    watcher.pixels = Some(image.into());
+                }
                 panel = None;
             }
         }
+        let layer = layer_origin.is_some();
         let mut redraw = false;
         if panel != previous || before != control || last_layer != layer {
             last_layer = layer;
@@ -467,7 +471,7 @@ fn run_display(
                 }
                 redraw = true;
             } else {
-                if let Some(watcher) = &mut shots {
+                if !layer && let Some(watcher) = &mut shots {
                     watcher.pixels = None;
                 }
                 conn.unmap_window(win)?;
@@ -475,7 +479,7 @@ fn run_display(
                 pointer = None;
                 conn.shape_rectangles(SO::SET, SK::INPUT, ClipOrdering::UNSORTED, win, 0, 0, &[])?;
             }
-            health.report(panel.is_some());
+            health.report(layer || panel.is_some());
             previous = panel;
         }
         if redraw && previous.is_some() {

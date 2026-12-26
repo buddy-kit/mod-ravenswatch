@@ -1197,7 +1197,7 @@ fn screenshot_copies_require_explicit_device_apply() {
     frame(0, 0, false);
     frame(1, 0, false);
     frame(0, -1, false);
-    for _ in 0..4 {
+    for _ in 0..8 {
         frame(1, 0, false);
     }
     assert!(requests.try_recv().is_err());

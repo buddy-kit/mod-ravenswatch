@@ -1,5 +1,5 @@
 use super::*;
-use crate::bridge::preferences::Preferences;
+use crate::bridge::preferences::{Output, Preferences, has_vulkan};
 
 use crate::library::Archive;
 
@@ -30,8 +30,26 @@ fn change(draft: &mut Preferences, index: usize, step: i32) {
                 _ => None,
             }
         }
+        6 => {
+            draft.overlay.opacity =
+                (i32::from(draft.overlay.opacity) + 5 * step).clamp(20, 100) as u8
+        }
+        7 => draft.overlay.scale = (i32::from(draft.overlay.scale) + 5 * step).clamp(70, 150) as u8,
         _ => (),
     }
+}
+
+fn renderer(current: Output, step: i32, vulkan: bool) -> Output {
+    let list = &[
+        Output::Automatic,
+        Output::Transparent,
+        Output::Gamescope,
+        Output::Vulkan,
+    ][..if vulkan { 4 } else { 3 }];
+    let Some(i) = list.iter().position(|v| *v == current) else {
+        return Output::Automatic;
+    };
+    list[(i as i32 + step).rem_euclid(list.len() as i32) as usize]
 }
 
 impl App {
@@ -40,9 +58,9 @@ impl App {
         if !self.src.configurable() {
             0
         } else if cfg!(target_os = "linux") {
-            5
+            9
         } else {
-            4
+            7
         }
     }
     pub(super) fn bridge_panel(&mut self, ui: &mut Ui, input: &Input, rows: usize) {
@@ -93,11 +111,23 @@ impl App {
         }
         let editable = !self.editor.read_only && !self.editor.busy && self.editor.saved.is_some();
         let retry = !self.editor.busy && self.editor.saved.is_none();
-        let order: &[usize] = if rows == 5 {
-            &[0, 4, 1, 2, 3]
-        } else {
-            &[0, 1, 2, 3]
+        let order: &[usize] = match rows {
+            9 => &[0, 4, 5, 6, 7, 8, 1, 2, 3],
+            7 => &[0, 6, 7, 8, 1, 2, 3],
+            5 => &[0, 4, 1, 2, 3],
+            _ => &[0, 1, 2, 3],
         };
+        let vulkan = if self.editor.remote.is_some() {
+            self.editor.vulkan
+        } else {
+            has_vulkan()
+        };
+        let revision = self
+            .editor
+            .saved
+            .unwrap_or_default()
+            .overlay
+            .position_revision;
         let split = ui.available_width() >= 710.;
         let moving = input.row != 0 || input.step != 0;
         ui.add_space(6.);
@@ -111,7 +141,7 @@ impl App {
             let mut focus = None;
             let mut edit = |ui: &mut Ui| {
                 for (name, range) in [
-                    ("In-game experience", 0..rows - 3),
+                    ("Overlay", 0..rows - 3),
                     ("Run history & saves", rows - 3..rows),
                 ] {
                     if range.start > 0 {
@@ -128,6 +158,7 @@ impl App {
                                 self.editor.saved.map(|_| self.editor.draft),
                                 selected,
                                 editable,
+                                revision,
                             );
                             if response.hovered() && !self.controls.device.pad() {
                                 focus = Some(id);
@@ -135,7 +166,7 @@ impl App {
                             if selected && moving {
                                 response.scroll_to_me(None);
                             }
-                            let step = if response.clicked() {
+                            let step = if response.clicked() || response.dragged() {
                                 self.setting = i + offset;
                                 mouse
                             } else if !selected {
@@ -146,7 +177,19 @@ impl App {
                                 input.step
                             };
                             if editable && step != 0 {
-                                change(&mut self.editor.draft, id, step);
+                                let overlay = &mut self.editor.draft.overlay;
+                                match id {
+                                    5 => overlay.output = renderer(overlay.output, step, vulkan),
+                                    8 => {
+                                        overlay.position_revision =
+                                            if overlay.position_revision == revision {
+                                                revision.wrapping_add(1)
+                                            } else {
+                                                revision
+                                            }
+                                    }
+                                    _ => change(&mut self.editor.draft, id, step),
+                                }
                             }
                         }
                     });
@@ -321,12 +364,16 @@ impl App {
         let p = ui.painter();
         if let Some(texture) = self.textures.get(KEY) {
             let fit = area.shrink(8.).size() / texture.size_vec2();
-            let size = texture.size_vec2() * fit.x.min(fit.y);
+            let size = texture.size_vec2()
+                * fit.x.min(fit.y)
+                * (f32::from(self.editor.draft.overlay.scale) / 150.);
             p.image(
                 texture.id(),
                 Rect::from_center_size(area.center(), size),
                 Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                Color32::WHITE,
+                Color32::from_white_alpha(
+                    (self.editor.draft.overlay.opacity as f32 * 2.55).round() as u8,
+                ),
             );
         } else {
             p.text(
@@ -399,7 +446,7 @@ impl App {
             let p = ui.painter();
             p.rect_filled(r, 4., BG);
             match id {
-                0 => self.overlay_example(ui, r),
+                0 | 5..=8 => self.overlay_example(ui, r),
                 4 => self.screenshot_example(ui, r),
                 _ => self.library_example(ui, id, r),
             }
@@ -431,7 +478,7 @@ impl App {
         });
     }
 }
-const HELP: [(&str, &str); 5] = [
+const HELP: [(&str, &str); 9] = [
     (
         "Show overlay",
         "Show live suggestions and combat stats above the minimap. Recording continues with the overlay off.",
@@ -452,6 +499,19 @@ const HELP: [(&str, &str); 5] = [
         "Screenshot copies",
         "Keep Steam’s original and save a copy with Buddy. Requires the overlay and Steam PNG copies. Auto uses your configured folder. On falls back to ~/.screenshots.",
     ),
+    (
+        "Renderer",
+        "Automatic chooses the native overlay. Vulkan draws in the game and falls back to native if unavailable.",
+    ),
+    ("Opacity", "Adjust the visibility of the overlay."),
+    (
+        "Scale",
+        "Adjust the size of the overlay. Buddy keeps it within the screen.",
+    ),
+    (
+        "Reset position",
+        "Restore the original overlay position on the next launch. Select again to undo before applying.",
+    ),
 ];
 fn setting_row(
     ui: &mut Ui,
@@ -459,17 +519,87 @@ fn setting_row(
     draft: Option<Preferences>,
     selected: bool,
     editable: bool,
+    revision: u32,
 ) -> (Response, i32) {
     let on = |v| if v { "On" } else { "Off" };
     if draft.is_some() && matches!(id, 2 | 3) {
         let value = draft.map(|d| if id == 2 { d.keep_runs } else { d.keep_saves });
         return choices(ui, id, value, selected, editable);
     }
+    if let Some(d) = draft
+        && matches!(id, 6 | 7 | 8)
+    {
+        let (r, response) = ui.allocate_exact_size(
+            vec2(ui.available_width(), 36.),
+            if id == 8 {
+                Sense::click()
+            } else {
+                Sense::click_and_drag()
+            },
+        );
+        let p = ui.painter();
+        row_background(p, r, selected, response.hovered());
+        p.text(
+            r.left_center() + vec2(12., 0.),
+            Align2::LEFT_CENTER,
+            HELP[id].0,
+            face(17.),
+            if selected { GOLD } else { PAPER },
+        );
+        let right = r.right_center() - vec2(12., 0.);
+        if id == 8 {
+            let pending = d.overlay.position_revision != revision;
+            p.text(
+                right,
+                Align2::RIGHT_CENTER,
+                if pending { "Undo" } else { "Reset" },
+                face(17.),
+                GOLD,
+            );
+            let hit = editable
+                && response.clicked()
+                && response
+                    .interact_pointer_pos()
+                    .is_some_and(|p| p.x >= right.x - 65.);
+            return (response, i32::from(hit));
+        }
+        let (value, min) = if id == 6 {
+            (d.overlay.opacity, 20)
+        } else {
+            (d.overlay.scale, 70)
+        };
+        let end = right - vec2(50., 0.);
+        let start = end - vec2((r.width() * 0.4 - 62.).clamp(44., 125.), 0.);
+        let point = start.lerp(end, (value - min) as f32 / 80.);
+        p.line_segment([start, end], Stroke::new(3_f32, DUST));
+        p.line_segment([start, point], Stroke::new(3_f32, GOLD));
+        diamond(p, point, 5., GOLD, GOLD);
+        p.text(
+            right,
+            Align2::RIGHT_CENTER,
+            format!("{value}%"),
+            FontId::proportional(14.),
+            PAPER,
+        );
+        let mut step = 0;
+        if editable
+            && (response.clicked() || response.dragged())
+            && let Some(pos) = response.interact_pointer_pos()
+            && ui
+                .input(|i| i.pointer.press_origin())
+                .is_some_and(|pos| pos.x >= start.x - 7. && pos.x <= end.x + 7.)
+        {
+            step = (((pos.x - start.x) / (end.x - start.x)).clamp(0., 1.) * 16.).round() as i32
+                - i32::from(value - min) / 5;
+        }
+        return (response, step);
+    }
     let value = draft.map_or_else(
         || "…".to_string(),
         |draft| match id {
             0 => on(!draft.hide_overlay).to_string(),
             1 => on(draft.backup_saves).to_string(),
+            5 => format!("{:?}", draft.overlay.output),
             _ => draft.screenshots.map_or("Auto", on).to_string(),
         },
     );
@@ -675,4 +805,19 @@ fn controller_cycles_all_bridge_values_without_applying() {
         change(&mut p, 4, 1);
         assert_eq!(p.screenshots, v);
     }
+}
+
+#[test]
+fn overlay_controls_respect_device_and_bounds() {
+    assert_eq!(renderer(Output::Gamescope, 1, false), Output::Automatic);
+    assert_eq!(renderer(Output::Automatic, -1, true), Output::Vulkan);
+    assert_eq!(renderer(Output::Vulkan, 1, false), Output::Automatic);
+    let mut p = Preferences::default();
+    change(&mut p, 6, -20);
+    change(&mut p, 7, 20);
+    assert_eq!((p.overlay.opacity, p.overlay.scale), (20, 150));
+    assert_eq!(
+        Preferences::decode(&serde_json::to_vec(&p).unwrap()).unwrap(),
+        p
+    );
 }
