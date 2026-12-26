@@ -8,7 +8,7 @@ pub(in crate::desktop) struct Network {
     loaded: bool,
     readers: BTreeSet<String>,
     pub(super) paired: BTreeSet<String>,
-    confirmed: BTreeSet<String>,
+    pub(super) confirmed: BTreeSet<String>,
     editors: BTreeSet<String>,
     checked: Option<Instant>,
     editing: bool,
@@ -68,9 +68,9 @@ impl Network {
         }
     }
 
-    fn poll(&mut self, ctx: &Context) {
+    pub(super) fn poll(&mut self, ctx: &Context) {
         if !self.paired.is_subset(&self.confirmed) {
-            let interval = Duration::from_secs(2);
+            let interval = Duration::from_millis(750);
             if self.checked.is_none_or(|t| t.elapsed() >= interval) {
                 if let Ok(peer) = crate::peers::replica() {
                     self.confirmed = peer.confirmed_pairs();
@@ -201,7 +201,11 @@ impl App {
             section(ui, "Device sync", None);
             ui.add_space(4.);
             ui.horizontal_wrapped(|ui| {
+                let pending = !net.paired.is_subset(&net.confirmed);
                 net.poll(ui.ctx());
+                if pending && net.paired.is_subset(&net.confirmed) {
+                    self.device_names = crate::peers::names();
+                }
                 net.show_invite(ui, input, selected == start);
             });
             let mut edit = None;
@@ -219,7 +223,7 @@ impl App {
                     .device_names
                     .get(id)
                     .cloned()
-                    .unwrap_or_else(|| format!("Device · {}", &id[..8]));
+                    .unwrap_or_else(|| "New device".into());
                 let mode = net.mode(id);
                 device_row(ui, &name, mode, |ui| {
                     if action(ui, input, selected == idx, "Rename") {
@@ -384,7 +388,7 @@ impl App {
                 if let Some(id) = net.target.clone() {
                     let label = self.device_names.get(&id).map(String::as_str).unwrap_or_else(|| {
                         if net.code.is_empty() {
-                            id.get(..8).unwrap_or(&id)
+                            "this device"
                         } else {
                             &net.code
                         }

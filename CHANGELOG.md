@@ -41,6 +41,8 @@ Buddy follows your own choices more reliably in co-op. Run History now shows tea
 
 ### Fixed
 
+- **Desktop** — Paired devices share their display names as soon as they connect. Local nicknames still take priority.
+
 - **Desktop** — Mac Settings shows the selected gaming device’s overlay and backup preferences again. Remote edits need explicit permission in Connections on that device.
 
 - **Desktop** — Connections shows Pending until the first verified exchange. Device names, status and actions line up on wider screens and stack on narrow ones.

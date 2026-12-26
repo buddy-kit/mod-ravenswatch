@@ -1,6 +1,6 @@
 //! Temporary native adapter until the Buddy host exposes recording RPC.
-pub(crate) mod settings;
 pub(crate) mod catalog;
+pub(crate) mod settings;
 use crate::plugin;
 use anyhow::{Result, anyhow, bail, ensure};
 use buddy_net::{
@@ -10,14 +10,13 @@ use buddy_net::{
 use std::path::Path;
 pub(crate) fn replica() -> Result<Replica> {
     let root = plugin::data_root().map_err(|e| anyhow!("{e}"))?;
-    Ok(
-        Replica::new(root.join("recording-peers"), library(&root)).with_service(&settings::SERVICE).with_catalog(
-            buddy_net::replica::Catalog {
-                export: catalog::export,
-                validate: catalog::validate,
-            },
-        ),
-    )
+    Ok(Replica::new(root.join("recording-peers"), library(&root))
+        .with_device_name(local_name)
+        .with_service(&settings::SERVICE)
+        .with_catalog(buddy_net::replica::Catalog {
+            export: catalog::export,
+            validate: catalog::validate,
+        }))
 }
 fn library(root: &Path) -> Library {
     Library {
@@ -140,11 +139,15 @@ pub(crate) fn names() -> std::collections::BTreeMap<String, String> {
             if names.contains_key(&id) {
                 continue;
             }
+            if let Some(name) = peer.device_name(&id) {
+                names.insert(id, name);
+                continue;
+            }
             let file = root.join("paired").join(&id).join("recordings/catalog.bin");
             if let Ok(c) = catalog::read(&file) {
                 names.insert(id, c.name);
             } else {
-                names.insert(id.clone(), format!("Device · {}", &id[..8]));
+                names.insert(id, "New device".into());
             }
         }
     }
