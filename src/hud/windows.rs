@@ -148,57 +148,6 @@ pub(crate) fn output() -> Output {
     found
 }
 
-// An explicit "Connect HUD" opens only an RSMM reader. Clip legacy Buddy
-// surfaces for this session so that refreshing their content cannot uncover
-// a second HUD. No recorder is stopped and no remote process data is changed.
-struct Previous(Vec<(HWND, u32)>);
-impl Previous {
-    fn mask(window: HWND) -> io::Result<()> {
-        unsafe {
-            let empty = CreateRectRgn(0, 0, 0, 0);
-            if empty.is_null() {
-                return Err(io::Error::last_os_error());
-            }
-            if GetWindowRgn(window, empty) != 0 {
-                DeleteObject(empty);
-                return Err(io::Error::other("HUD already has a window region"));
-            }
-            if SetWindowRgn(window, empty, 1) == 0 {
-                DeleteObject(empty);
-                return Err(io::Error::last_os_error());
-            }
-        }
-        Ok(())
-    }
-    fn attach() -> Result<Self> {
-        let mut old = Self(Vec::new());
-        for (window, pid) in surfaces() {
-            if status(window) != Output::Legacy {
-                return Err("A connected HUD is already active".into());
-            }
-            Self::mask(window)?;
-            old.0.push((window, pid));
-        }
-        if old.0.is_empty() {
-            return Err("Previous HUD closed".into());
-        }
-        Ok(old)
-    }
-}
-impl Drop for Previous {
-    fn drop(&mut self) {
-        for (window, pid) in self.0.drain(..) {
-            let mut owner = 0;
-            unsafe {
-                GetWindowThreadProcessId(window, &mut owner);
-                if owner == pid && status(window) == Output::Legacy {
-                    SetWindowRgn(window, null_mut(), 1);
-                }
-            }
-        }
-    }
-}
-
 struct Window(HWND);
 
 impl Drop for Window {
@@ -560,21 +509,8 @@ fn display_frames(
     Ok(())
 }
 
-#[cfg(feature = "desktop")]
-pub(crate) fn attach(game: &Path, state: &Path) -> Result<()> {
-    if find_game(&game.join("Ravenswatch.exe").canonicalize()?).is_none() {
-        return Err("No active game".into());
-    }
-    if !matches!(
-        bridge::LiveProfile::default().sample(state)?,
-        Snapshot::Fresh(_) | Snapshot::Inactive
-    ) {
-        return Err("No live RSMM feed. Start a new session after this game.".into());
-    }
-    run_with(game, state, None, false, None, true, false)
-}
 pub fn run(game: &Path, state: &Path, font: Option<&Path>, record: bool) -> Result<()> {
-    run_with(game, state, font, record, None, false, false)
+    run_with(game, state, font, record, None, false)
 }
 
 pub(crate) fn independent(game: &Path, launch: bool) -> Result<()> {
@@ -612,7 +548,6 @@ pub(crate) fn independent(game: &Path, launch: bool) -> Result<()> {
         None,
         true,
         Some(source?),
-        false,
         preferences.hide_overlay,
     )
 }
@@ -623,7 +558,6 @@ fn run_with(
     font: Option<&Path>,
     record: bool,
     source: Option<bridge::LiveProfile>,
-    attach: bool,
     hide_overlay: bool,
 ) -> Result<()> {
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -638,8 +572,8 @@ fn run_with(
     lease
         .try_lock()
         .map_err(|_| "A Buddy HUD is already running")?;
-    if !attach && !surfaces().is_empty() {
-        return Err("Another Buddy HUD is active. Connect to the running session.".into());
+    if !surfaces().is_empty() {
+        return Err("Another Buddy HUD is active. Close it before starting a new session.".into());
     }
     let exe = game.join("Ravenswatch.exe").canonicalize()?;
     let start = Instant::now();
@@ -663,11 +597,6 @@ fn run_with(
         }
         let mut render = || {
             let renderer = Renderer::new(1920, font)?.with_game(Some(game));
-            let _previous = if attach {
-                Some(Previous::attach()?)
-            } else {
-                None
-            };
             display(window, feed, renderer, &stop)
         };
         let result = render();
@@ -694,7 +623,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn legacy_mask_is_reversible_and_never_ends_capture() {
+    fn detects_legacy_surfaces_without_changing_their_visibility() {
         let w = Window::new().unwrap();
         assert_eq!(status(w.0), Output::Waiting);
         w.report(Output::Vulkan);
@@ -703,16 +632,7 @@ mod tests {
             RemovePropW(w.0, w!("Buddy.HUD.v2"));
         }
         assert_eq!(status(w.0), Output::Legacy);
-        Previous::mask(w.0).unwrap();
-        let lease = Previous(vec![(w.0, unsafe { GetCurrentProcessId() })]);
-        unsafe {
-            let region = CreateRectRgn(0, 0, 1, 1);
-            assert_eq!(GetWindowRgn(w.0, region), NULLREGION);
-            drop(lease);
-            assert_ne!(IsWindow(w.0), 0);
-            assert_eq!(GetWindowRgn(w.0, region), 0);
-            DeleteObject(region);
-        }
+        assert_ne!(unsafe { IsWindow(w.0) }, 0);
     }
 
     #[test]
