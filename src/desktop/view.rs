@@ -1310,15 +1310,24 @@ impl App {
         if !cfg!(target_os = "macos") {
             rows.push((self.local_device_name.clone(), String::new(), self.src.local));
         }
-        let mut peers: Vec<_> = self.sources.iter().filter_map(|id| {
+        let mut named: Vec<_> = self.sources.iter().filter_map(|id| {
             let name = self.device_names.get(id)?;
-            let label = if self.device_names.values().filter(|n| *n == name).count() > 1
-                || name == &self.local_device_name || name == "All Devices" {
-                format!("{name} · {}", id.get(..8).unwrap_or(id))
-            } else { name.clone() };
-            Some((label, format!("peer://{id}"), self.src.peer.as_ref() == Some(id)))
+            Some((name.to_lowercase(), name, id))
         }).collect();
-        peers.sort_by_cached_key(|row| row.0.to_lowercase());
+        named.sort_unstable();
+        let peers = named.iter().enumerate().map(|(i, (key, name, id))| {
+            let ambiguous = (i > 0 && named[i - 1].0 == *key)
+                || named.get(i + 1).is_some_and(|next| next.0 == *key)
+                || key == &self.local_device_name.to_lowercase()
+                || matches!(key.as_str(), "all devices" | "manage devices…" | "local folder");
+            // Keep the distinguishing part visible even when the name is clipped.
+            let label = if ambiguous {
+                format!("{} · {name}", id.get(..8).unwrap_or(id))
+            } else {
+                name.to_string()
+            };
+            (label, format!("peer://{id}"), self.src.peer.as_ref() == Some(*id))
+        });
         rows.extend(peers);
         rows
     }
