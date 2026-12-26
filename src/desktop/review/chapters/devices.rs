@@ -548,9 +548,18 @@ mod tests {
         let root = &tmp.0;
         let mut index = Index::new(true);
         write(&root.join("library"), 0, "", "a", false);
-        write(&root.join("devices/other"), 2, "a", "", false);
+        let file = write(&root.join("devices/other"), 2, "a", "", false);
+        let before = file.metadata().unwrap();
         assert_eq!(index.scan(root).unwrap().len(), 2);
         write(&root.join("devices/other"), 2, "b", "", false);
+        // Reproduce two writes in the same filesystem clock tick.
+        fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(before.modified().unwrap())
+            .unwrap();
+        assert_eq!(file.metadata().unwrap().len(), before.len());
         write(&root.join("devices/b"), 1, "a", "b", false);
         write(&root.join("devices/c"), 1, "a", "b", true);
         let runs = index.scan(root).unwrap();
