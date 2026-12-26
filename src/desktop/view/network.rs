@@ -8,7 +8,7 @@ pub(in crate::desktop) struct Network {
     loaded: bool,
     readers: BTreeSet<String>,
     pub(super) paired: BTreeSet<String>,
-    confirmed: BTreeSet<String>,
+    pub(super) confirmed: BTreeSet<String>,
     editors: BTreeSet<String>,
     checked: Option<Instant>,
     editing: bool,
@@ -68,7 +68,7 @@ impl Network {
         }
     }
 
-    fn poll(&mut self, ctx: &Context) {
+    pub(super) fn poll(&mut self, ctx: &Context) {
         if !self.paired.is_subset(&self.confirmed) {
             let interval = Duration::from_millis(750);
             if self.checked.is_none_or(|t| t.elapsed() >= interval) {

@@ -157,8 +157,10 @@ impl App {
                 ui.label(small(HELP[group.inner].1).color(PAPER));
             });
         }
-        if self.editor.read_only && self.editor.saved.is_some() {
-            ui.label(small("Read only · Choose Allow edits in Connections on the gaming device."));
+        if self.editor.read_only {
+            if self.editor.saved.is_some() {
+                ui.label(small("Read only · Choose Allow edits in Connections on the gaming device."));
+            }
             return;
         }
         let dirty = editable && Some(self.editor.draft) != self.editor.saved;

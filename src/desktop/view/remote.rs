@@ -21,13 +21,18 @@ impl App {
 
     pub(super) fn remote_bridge(&mut self, ui: &mut Ui, input: &Input) {
         self.network.load();
-        let peers = &self.network.paired;
+        self.network.poll(ui.ctx());
+        let peers = &self.network.confirmed;
         if peers.is_empty() {
             self.editor = Default::default();
-            ui.label(title("Buddy Bridge", 28.));
-            ui.label(small(
-                "Pair a gaming device in Connections to see its overlay and backup settings.",
-            ));
+            self.editor.read_only = true;
+            self.setting = setting_index(self.setting.min(4), 4, input);
+            ui.label(small(if self.network.paired.is_empty() {
+                "Pair a gaming device in Connections to see its overlay and backup settings."
+            } else {
+                "Waiting for a paired gaming device. Keep Buddy open on both devices."
+            }));
+            self.bridge_panel(ui, input, 5);
             return;
         }
         let current = self
