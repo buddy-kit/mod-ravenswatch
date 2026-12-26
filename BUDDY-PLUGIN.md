@@ -51,13 +51,13 @@ Use the triggers (L2/R2) or Tab and Shift+Tab to switch main pages. In Settings,
 
 Open **Settings → Connections** on both devices.
 
-1. Choose **Show pairing code** on each device. Exchange the codes privately. Each lasts five minutes.
-2. Enter the other device’s code on each computer. Choose **Pair device**, then **Confirm pairing**. For a previous one-way connection choose **Pair both ways** on each end.
+1. On one device choose **Show pairing code**. Keep Connections open. The code lasts five minutes.
+2. On the other device enter the code and choose **Pair device**, then **Confirm pairing**. Check that the short ID on both screens matches. Choose **Accept** on the first device. Decline any unexpected request.
 3. Choose **All Devices** under Connections. Run History and Saved Games show the source device even when only one peer is configured.
 
 **Rename** beside this device changes the name other paired computers see. Rename a peer to give it a local nickname. Clear the nickname to use its shared name again. Neither action changes the operating system hostname or pairing ID.
 
-**Pending** means this device has granted access and is waiting for its first verified exchange. No incoming approval dialog appears. Show a code here and enter it on the other device too. Existing connections may show Pending after updating until both devices reconnect. **Paired** records a successful exchange and can appear while a device is offline.
+**Pending** means the first verified sync has yet to complete. Keep both viewers open. If you have an older one-sided pairing, forget it and request a fresh code with both viewers updated. **Paired** records a successful exchange and can appear while a device is offline.
 
 Both devices must run Buddy or Bridge to sync. Each pair exchanges its own recordings and saved chapter summaries. Pair each trusted device directly. Cached data stays available offline and is never forwarded. Save profiles stay on the gaming device. To restore a save, select its local library there.
 
