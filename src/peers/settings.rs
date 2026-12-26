@@ -21,6 +21,10 @@ pub(crate) enum Response {
         settings: Preferences,
         writable: bool,
         screenshots: bool,
+        #[serde(default)]
+        overlay_controls: bool,
+        #[serde(default)]
+        vulkan: bool,
     },
     Conflict,
     Denied,
@@ -31,7 +35,14 @@ fn handle(dir: &Path, request: Request, writable: bool, screenshots: bool) -> Re
     let read = || Preferences::read(dir).map_err(|e| anyhow!("{e}"));
     let mut settings = read()?;
     if let Request::Apply { expected, value } = request {
-        if !writable || (!screenshots && settings.screenshots != value.screenshots) {
+        if !writable
+            || (settings.overlay.output != value.overlay.output
+                && value.overlay.output == crate::bridge::preferences::Output::Vulkan
+                && !crate::bridge::preferences::has_vulkan())
+            || (!screenshots
+                && (settings.screenshots != value.screenshots
+                    || settings.overlay.output != value.overlay.output))
+        {
             return Ok(Response::Denied);
         }
         if settings != expected {
@@ -46,6 +57,8 @@ fn handle(dir: &Path, request: Request, writable: bool, screenshots: bool) -> Re
         settings,
         writable,
         screenshots,
+        overlay_controls: true,
+        vulkan: crate::bridge::preferences::has_vulkan(),
     })
 }
 

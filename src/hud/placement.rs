@@ -83,9 +83,13 @@ impl Placement {
         );
         #[cfg(any(test, windows, target_os = "linux"))]
         let file = crate::paths::current().ok().map(|paths| {
-            paths
-                .state
-                .join(format!("positions/position-{width}x{height}.json"))
+            let dir = paths.state.join("positions");
+            #[cfg(any(windows, target_os = "linux"))]
+            let dir = match crate::bridge::preferences::Overlay::active().position_revision {
+                0 => dir,
+                rev => dir.join(rev.to_string()),
+            };
+            dir.join(format!("position-{width}x{height}.json"))
         });
         Self {
             min_x: (i32::from(width) - i32::from(height) * 36 / 100 - i32::from(w) / 2)

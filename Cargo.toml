@@ -8,7 +8,7 @@ build = "packaging/windows/build-resource.rs"
 [features]
 windows-gui = ["desktop"]
 report-index = []
-buddy-plugin-ui = ["desktop", "dep:buddy-plugin-api", "dep:buddy-net", "dep:tokio", "dep:anyhow"]
+buddy-plugin-ui = ["desktop", "dep:buddy-vulkan-bridge", "dep:buddy-plugin-api", "dep:buddy-net", "dep:tokio", "dep:anyhow"]
 desktop = ["dep:web-time", "dep:eframe", "dep:libloading", "dep:objc2-game-controller"]
 
 [dependencies]
@@ -40,6 +40,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+buddy-vulkan-bridge = { path = "../Buddy/rust/vulkan-bridge", optional = true }
 rustix = { version = "1", features = ["fs", "process"] }
 x11rb = { version = "0.13", features = ["shape"] }
 

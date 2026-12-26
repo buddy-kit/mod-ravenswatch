@@ -50,7 +50,26 @@ pub(crate) fn play(game: Option<&Path>, command: Vec<OsString>, headless: bool) 
         rustix::process::set_child_subreaper(Some(rustix::process::Pid::INIT))?;
         Ok((game, source))
     })();
-    let mut child = Command::new(program).args(args).spawn()?;
+    let mut launch = Command::new(program);
+    launch.args(args);
+    #[cfg(feature = "buddy-plugin-ui")]
+    if source.is_ok()
+        && !headless
+        && !preferences.hide_overlay
+        && preferences.overlay.output == super::preferences::Output::Vulkan
+        && let Some(dir) = super::preferences::layer_dir()
+        && let Ok(paths) = crate::paths::current()
+    {
+        match buddy_vulkan_bridge::prepare_ravenswatch(
+            &mut launch,
+            &dir,
+            paths.state.join("vulkan-endpoint.json"),
+        ) {
+            Ok(()) => crate::hud::control::install_sink(buddy_vulkan_bridge::paint),
+            Err(err) => eprintln!("Using native overlay: {err}"),
+        }
+    }
+    let mut child = launch.spawn()?;
     let (game, source) = match source {
         Ok(source) => source,
         Err(e) => {
