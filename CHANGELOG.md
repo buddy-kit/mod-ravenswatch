@@ -12,6 +12,8 @@
 
 ### Changed
 
+- **Desktop** — Default device names omit network suffixes such as `.lan`. Custom names and nicknames stay unchanged.
+
 - **Desktop** — Larger settings tab hints use the game’s controller icons when available and match Help.
 
 - **Desktop** — Pairing now syncs runs and saved chapter summaries both ways. Upgrade existing one-way connections with **Pair both ways** on both devices. Full profiles and restore stay on the original device.
