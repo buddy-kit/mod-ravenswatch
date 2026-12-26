@@ -96,3 +96,15 @@ pub(crate) fn labels() -> std::collections::BTreeMap<String, String> {
         .and_then(|data| serde_json::from_slice(&data).ok())
         .unwrap_or_default()
 }
+
+pub(crate) fn invite() -> Result<buddy_net::invites::Published> {
+    runtime()?.block_on(replica()?.publish_invite())
+}
+
+pub(crate) fn resolve_device(code: &str) -> Result<String> {
+    use buddy_net::invites::{Scope, normalize, resolve};
+    let code = normalize(code)?;
+    let id = runtime()?.block_on(resolve(Scope::Device, &code))?;
+    ensure!(id != replica()?.id()?, "Cannot pair this device with itself");
+    Ok(id)
+}
