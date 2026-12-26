@@ -164,14 +164,35 @@ def configure_launch(config, remove=False):
         return False
 
 
+COMPONENTS = {
+    "desktop": "Desktop application",
+    "steam": "Add desktop application to Steam",
+    "artwork": "Install Steam library artwork",
+    "overlay": "In-game overlay and run recording",
+}
+
+
+def component_choices():
+    prompt = f"Install or update in {APP}\nClose the game and viewer before updating."
+    if shutil.which("zenity"):
+        rows = [item for key, label in COMPONENTS.items() for item in ("TRUE", key, label)]
+        result = subprocess.run([
+            "zenity", "--list", "--checklist", "--title", NAME, "--text", prompt,
+            "--no-markup", "--width=520", "--height=320", "--ok-label=Install",
+            "--hide-header", "--column=Install", "--column=ID", "--column=Component",
+            "--hide-column=2", "--print-column=2", "--separator=|", *rows,
+        ], text=True, capture_output=True)
+        if result.returncode == 1:
+            raise SystemExit(0)
+        if result.returncode == 0:
+            return result.stdout.strip().split("|")
+    rows = [item for key, label in COMPONENTS.items() for item in (key, label, "on")]
+    return dialog("--separate-output", "--checklist", prompt, *rows).splitlines()
+
+
 def choose(args):
-    opts = dialog("--separate-output", "--checklist", f"Install or update in {APP}\n"
-                  "Close the game and viewer before updating.",
-                  "desktop", "Desktop application", "on",
-                  "steam", "Add desktop application to Steam", "on",
-                  "artwork", "Install Steam library artwork", "on",
-                  "overlay", "In-game overlay and run recording", "on").splitlines()
-    for key in ("desktop", "steam", "artwork", "overlay"):
+    opts = component_choices()
+    for key in COMPONENTS:
         setattr(args, key, key in opts)
     if not args.desktop:
         args.steam = args.artwork = False
