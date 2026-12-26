@@ -39,16 +39,6 @@ fn tool(ui: &mut Ui, label: &str, width: f32, active: bool) -> Response {
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-fn gear(p: &Painter, c: Pos2) {
-    let stroke = Stroke::new(1.8_f32, GOLD);
-    for i in 0..8 {
-        let d = Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4);
-        p.line_segment([c + d * 7., c + d * 10.], Stroke::new(2.5_f32, GOLD));
-    }
-    p.circle_stroke(c, 7., stroke);
-    p.circle_stroke(c, 3., stroke);
-}
-
 fn refresh(p: &Painter, c: Pos2, color: Color32) {
     let arc = (0..=32)
         .map(|i| c + Vec2::angled((5. + i as f32 * 9.5).to_radians()) * 8.)
@@ -81,10 +71,10 @@ impl App {
                     if switcher.is_none() || ui.available_width() >= 880. {
                         crest(ui);
                     }
-                    let (tabs, _) = ui.allocate_exact_size(vec2(244., 42.), Sense::hover());
+                    let (tabs, _) = ui.allocate_exact_size(vec2(364., 42.), Sense::hover());
                     ui.painter().rect_filled(tabs, 21., BG);
                     for (i, (tab, name)) in
-                        [(Tab::Runs, "Run History"), (Tab::Saves, "Saved Games")]
+                        [(Tab::Runs, "Run History"), (Tab::Saves, "Saved Games"), (Tab::Options, "Settings")]
                             .into_iter()
                             .enumerate()
                     {
@@ -107,7 +97,6 @@ impl App {
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let hosted = switcher.is_some();
                         if let Some(switcher) = switcher {
                             switcher(ui);
                         }
@@ -143,13 +132,6 @@ impl App {
                                 device,
                                 glyph,
                             );
-                        }
-                        if !hosted {
-                            let settings = tool(ui, "Settings", 36., self.tab == Tab::Options);
-                            gear(ui.painter(), settings.rect.center());
-                            if settings.on_hover_text("Settings").clicked() {
-                                self.tab(Tab::Options);
-                            }
                         }
                         let busy = self.pending != 0;
                         let scan = ui
@@ -187,6 +169,7 @@ impl App {
                                 .clicked()
                             {
                                 self.tab(Tab::Options);
+                                self.set_section(ctx, Section::Connections);
                             }
                         }
                         help

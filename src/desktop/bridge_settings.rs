@@ -41,7 +41,6 @@ impl Source {
 pub(super) struct Editor {
     pub runtime: Runtime,
     pub checked: Option<web_time::Instant>,
-    pub devices: bool,
     pub compatibility: Option<&'static str>,
     pub saved: Option<Preferences>,
     pub draft: Preferences,

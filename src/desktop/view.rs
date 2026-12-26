@@ -8,6 +8,8 @@ mod challenges;
 mod commands;
 mod header;
 pub(super) use header::Help;
+mod settings;
+pub(super) use settings::Section;
 mod stats;
 use super::{
     App, Request, Tab,
@@ -247,8 +249,8 @@ impl App {
                 self.starred = false;
             }
             self.tab = tab;
-            self.setting = 0;
-            if tab == Tab::Options && self.src.configurable() && !self.editor.busy {
+            if tab == Tab::Options && self.src.configurable() && !self.editor.busy
+                && !self.editor.saved.is_some_and(|p| p != self.editor.draft) {
                 self.editor = Default::default();
                 self.request(Request::Bridge(None));
             }
@@ -992,24 +994,6 @@ fn setting_index(current: usize, last: usize, input: &Input) -> usize {
     }
 }
 
-// Keep device row indices stable when a running Bridge disables Launch.
-fn skip_running_launch(index: usize, launch: usize, direction: i32) -> usize {
-    if index != launch {
-        index
-    } else if direction < 0 {
-        launch.saturating_sub(1)
-    } else {
-        launch + 1
-    }
-}
-
-#[test]
-fn controller_skips_running_bridge_in_both_directions() {
-    assert_eq!(skip_running_launch(4, 4, 1), 5);
-    assert_eq!(skip_running_launch(4, 4, -1), 3);
-    assert_eq!(skip_running_launch(6, 4, -1), 6);
-}
-
 #[test]
 fn settings_cards_share_one_column_at_handheld_and_wide_sizes() {
     use eframe::egui;
@@ -1030,7 +1014,7 @@ fn settings_cards_share_one_column_at_handheld_and_wide_sizes() {
         super::input::Controls::default(),
         Default::default(),
     );
-    app.editor.devices = true;
+    app.section = Section::Connections;
     for width in [480., 580., 725., 726., 760., 900., 1280., 1600., 2560.] {
         let output = ctx.run(
             egui::RawInput {
@@ -1203,7 +1187,7 @@ fn screenshot_copies_require_explicit_device_apply() {
     let Ok(Request::Bridge(Some(settings))) = requests.try_recv() else {
         panic!("missing Apply")
     };
-    assert_eq!(app.setting, app.bridge_rows());
+    assert_eq!(app.setting, app.bridge_rows() - 1);
     assert!(app.textures.contains_key("@settings/overlay"));
     assert_eq!(settings.screenshots, Some(false));
     assert!(!settings.backup_saves);
@@ -1243,40 +1227,23 @@ impl App {
     }
 
     fn settings_content(&mut self, ui: &mut Ui, input: &Input) {
-        let local = if cfg!(target_os = "macos") {
-            "This Mac"
-        } else {
-            "This device"
-        };
-        let libraries = [
-            (local, "", self.src.local),
-            ("All Devices", ALL_DEVICES, self.src.all_devices),
-        ];
-        let fields = self.bridge_rows();
-        let rows = fields + usize::from(cfg!(windows) && self.src.local);
-        let address = rows + usize::from(rows > 0);
-        let last = if rows > 0 && !self.editor.devices {
-            rows
-        } else {
-            address + libraries.len()
-        };
-        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-        let last = if last > rows {
-            self.network.load();
-            last + self.network.rows(ui.ctx())
-        } else { last };
-        let moving = input.step != 0 || input.row != 0;
-        // The device list can collapse while a controller direction is held.
-        self.setting = self.setting.min(last);
-        if self.setting >= address && input.step != 0 {
-            self.setting = address + setting_index(self.setting - address, last - address, input);
-        } else if input.step == 0 {
-            self.setting = setting_index(self.setting, last, input);
+        match self.section {
+            Section::General => return self.general_settings(ui, input),
+            Section::Connections => return self.connections(ui, input, true),
+            Section::Game => {}
         }
-        let became_disabled =
-            rows > fields && self.editor.runtime.active && self.setting == fields && input.row == 0;
-        if rows > fields && self.editor.runtime.active {
-            self.setting = skip_running_launch(self.setting, fields, input.row);
+        let fields = self.bridge_rows();
+        if fields == 0 {
+            ui.label(small("Configure the overlay and backups on the gaming device. Choose where to read Ravenswatch runs here."));
+            return self.connections(ui, input, false);
+        }
+        #[cfg(windows)]
+        let moving = input.step != 0 || input.row != 0;
+        let launch = cfg!(windows) && self.src.local && !self.editor.runtime.active;
+        let last = fields - 1 + usize::from(launch);
+        self.setting = self.setting.min(last);
+        if input.step == 0 {
+            self.setting = setting_index(self.setting, last, input);
         }
         if fields > 0 { self.bridge_panel(ui, input, fields); }
         #[cfg(windows)]
@@ -1309,29 +1276,32 @@ impl App {
                 }
             }
         }
-        ui.add_space(8.);
-        if rows > 0 {
-            let selected = self.setting == rows;
-            let name = if self.editor.devices {
-                "Hide libraries"
-            } else {
-                "Manage libraries"
-            };
-            let button = ui.button(title(name, 17.).color(if selected { GOLD } else { DUST }));
-            if selected && (moving || input.back) {
-                button.scroll_to_me(None);
-            }
-            if button.clicked() || (selected && input.accept && !became_disabled) {
-                self.editor.devices = !self.editor.devices;
-                if self.editor.devices {
-                    button.scroll_to_me(Some(Align::Min));
-                }
-                self.setting = rows;
-                self.focus_address = false;
-            }
-            if !self.editor.devices {
-                return;
-            }
+    }
+
+    fn connections(&mut self, ui: &mut Ui, input: &Input, pairing: bool) {
+        let local = if cfg!(target_os = "macos") {
+            "This Mac"
+        } else {
+            "This device"
+        };
+        let libraries = [
+            (local, "", self.src.local),
+            ("All Devices", ALL_DEVICES, self.src.all_devices),
+        ];
+        let moving = input.step != 0 || input.row != 0;
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        let address = if pairing {
+            self.network.load();
+            self.network.rows()
+        } else { 0 };
+        #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
+        let address = { let _ = pairing; 0 };
+        let last = address + libraries.len();
+        self.setting = setting_index(self.setting.min(last), last, input);
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        if pairing {
+            self.network_settings(ui,input,0);
+            ui.add_space(10.);
         }
         if self.library_notice() {
             paper(ui.ctx()).show(ui, |ui| {
@@ -1368,7 +1338,7 @@ impl App {
                 }
                 let selected = self.setting == address;
                 let edit = selected && input.accept && !r.has_focus();
-                if std::mem::take(&mut self.focus_address) || edit {
+                if edit {
                     r.scroll_to_me(Some(Align::Center));
                     r.request_focus();
                 } else if !selected {
@@ -1408,8 +1378,6 @@ impl App {
             ui.add(Label::new(small(self.src.root.display().to_string())).truncate()).on_hover_text(self.src.root.display().to_string());
             if self.src.all_devices {ui.label(small("Local and synced recordings. Save profiles stay on this device."));}
         });
-        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-        self.network_settings(ui,input,address+libraries.len()+1);
         if connect {
             match Source::new(Some(self.address.trim())) {
                 Ok(src) => self.switch(src),
@@ -1483,9 +1451,6 @@ impl App {
         if input.back && self.tab != Tab::Runs {
             if self.tab == Tab::Options && ctx.wants_keyboard_input() {
                 ctx.memory_mut(|m| m.stop_text_input());
-            } else if self.tab == Tab::Options && self.editor.devices && self.bridge_rows() > 0 {
-                self.editor.devices = false;
-                self.setting = self.bridge_rows() + usize::from(cfg!(windows) && self.src.local);
             } else {
                 self.tab(if self.tab == Tab::Options { self.previous_page } else { Tab::Runs });
             }
@@ -1507,7 +1472,9 @@ impl App {
                     ui.spacing_mut().item_spacing.y = 4.;
                 }
                 if self.tab == Tab::Options {
-                    ScrollArea::vertical().show(ui, |ui| {
+                    let changed = self.settings_tabs(ui, input);
+                    let input = if changed { &Input::default() } else { input };
+                    ScrollArea::vertical().id_salt(self.section).show(ui, |ui| {
                         if input.scroll != 0. {
                             ui.scroll_with_delta(vec2(0., input.scroll));
                         }
