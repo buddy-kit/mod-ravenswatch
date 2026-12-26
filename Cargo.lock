@@ -399,6 +399,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
+ "directories",
  "gethostname",
  "getrandom 0.4.4",
  "iroh",

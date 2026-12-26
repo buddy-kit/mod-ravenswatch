@@ -5,12 +5,31 @@ use crate::plugin;
 use anyhow::{Result, anyhow, bail, ensure};
 use buddy_net::{
     recordings::{Library, Live},
-    replica::{Access, Replica},
+    replica::{Access, DeviceStore, Replica},
 };
 use std::path::Path;
+fn devices(root: &Path) -> Result<DeviceStore> {
+    let isolated = std::env::var_os("RW_BUDDY_HOME").is_some();
+    #[cfg(windows)]
+    let isolated = isolated
+        || std::env::current_exe()?
+            .parent()
+            .is_some_and(|p| p.join("Buddy.portable.txt").is_file());
+    #[cfg(test)]
+    if !isolated && plugin::data_root().is_ok_and(|dir| dir == root) {
+        bail!("Tests require an isolated device store");
+    }
+    if isolated || cfg!(test) {
+        return Ok(DeviceStore::at(root.join("buddy-devices")));
+    }
+    DeviceStore::current()
+}
+
 pub(crate) fn replica() -> Result<Replica> {
     let root = plugin::data_root().map_err(|e| anyhow!("{e}"))?;
+    let store = devices(&root)?;
     Ok(Replica::new(root.join("recording-peers"), library(&root))
+        .with_devices(store)?
         .with_device_name(local_name)
         .with_service(&settings::SERVICE)
         .with_catalog(buddy_net::replica::Catalog {
@@ -55,7 +74,7 @@ pub fn command(args: &[String]) -> Result<()> {
         [op, id] if op == "pair" => peer.set(id, Access::Pair)?,
         [op, id] if op == "share" => peer.set(id, Access::Share)?,
         [op, id] if op == "follow" => peer.set(id, Access::Follow)?,
-        [op, id] if op == "forget" => peer.set(id, Access::Forget)?,
+        [op, id] if op == "forget" => peer.forget_device(id)?,
         _ => bail!("peers id | pair ID | share ID | follow ID | forget ID | serve | sync"),
     }
     Ok(())
@@ -143,8 +162,11 @@ pub(crate) fn names() -> std::collections::BTreeMap<String, String> {
     {
         let readers = peer.readers();
         let followed = peer.followed();
-        names.retain(|id, _| readers.contains(id) || followed.contains(id));
-        for id in readers.union(&followed).cloned() {
+        let mut visible = peer.trusted_devices().unwrap_or_default();
+        visible.extend(readers);
+        visible.extend(followed);
+        names.retain(|id, _| visible.contains(id));
+        for id in visible {
             if names.contains_key(&id) {
                 continue;
             }
@@ -180,8 +202,6 @@ pub(crate) fn rename(id: Option<&str>, name: &str) -> Result<()> {
         )
         .map_err(|e| anyhow!("{e}"))
     } else {
-        let name = buddy_net::device_identity::normalize(name)?;
-        crate::library::atomic(&root.join("device-name.txt"), name.as_bytes())
-            .map_err(|e| anyhow!("{e}"))
+        devices(&root)?.rename(name)
     }
 }

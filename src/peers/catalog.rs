@@ -46,6 +46,14 @@ const FIELDS: &[&str] = &[
 ];
 
 pub(crate) fn local(root: &Path) -> String {
+    if let Ok(store) = super::devices(root) {
+        if let Ok(old) = fs::read_to_string(root.join("device-name.txt"))
+            && let Ok(name) = normalize(&old)
+        {
+            let _ = store.adopt_name(&name);
+        }
+        return store.name();
+    }
     fs::read_to_string(root.join("device-name.txt"))
         .ok()
         .and_then(|v| normalize(&v).ok())
