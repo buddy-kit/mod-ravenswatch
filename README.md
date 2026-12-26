@@ -2,13 +2,19 @@
 
 An unofficial in-game overlay and desktop run viewer for Ravenswatch. Get suggestions during choices, track damage, and revisit your build at any point in a recorded run.
 
+## Install the 0.5.0 plugin
+
+Install [Buddy 0.2.0](https://github.com/buddy-kit/buddy/releases/tag/v0.2.0) for your platform. After the plugin is published, open **Your games → Refresh**, then install and open **Ravenswatch**. Buddy remembers your last game. Press both sticks to switch games, or use the bottom menu.
+
+The plugin packages include the desktop viewer and recorder executable. Installing a plugin alone does not configure Steam launch options or Windows shortcuts. Keep an existing working launcher. For a fresh SteamOS setup see the [combined installer instructions](BUDDY-PLUGIN.md#steamos-preview-installer). macOS is a viewer for paired devices and local archives.
+
 ## Playing and watching
 
 Launch Ravenswatch with the installed SteamOS launch option or the Windows **Ravenswatch with Buddy** shortcut. The Rust Buddy Bridge runs alongside the game, feeds the HUD and archives runs independently of the desktop window. The viewer can stay closed, including on Steam Deck.
 
-The Buddy Kit preview uses [device pairing](BUDDY-PLUGIN.md#recording-sync-preview) to follow live and completed recordings. Use the header menu to follow one device or select **All Devices** to join chapters across devices. Open **Settings → Connections** to pair with one eight-character code and approve the request on the other device. The standalone installers below describe the previous distribution.
+Buddy uses [device pairing](BUDDY-PLUGIN.md#recording-sync-preview) to follow live and completed recordings. Use the header menu to follow one device or select **All Devices** to join chapters across devices. Open **Settings → Connections** to pair with one eight-character code and approve the request on the other device. The standalone installers below describe the previous distribution.
 
-## Standalone Bridge
+## Standalone Bridge (legacy installation)
 
 Download the installer for your platform from [Releases](https://github.com/pegasd/mod-ravenswatch-buddy/releases). Close the game before installing Buddy. Setup leaves game files alone.
 
@@ -101,7 +107,7 @@ The game keeps its live profile in `_Save`. Device sync leaves it on the gaming 
 
 ## Save and restore
 
-Use **Desktop Buddy → Settings → Ravenswatch → Back up on Save & Quit** and apply before launching the game. Use **Save & Quit** after a boss and wait at the menu for the backup. Buddy expects one local save profile.
+Solo Save & Quit backups default to on for new installations. Existing preferences are preserved. Check **Settings → Ravenswatch → Back up on Save & Quit** before playing. Use **Save & Quit** after a boss and wait at the menu for the backup. Buddy expects one local save profile.
 
 **Restoring replaces the whole profile, including ranks and unlocks.** Close Ravenswatch and use **Saved Games → Restore** on the Linux gaming PC. Buddy verifies a recovery copy before switching. To undo, select the matching **Previous profile** by date and time. Progress from different profiles stays separate.
 
