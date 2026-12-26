@@ -237,10 +237,16 @@ fn outcome(r: &Run) -> &str {
 impl App {
     fn tab(&mut self, tab: Tab) {
         if self.tab != tab {
+            if tab == Tab::Options {
+                self.previous_page = self.tab;
+                #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+                { self.network = Default::default(); }
+            } else if self.tab != Tab::Options || self.previous_page != tab {
+                self.selected = None;
+                self.search.clear();
+                self.starred = false;
+            }
             self.tab = tab;
-            self.selected = None;
-            self.search.clear();
-            self.starred = false;
             self.setting = 0;
             if tab == Tab::Options && self.src.configurable() && !self.editor.busy {
                 self.editor = Default::default();
@@ -1389,7 +1395,10 @@ impl App {
                 for (idx, (label, value, active)) in libraries.into_iter().enumerate() {
                     let selected = self.setting == address + idx + 1;
                     let row = ui.add_sized([144.,32.], Button::new(label).selected(active));
-                    if selected && moving { row.scroll_to_me(None); row.request_focus(); }
+                    if selected {
+                        if moving { row.scroll_to_me(None); }
+                        ui.painter().rect_stroke(row.rect, 3., Stroke::new(1.0_f32, GOLD), StrokeKind::Outside);
+                    }
                     if row.clicked() || (selected && input.accept) {
                         self.address = value.into();
                         connect = true;
@@ -1455,7 +1464,9 @@ impl App {
         }
         let modal = self.confirm.is_some() || blocked;
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-        if self.can_switch() && buddy_plugin_api::window_mode(ctx).is_some() && ctx.input(|i|i.modifiers.command && i.key_pressed(Key::Comma)){
+        if self.can_switch() && buddy_plugin_api::window_mode(ctx).is_some() && ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
+            key: Key::Comma, pressed: true, repeat: false, modifiers, ..
+        } if modifiers.command))){
             self.tab(Tab::Options);
         }
         let help_button = self.header(ctx, switcher);
@@ -1476,7 +1487,7 @@ impl App {
                 self.editor.devices = false;
                 self.setting = self.bridge_rows() + usize::from(cfg!(windows) && self.src.local);
             } else {
-                self.tab(Tab::Runs);
+                self.tab(if self.tab == Tab::Options { self.previous_page } else { Tab::Runs });
             }
         }
 

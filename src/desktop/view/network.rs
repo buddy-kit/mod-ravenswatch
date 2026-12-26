@@ -45,7 +45,11 @@ impl Network {
 }
 
 fn action(ui: &mut Ui, input: &Input, selected: bool, label: &str) -> bool {
-    let response = ui.button(title(label, 17.).color(if selected { GOLD } else { PAPER }));
+    let button = Button::new(title(label, 17.).color(if selected { GOLD } else { PAPER }))
+        .fill(if selected { EDGE } else { INK })
+        .stroke(Stroke::new(1.0_f32, if selected { GOLD } else { EDGE }))
+        .min_size(vec2(94., 34.));
+    let response = ui.add(button).on_hover_cursor(CursorIcon::PointingHand);
     if selected && (input.row != 0 || input.step != 0) {
         response.scroll_to_me(None);
     }
@@ -60,6 +64,7 @@ impl App {
         ui.add_space(10.);
         paper(ui.ctx()).show(ui, |ui| {
             section(ui, "Device sync", None);
+            ui.add_space(4.);
             ui.horizontal_wrapped(|ui| {
                 if action(ui, input, selected == start, "Copy my ID") {
                     match crate::peers::replica().and_then(|r| r.id()) {
@@ -118,6 +123,7 @@ impl App {
             }
             let idx = start + 1 + ids.len() * 2;
             ui.add_space(6.);
+            ui.label(title("Connect a device", 17.).color(GOLD));
             ui.horizontal(|ui| {
                 let width = ui.available_width();
                 for (i, (field, hint, size)) in [
@@ -183,17 +189,21 @@ impl App {
                         net.confirm = Some((id, true));
                     }
                 }
-                ui.label(small("Follow here and select Share on the gaming device."));
+                ui.label(small(
+                    "To watch a run, follow here and share on the gaming device.",
+                ));
             });
             if !net.message.is_empty() {
                 ui.label(small(&net.message).color(GOLD));
             }
-            if buddy_plugin_api::window_mode(ui.ctx()).is_some()
-                && action(ui, input, selected == idx + 4, "Manage games")
-            {
+        });
+        if buddy_plugin_api::window_mode(ui.ctx()).is_some() {
+            ui.add_space(8.);
+            let games = start + 4 + net.readers.union(&net.following).count() * 2;
+            if action(ui, input, selected == games, "Manage games") {
                 buddy_plugin_api::open_games(ui.ctx());
             }
-        });
+        }
         if let Some((id, access)) = change {
             let name = net.name.trim().to_string();
             let result = (|| -> anyhow::Result<()> {
