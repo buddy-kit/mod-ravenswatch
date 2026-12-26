@@ -10,7 +10,9 @@ def cargo(*args):
     manifest = os.environ.get("BUDDY_HOST_MANIFEST")
     options = (["--manifest-path", manifest] if manifest else
                ["--features", os.environ.get("RAVEN_PACKAGE_FEATURES", "desktop")])
-    return subprocess.check_output(["cargo", *args, "--locked", "--offline", *options], text=True)
+    # Metadata may need workspace sources outside the compiled target on clean runners.
+    mode = [] if args[0] == "metadata" else ["--offline"]
+    return subprocess.check_output(["cargo", *args, "--locked", *mode, *options], text=True)
 
 
 def licenses(package):
