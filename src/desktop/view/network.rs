@@ -147,6 +147,32 @@ fn action(ui: &mut Ui, input: &Input, selected: bool, label: &str) -> bool {
     response.clicked() || (selected && input.accept)
 }
 
+fn device_row(ui: &mut Ui, name: &str, mode: &str, actions: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    let stacked = width < 670.;
+    let column = if stacked { width } else { (width * 0.44).min(width - 390.) };
+    let color = match mode {
+        "Pending" => GOLD,
+        "This device" => DUST,
+        _ => MINT,
+    };
+    let identity = |ui: &mut Ui| {
+        let w = (column - 128.).max(60.);
+        ui.add_sized([w, 34.], Label::new(title(name, 17.).color(PAPER)).halign(Align::Min).truncate())
+            .on_hover_text(name);
+        ui.label(small(mode).color(color));
+    };
+    if stacked {
+        ui.horizontal(identity);
+        ui.horizontal_wrapped(actions);
+    } else {
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(vec2(column, 34.), Layout::left_to_right(Align::Center), identity);
+            actions(ui);
+        });
+    }
+}
+
 impl App {
     pub(super) fn network_settings(&mut self, ui: &mut Ui, input: &Input, start: usize) {
         let selected = self.setting;
@@ -166,9 +192,8 @@ impl App {
                 net.show_invite(ui, input, selected == start);
             });
             let mut edit = None;
-            ui.horizontal_wrapped(|ui| {
-                ui.label(title(&self.local_device_name, 17.).color(PAPER));
-                ui.label(small("This device"));
+            ui.add_space(6.);
+            device_row(ui, &self.local_device_name, "This device", |ui| {
                 if action(ui, input, selected == start + 1, "Rename") {
                     edit = Some((None, self.local_device_name.clone()));
                 }
@@ -183,9 +208,7 @@ impl App {
                     .cloned()
                     .unwrap_or_else(|| format!("Device · {}", &id[..8]));
                 let mode = net.mode(id);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(title(&name, 17.).color(PAPER));
-                    ui.label(small(mode).color(MINT));
+                device_row(ui, &name, mode, |ui| {
                     if action(ui, input, selected == idx, "Rename") {
                         edit = Some((Some(id.clone()), name.clone()));
                     }
