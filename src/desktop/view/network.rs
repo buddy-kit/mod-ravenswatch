@@ -19,6 +19,9 @@ pub(in crate::desktop) struct Network {
     publishing: Option<JoinHandle<anyhow::Result<Published>>>,
     lookup: Option<JoinHandle<anyhow::Result<String>>>,
     invite_error: bool,
+    incoming: Option<buddy_net::replica::PairRequest>,
+    sending: Option<JoinHandle<anyhow::Result<bool>>>,
+    names_changed: bool,
     name: String,
     pub(super) confirm: Option<String>,
     message: String,
@@ -42,7 +45,11 @@ impl Network {
         }
     }
     pub(super) fn rows(&self) -> usize {
-        5 + self
+        if self.incoming.is_some() {
+            return 2;
+        }
+        let controls = if self.sending.is_some() && !self.editing { 2 } else { 5 };
+        controls + self
             .readers
             .union(&self.following)
             .map(|id| if self.paired.contains(id) && cfg!(target_os = "macos") { 2 } else { 3 })
@@ -86,13 +93,26 @@ impl Network {
         if let Some(task) = self.lookup.take_if(|job| job.is_finished()) {
             self.target = task.join().ok().and_then(Result::ok);
             self.message = if self.target.is_some() {
-                "Device found. Confirm here, then enter this device’s code on the other one."
+                "Device found. Confirm to send a pairing request."
             } else {
                 "Couldn’t verify code. Check your connection or request a new code."
             }
             .into();
         }
-        if self.lookup.is_some() || self.publishing.is_some() {
+        if let Some(task) = self.sending.take_if(|job| job.is_finished()) {
+            self.message = match task.join() {
+                Ok(Ok(true)) => {
+                    self.loaded = false;
+                    self.load();
+                    self.names_changed = true;
+                    String::new()
+                }
+                Ok(Ok(false)) => "Pairing declined.".into(),
+                Ok(Err(e)) => e.to_string(),
+                Err(_) => "Couldn’t send request. Try again.".into(),
+            };
+        }
+        if self.sending.is_some() || self.lookup.is_some() || self.publishing.is_some() {
             ctx.request_repaint_after(Duration::from_millis(150));
         }
     }
@@ -119,7 +139,7 @@ impl Network {
             } else if self.invite.is_some() {
                 "Code expired. Create a new one."
             } else {
-                "Enter each code on the opposite device within 5 minutes."
+                "Show a code here or enter one below. Codes last 5 minutes."
             }));
         }
     }
@@ -200,12 +220,52 @@ impl App {
         paper(ui.ctx()).show(ui, |ui| {
             section(ui, "Device sync", None);
             ui.add_space(4.);
-            ui.horizontal_wrapped(|ui| {
-                let pending = !net.paired.is_subset(&net.confirmed);
-                net.poll(ui.ctx());
-                if pending && net.paired.is_subset(&net.confirmed) {
-                    self.device_names = crate::peers::names();
+            let pending = !net.paired.is_subset(&net.confirmed);
+            net.poll(ui.ctx());
+            if std::mem::take(&mut net.names_changed) || (pending && net.paired.is_subset(&net.confirmed)) {
+                self.device_names = crate::peers::names();
+            }
+            let request = net.invite.as_ref().filter(|v| v.valid())
+                .and_then(|_| crate::peers::replica().ok()?.incoming_pair());
+            let fresh = request != net.incoming;
+            net.incoming = request;
+            if let Some(req) = net.incoming.clone() {
+                if fresh {
+                    self.setting = start;
+                    net.confirm = None;
+                    net.message.clear();
                 }
+                ui.label(title(format!("{} wants to pair", req.name), 20.).color(GOLD));
+                ui.label(small(format!("Check ID {} before sharing runs and saved chapter summaries.", &req.id[..8])));
+                let mut answer = None;
+                ui.horizontal(|ui| {
+                    if action(ui, input, selected == start, "Decline") {
+                        answer = Some(false);
+                    }
+                    if action(ui, input, selected == start + 1, "Accept") {
+                        answer = Some(true);
+                    }
+                });
+                ui.ctx().request_repaint_after(Duration::from_millis(500));
+                if !fresh && let Some(accept) = answer {
+                    net.message = match crate::peers::replica().and_then(|r| r.answer_pair(&req, accept)) {
+                        Ok(()) => {
+                            net.invite = None;
+                            net.incoming = None;
+                            net.loaded = false;
+                            net.load();
+                            self.device_names = crate::peers::names();
+                            self.setting = start;
+                            if accept { "" } else { "Pairing declined." }.into()
+                        }
+                        Err(e) => e.to_string(),
+                    };
+                }
+                if !net.message.is_empty() { ui.label(small(&net.message)); }
+                return;
+            }
+            if fresh { self.setting = start; return; }
+            ui.horizontal_wrapped(|ui| {
                 net.show_invite(ui, input, selected == start);
             });
             let mut edit = None;
@@ -274,7 +334,7 @@ impl App {
                 idx += if net.paired.contains(id) && cfg!(target_os = "macos") { 2 } else { 3 };
             }
             if !net.paired.is_subset(&net.confirmed) {
-                ui.label(small("Pending · Enter this device’s code on the other device. Keep Buddy open on both until synced.").color(GOLD));
+                ui.label(small("Pending · Waiting for the first sync. Keep Buddy open on both devices.").color(GOLD));
             }
             if let Some(id) = upgrade {
                 net.reset_target();
@@ -367,6 +427,8 @@ impl App {
                     net.name.clear();
                     self.setting = start;
                 }
+            } else if net.sending.is_some() {
+                ui.label(small("Waiting for approval on the other device…").color(GOLD));
             } else {
                 let mut submit = false;
                 ui.horizontal_wrapped(|ui| {
@@ -397,7 +459,27 @@ impl App {
                         "Sync live runs, history and saved chapter summaries with {label}? Profiles stay local."
                     )));
                     if submit {
-                        change = Some((id, Access::Pair));
+                        if net.code.is_empty() {
+                            change = Some((id, Access::Pair));
+                        } else if !net.name.trim().is_empty() && buddy_net::device_identity::normalize(&net.name).is_err() {
+                            net.message = "Enter a valid nickname.".into();
+                        } else {
+                            let code = net.code.clone();
+                            let name = std::mem::take(&mut net.name);
+                            net.reset_target();
+                            if let Ok(local) = crate::peers::replica().and_then(|p| p.id()) {
+                                net.message = format!("Your device ID · {}", &local[..8]);
+                            }
+                            net.sending = Some(std::thread::spawn(move || {
+                                let accepted = crate::peers::request_pair(&id, &code)?;
+                                if accepted && !name.trim().is_empty() {
+                                    crate::peers::rename(Some(&id), &name)?;
+                                }
+                                Ok(accepted)
+                            }));
+                            self.setting = start;
+                            ui.ctx().request_repaint();
+                        }
                     }
                 } else if submit {
                     match invites::normalize(&net.code) {
@@ -461,6 +543,20 @@ mod tests {
         for s in ["ABCD12345", "ABCD-12345", "ABC-D1234", "ABCD--", "ABCD_123"] {
             assert!(code_input(s).is_none());
         }
+    }
+
+    #[test]
+    fn waiting_has_no_phantom_code_fields_and_decline_grants_nothing() {
+        let mut net = Network::default();
+        assert_eq!(net.rows(), 5);
+        let task = std::thread::spawn(|| Ok(false));
+        while !task.is_finished() { std::thread::yield_now(); }
+        net.sending = Some(task);
+        assert_eq!(net.rows(), 2);
+        net.poll(&Context::default());
+        assert_eq!(net.message, "Pairing declined.");
+        assert_eq!(net.rows(), 5);
+        assert!(net.paired.is_empty());
     }
 
     #[test]
