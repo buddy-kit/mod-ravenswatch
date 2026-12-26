@@ -1248,7 +1248,7 @@ impl App {
         }
         #[cfg(windows)]
         let moving = input.step != 0 || input.row != 0;
-        let launch = cfg!(windows) && self.src.local && !self.editor.runtime.active;
+        let launch = cfg!(windows) && self.src.configurable() && !self.editor.runtime.active;
         let last = fields - 1 + usize::from(launch);
         self.setting = self.setting.min(last);
         if input.step == 0 {
@@ -1256,7 +1256,7 @@ impl App {
         }
         if fields > 0 { self.bridge_panel(ui, input, fields); }
         #[cfg(windows)]
-        if self.src.local {
+        if self.src.configurable() {
             let selected = self.setting == fields;
             let runtime = &self.editor.runtime;
             let name = if runtime.active {

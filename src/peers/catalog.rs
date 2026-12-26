@@ -136,3 +136,30 @@ pub(crate) fn read(file: &Path) -> Result<Catalog> {
     validate(&bytes)?;
     Ok(serde_json::from_slice(&bytes)?)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_valid_chapter_cards_are_accepted() {
+        let mut data = serde_json::json!({"name":"Deck","saves":[{"key":"d".repeat(64),"when":"2026-12-20T11:00:00Z","recovery":false,"row":{"hero_name":"Scarlet","chapter":1}}]});
+        let valid = |data: &serde_json::Value| validate(&serde_json::to_vec(data).unwrap()).is_ok();
+        assert!(valid(&data));
+        data["saves"][0]["row"]["profile"] = true.into();
+        assert!(!valid(&data));
+        data["saves"][0]["row"] = serde_json::json!({});
+        data["name"] = "Bad\nname".into();
+        assert!(!valid(&data));
+    }
+    #[test]
+    fn share_only_local_checkpoints_and_keep_peer_names_out_of_profiles() {
+        let dir = crate::library::tests::Temp::new();
+        let root = &dir.0;
+        fs::create_dir_all(root.join("paired/another/checkpoints")).unwrap();
+        fs::write(root.join("device-name.txt"), "Gaming room").unwrap();
+        let bytes = export(&root.join("library/recordings")).unwrap();
+        let parsed: Catalog = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(parsed.name, "Gaming room");
+        assert!(parsed.saves.is_empty());
+    }
+}

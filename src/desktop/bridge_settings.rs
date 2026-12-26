@@ -15,7 +15,7 @@ fn notice(marker: &[u8]) -> Option<&'static str> {
 
 impl Source {
     pub(super) fn configurable(&self) -> bool {
-        !self.all_devices && self.local && !cfg!(target_os = "macos")
+        (self.all_devices || self.local) && !cfg!(target_os = "macos")
     }
     pub(super) fn bridge_settings(
         &self,
@@ -114,7 +114,7 @@ impl Source {
         let paths = crate::paths::current()?;
         status.warning =
             notice(&fs::read(paths.config.join("bridge-compatibility")).unwrap_or_default());
-        let file = self.root.join(".bridge-status");
+        let file = paths.library().join(".bridge-status");
         if let Ok(meta) = file.metadata()
             && meta.len() <= 512
             && meta

@@ -40,7 +40,7 @@ impl App {
             ));
             return;
         }
-        let device = "This device";
+        let device = self.local_device_name.clone();
         ui.horizontal(|ui| {
             ui.label(title("Buddy Bridge", 28.));
             if self.editor.busy {
