@@ -99,6 +99,7 @@ impl App {
                     screenshots,
                     overlay_controls,
                     vulkan,
+                    running,
                 }) => {
                     self.editor.saved = Some(settings);
                     self.editor.draft = settings;
@@ -106,6 +107,7 @@ impl App {
                     self.editor.screenshots = screenshots;
                     self.editor.overlay_controls = overlay_controls;
                     self.editor.vulkan = vulkan;
+                    self.editor.runtime.active = running;
                 }
                 Some(Response::Conflict) => {
                     self.editor.error =

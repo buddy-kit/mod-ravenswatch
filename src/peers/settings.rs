@@ -25,6 +25,8 @@ pub(crate) enum Response {
         overlay_controls: bool,
         #[serde(default)]
         vulkan: bool,
+        #[serde(default)]
+        running: bool,
     },
     Conflict,
     Denied,
@@ -58,6 +60,11 @@ fn handle(dir: &Path, request: Request, writable: bool, screenshots: bool) -> Re
         writable,
         screenshots,
         overlay_controls: true,
+        running: crate::paths::current()
+            .ok()
+            .and_then(|p| p.library().join(".bridge-status").metadata().ok())
+            .and_then(|m| m.modified().ok()?.elapsed().ok())
+            .is_some_and(|age| age < std::time::Duration::from_secs(10)),
         vulkan: crate::bridge::preferences::has_vulkan(),
     })
 }

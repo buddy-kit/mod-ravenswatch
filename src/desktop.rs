@@ -489,7 +489,7 @@ impl App {
                             self.editor.draft = settings;
                             self.editor.error = None;
                             if applied {
-                                self.tell("Settings saved · Restart Ravenswatch to apply");
+                                self.tell(if self.editor.runtime.active {"Settings saved · Restart Ravenswatch to apply"} else {"Settings saved"});
                             }
                         }
                         Err(e) => self.editor.error = Some(e),
