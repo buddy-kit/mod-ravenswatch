@@ -6,6 +6,7 @@ use std::{collections::BTreeSet, thread::JoinHandle, time::Duration};
 #[derive(Default)]
 pub(in crate::desktop) struct Network {
     loaded: bool,
+    trusted: BTreeSet<String>,
     readers: BTreeSet<String>,
     pub(super) paired: BTreeSet<String>,
     pub(super) confirmed: BTreeSet<String>,
@@ -35,6 +36,7 @@ impl Network {
         self.loaded = true;
         match crate::peers::replica() {
             Ok(peer) => {
+                self.trusted = peer.trusted_devices().unwrap_or_default();
                 self.readers = peer.readers();
                 self.paired = peer.paired();
                 self.confirmed = peer.confirmed_pairs();
@@ -44,14 +46,15 @@ impl Network {
             Err(e) => self.message = e.to_string(),
         }
     }
+    fn devices(&self) -> BTreeSet<&String> {
+        self.readers.iter().chain(&self.following).chain(&self.trusted).collect()
+    }
     pub(super) fn rows(&self) -> usize {
         if self.incoming.is_some() {
             return 2;
         }
         let controls = if self.sending.is_some() && !self.editing { 2 } else { 5 };
-        controls + self
-            .readers
-            .union(&self.following)
+        controls + self.devices().into_iter()
             .map(|id| if self.paired.contains(id) && cfg!(target_os = "macos") { 2 } else { 3 })
             .sum::<usize>()
     }
@@ -70,8 +73,9 @@ impl Network {
         }
         match (self.following.contains(id), self.readers.contains(id)) {
             (true, true) => "Recordings only",
-            (true, _) => "Following",
-            _ => "Sharing",
+            (true, false) => "Following",
+            (false, true) => "Sharing",
+            (false, false) => "Trusted",
         }
     }
 
@@ -146,7 +150,11 @@ impl Network {
 
     fn change(&mut self, id: &str, access: Access) -> anyhow::Result<()> {
         let peer = crate::peers::replica()?;
-        peer.set(id, access)?;
+        match access {
+            Access::Forget => peer.forget_device(id)?,
+            Access::Pair if self.trusted.contains(id) => peer.enable_trusted(id)?,
+            _ => peer.set(id, access)?,
+        }
         self.loaded = false;
         self.load();
         self.confirm = None;
@@ -275,7 +283,7 @@ impl App {
                     edit = Some((None, self.local_device_name.clone()));
                 }
             });
-            let ids: Vec<_> = net.readers.union(&net.following).cloned().collect();
+            let ids: Vec<_> = net.devices().into_iter().cloned().collect();
             let mut idx = start + 2;
             let mut upgrade = None;
             for id in &ids {
@@ -289,7 +297,8 @@ impl App {
                     if action(ui, input, selected == idx, "Rename") {
                         edit = Some((Some(id.clone()), name.clone()));
                     }
-                    if !net.paired.contains(id) && action(ui, input, selected == idx + 1, "Pair both ways") {
+                    let enable = if net.trusted.contains(id) { "Enable sync" } else { "Pair both ways" };
+                    if !net.paired.contains(id) && action(ui, input, selected == idx + 1, enable) {
                         upgrade = Some(id.clone());
                     }
                     let can_manage = !cfg!(target_os = "macos") && net.paired.contains(id);
@@ -327,7 +336,7 @@ impl App {
                             change = Some((id.clone(), Access::Forget));
                         } else {
                             net.confirm = Some(id.clone());
-                            net.message = "Stop syncing this device? Downloaded runs stay here.".into();
+                            net.message = "Forget this device across Buddy games? Downloaded runs stay here.".into();
                         }
                     }
                 });
@@ -335,6 +344,9 @@ impl App {
             }
             if !net.paired.is_subset(&net.confirmed) {
                 ui.label(small("Pending · Waiting for the first sync. Keep Buddy open on both devices.").color(GOLD));
+            }
+            if net.trusted.iter().any(|id| !net.paired.contains(id)) {
+                ui.label(small("Enable Ravenswatch sync on both devices. No new code needed."));
             }
             if let Some(id) = upgrade {
                 net.reset_target();
@@ -443,7 +455,11 @@ impl App {
                     if net.lookup.is_some() {
                         ui.label(small("Looking up device…"));
                     } else {
-                        let label = if net.target.is_some() { "Confirm pairing" } else { "Pair device" };
+                        let label = match (&net.target, net.code.is_empty()) {
+                            (Some(id), true) if net.trusted.contains(id) => "Confirm sync",
+                            (Some(_), _) => "Confirm pairing",
+                            _ => "Pair device",
+                        };
                         submit = action(ui, input, selected == idx + 2, label);
                     }
                 });
@@ -557,6 +573,18 @@ mod tests {
         assert_eq!(net.message, "Pairing declined.");
         assert_eq!(net.rows(), 5);
         assert!(net.paired.is_empty());
+    }
+
+    #[test]
+    fn trust_is_visible_without_granting_a_game_access() {
+        let mut net = Network::default();
+        net.trusted.insert("shared".into());
+        assert_eq!(net.mode("shared"), "Trusted");
+        assert_eq!(net.rows(), 8);
+        assert!(net.paired.is_empty() && net.editors.is_empty());
+        net.following.insert("shared".into());
+        assert_eq!(net.rows(), 8);
+        assert_eq!(net.mode("shared"), "Following");
     }
 
     #[test]
