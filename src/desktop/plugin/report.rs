@@ -41,7 +41,10 @@ impl ReportRequest {
         if !run.archived || run.save.is_some() {
             return Err("Select a finished recording".into());
         }
-        let paths = source::review_files(&self.source.root, self.source.all_devices)?;
+        let paths = match &self.source.peer {
+            Some(id) => source::peer_files(&self.source.root, id)?,
+            None => source::review_files(&self.source.root, self.source.all_devices)?,
+        };
         let mut archives = Vec::new();
         let mut names = HashSet::new();
         let mut bytes_total = 0usize;
@@ -171,6 +174,7 @@ impl ReportViewer {
                 root: PathBuf::new(),
                 local: false,
                 all_devices: false,
+                peer: None,
             },
             None,
             input::Controls::default(),

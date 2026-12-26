@@ -175,7 +175,8 @@ fn offline_saved_chapters_preserve_peer_and_never_appear_as_local_profiles()
         std::fs::create_dir_all(&dir)?;
         std::fs::write(dir.join("catalog.bin"), serde_json::to_vec(&card)?)?;
     }
-    for (source, count) in [("all://", 2), ("", 0)] {
+    let single = format!("peer://{}", "a".repeat(64));
+    for (source, count) in [("all://", 2), ("", 0), (single.as_str(), 1)] {
         let output = Command::new(exe)
             .env("RW_BUDDY_HOME", home.path())
             .args(["desktop", "--source", source, "--check"])
@@ -187,6 +188,9 @@ fn offline_saved_chapters_preserve_peer_and_never_appear_as_local_profiles()
         );
         let text = String::from_utf8(output.stdout)?;
         assert_eq!(text.matches(" Saved Pied Piper ").count(), count);
+        if count == 1 {
+            assert!(text.contains(&format!("remote/{}/", "a".repeat(64))));
+        }
     }
     Ok(())
 }

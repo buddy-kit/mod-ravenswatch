@@ -65,6 +65,12 @@ fn library_source(value: Option<String>, check: bool) -> Result<(Source, Option<
             .map(saved_source)
             .filter(|s| !s.is_empty() && Source::new(Some(s)).is_ok())
     });
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    let value = if !check && ((cfg!(target_os = "macos") && value.as_deref().unwrap_or("").is_empty())
+        || value.as_deref().and_then(|v| v.strip_prefix("peer://"))
+            .is_some_and(|id| !crate::peers::names().contains_key(id))) {
+        Some(source::ALL_DEVICES.into())
+    } else { value };
     Ok((Source::new(value.as_deref())?, value))
 }
 
@@ -72,7 +78,7 @@ fn library_source(value: Option<String>, check: bool) -> Result<(Source, Option<
 pub fn open(value: Option<String>, check: bool) -> Result<()> {
     let (source, value) = library_source(value, check)?;
     if check {
-        let mut index = Index::new(source.all_devices);
+        let mut index = Index::for_source(&source);
         for r in index.scan(&source.root)? {
             println!(
                 "{} {} {} {} {} frames, {} items, {} talents, {} markers",
@@ -158,7 +164,7 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
     let (send, requests) = mpsc::channel();
     let (reply, receive) = mpsc::channel();
     std::thread::spawn(move || {
-        let mut index = Index::new(src.all_devices);
+        let mut index = Index::for_source(&src);
         let Ok(paths) = crate::paths::current() else {
             return;
         };
@@ -339,7 +345,7 @@ impl App {
             integration: windows::Integration::new(),
             game_mode,
             address: value
-                .filter(|s| s != source::ALL_DEVICES)
+                .filter(|s| s != source::ALL_DEVICES && !s.starts_with("peer://"))
                 .unwrap_or_default(),
             section: if cfg!(target_os = "macos") { view::Section::Connections } else { view::Section::Game },
             section_focus: [0; 3],
@@ -385,7 +391,9 @@ impl App {
         }
     }
     fn remember(&mut self) {
-        let value = if self.src.all_devices {
+        let value = if let Some(id) = &self.src.peer {
+            format!("peer://{id}")
+        } else if self.src.all_devices {
             source::ALL_DEVICES.into()
         } else if self.src.local {
             String::new()
@@ -416,7 +424,9 @@ impl App {
         self.settings = Favorites::default();
         self.ready = false;
         self.selected = None;
-        self.tab = Tab::Runs;
+        if self.tab != Tab::Saves {
+            self.tab = Tab::Runs;
+        }
         self.starred = false;
         self.search.clear();
         self.request(Request::Scan);

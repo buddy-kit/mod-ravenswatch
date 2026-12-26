@@ -12,7 +12,9 @@ const SYNC_INDEX: &str = ".synced-files";
 pub struct Source {
     pub root: PathBuf,
     pub local: bool,
+    // Synced libraries share stable run IDs and viewer favorites.
     pub all_devices: bool,
+    pub peer: Option<String>,
 }
 
 fn valid_host(host: &str) -> bool {
@@ -94,6 +96,10 @@ fn explicit_folder_accepts_portable_data_and_recordings() {
 
 #[cfg(any(feature = "desktop", test))]
 impl Source {
+    pub fn combined(&self) -> bool {
+        self.all_devices && self.peer.is_none()
+    }
+
     pub fn can_restore(&self) -> bool {
         self.local && cfg!(target_os = "linux")
     }
@@ -101,7 +107,11 @@ impl Source {
     pub fn new(value: Option<&str>) -> Result<Self> {
         let paths = crate::paths::current()?;
         let value = value.map(str::trim).unwrap_or_default();
-        if value.is_empty() || value == ALL_DEVICES {
+        let peer = value.strip_prefix("peer://");
+        if let Some(id) = peer {
+            peer_folder(&paths.data, id)?;
+        }
+        if value.is_empty() || value == ALL_DEVICES || peer.is_some() {
             return Ok(Self {
                 root: if value.is_empty() {
                     paths.library()
@@ -109,7 +119,8 @@ impl Source {
                     paths.data.clone()
                 },
                 local: value.is_empty(),
-                all_devices: value == ALL_DEVICES,
+                all_devices: !value.is_empty(),
+                peer: peer.map(str::to_owned),
             });
         }
         if value.contains("://") {
@@ -123,6 +134,7 @@ impl Source {
             root,
             local: false,
             all_devices: false,
+            peer: None,
         })
     }
 }
@@ -185,6 +197,37 @@ fn device_dirs(paths: &crate::paths::Paths) -> Vec<PathBuf> {
     caches
 }
 
+fn peer_folder(root: &Path, id: &str) -> Result<PathBuf> {
+    let parent = root.join("paired");
+    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) || parent.is_symlink() {
+        return Err("Invalid device library".into());
+    }
+    let dir = parent.join(id);
+    if dir.is_symlink() || dir.join("recordings").is_symlink() {
+        return Err("Linked device library".into());
+    }
+    Ok(dir)
+}
+
+fn collect_peer(dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
+    collect_library(dir, files)?;
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    {
+        let folder = dir.join("recordings");
+        let catalog = folder.join("catalog.bin");
+        if !folder.is_symlink() && catalog.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            files.push(catalog);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn peer_files(root: &Path, id: &str) -> Result<Vec<PathBuf>> {
+    let mut files = vec![];
+    collect_peer(&peer_folder(root, id)?, &mut files)?;
+    Ok(files)
+}
+
 pub fn review_files(root: &Path, all_devices: bool) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     if all_devices {
@@ -199,15 +242,7 @@ pub fn review_files(root: &Path, all_devices: bool) -> Result<Vec<PathBuf>> {
                         id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())
                     })
                 {
-                    collect_library(&entry.path(), &mut files)?;
-                    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-                    {
-                        let folder=entry.path().join("recordings");
-                        let catalog=folder.join("catalog.bin");
-                        if !folder.is_symlink() && catalog.symlink_metadata().is_ok_and(|m|m.is_file()) {
-                            files.push(catalog);
-                        }
-                    }
+                    collect_peer(&entry.path(), &mut files)?;
                 }
             }
         }

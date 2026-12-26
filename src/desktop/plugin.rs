@@ -73,6 +73,7 @@ pub fn from_library(root: PathBuf) -> Prepared {
             root,
             local: false,
             all_devices: false,
+            peer: None,
         },
         value: None,
     }
@@ -142,14 +143,14 @@ impl Desktop {
         ui.strong(tr("Library", "Библиотека"));
         let mut pick = None;
         ui.horizontal_wrapped(|ui| {
-            if ui
+            if !cfg!(target_os = "macos") && ui
                 .selectable_label(self.src.local, tr("This device", "Это устройство"))
                 .clicked()
             {
                 pick = Some(String::new());
             }
             if ui
-                .selectable_label(self.src.all_devices, tr("All devices", "Все устройства"))
+                .selectable_label(self.src.combined(), tr("All devices", "Все устройства"))
                 .clicked()
             {
                 pick = Some(source::ALL_DEVICES.into());
@@ -246,7 +247,7 @@ impl Desktop {
     }
 
     pub fn show_all_devices(&mut self) {
-        if self.can_switch() && !self.src.all_devices {
+        if self.can_switch() && !self.src.combined() {
             match Source::new(Some(source::ALL_DEVICES)) {
                 Ok(src) => self.switch(src),
                 Err(e) => self.tell(e.to_string()),
