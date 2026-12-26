@@ -39,6 +39,8 @@ Buddy follows your own choices more reliably in co-op. Run History now shows tea
 
 ### Fixed
 
+- **Desktop** — Connections shows Pending until the first verified exchange. Device names, status and actions line up on wider screens and stack on narrow ones.
+
 - **Desktop** — Refresh short chapter recordings and pause data even when the file size and timestamp stay the same. This keeps resumed runs grouped correctly in All Devices.
 
 - **Desktop** — Windows now directs players to the current launcher when another overlay is active. Removed obsolete setup instructions.

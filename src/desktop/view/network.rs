@@ -8,6 +8,8 @@ pub(in crate::desktop) struct Network {
     loaded: bool,
     readers: BTreeSet<String>,
     paired: BTreeSet<String>,
+    confirmed: BTreeSet<String>,
+    checked: Option<Instant>,
     editing: bool,
     following: BTreeSet<String>,
     code: String,
@@ -31,6 +33,7 @@ impl Network {
             Ok(peer) => {
                 self.readers = peer.readers();
                 self.paired = peer.paired();
+                self.confirmed = peer.confirmed_pairs();
                 self.following = peer.followed();
             }
             Err(e) => self.message = e.to_string(),
@@ -52,7 +55,28 @@ impl Network {
         self.message.clear();
     }
 
+    fn mode(&self, id: &str) -> &'static str {
+        if self.paired.contains(id) {
+            return if self.confirmed.contains(id) { "Paired" } else { "Pending" };
+        }
+        match (self.following.contains(id), self.readers.contains(id)) {
+            (true, true) => "Recordings only",
+            (true, _) => "Following",
+            _ => "Sharing",
+        }
+    }
+
     fn poll(&mut self, ctx: &Context) {
+        if !self.paired.is_subset(&self.confirmed) {
+            let interval = Duration::from_secs(2);
+            if self.checked.is_none_or(|t| t.elapsed() >= interval) {
+                if let Ok(peer) = crate::peers::replica() {
+                    self.confirmed = peer.confirmed_pairs();
+                }
+                self.checked = Some(Instant::now());
+            }
+            ctx.request_repaint_after(interval);
+        }
         if let Some(task) = self.publishing.take_if(|job| job.is_finished()) {
             self.invite = task.join().ok().and_then(Result::ok).filter(Published::valid);
             self.invite_error = self.invite.is_none();
@@ -60,7 +84,7 @@ impl Network {
         if let Some(task) = self.lookup.take_if(|job| job.is_finished()) {
             self.target = task.join().ok().and_then(Result::ok);
             self.message = if self.target.is_some() {
-                "Device found. Confirm on both devices to sync."
+                "Device found. Confirm here, then enter this device’s code on the other one."
             } else {
                 "Couldn’t verify code. Check your connection or request a new code."
             }
@@ -93,7 +117,7 @@ impl Network {
             } else if self.invite.is_some() {
                 "Code expired. Create a new one."
             } else {
-                "Exchange codes on both devices. Codes last 5 minutes."
+                "Enter each code on the opposite device within 5 minutes."
             }));
         }
     }
@@ -123,6 +147,43 @@ fn action(ui: &mut Ui, input: &Input, selected: bool, label: &str) -> bool {
     response.clicked() || (selected && input.accept)
 }
 
+fn code_input(raw: &str) -> Option<String> {
+    let code = raw.trim();
+    let valid = code.bytes().enumerate().all(|(i, b)| b.is_ascii_alphanumeric() || (i == 4 && b == b'-'));
+    (valid && code.len() <= 8 + usize::from(code.contains('-'))).then(|| code.to_ascii_uppercase())
+}
+
+fn device_row(ui: &mut Ui, name: &str, mode: &str, actions: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    let stacked = width < 670.;
+    let column = if stacked { width } else { (width * 0.44).min(width - 390.) };
+    let color = match mode {
+        "Pending" => GOLD,
+        "This device" => DUST,
+        _ => MINT,
+    };
+    let identity = |ui: &mut Ui| {
+        let w = (column - 128.).max(60.);
+        ui.allocate_ui_with_layout(vec2(w, 34.), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_width(w);
+            ui.add(Label::new(title(name, 17.).color(PAPER)).truncate()).on_hover_text(name);
+        });
+        ui.allocate_ui_with_layout(vec2(110., 34.), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_width(110.);
+            ui.label(small(mode).color(color));
+        });
+    };
+    if stacked {
+        ui.horizontal(identity);
+        ui.horizontal_wrapped(actions);
+    } else {
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(vec2(column, 34.), Layout::left_to_right(Align::Center), identity);
+            actions(ui);
+        });
+    }
+}
+
 impl App {
     pub(super) fn network_settings(&mut self, ui: &mut Ui, input: &Input, start: usize) {
         let selected = self.setting;
@@ -142,9 +203,8 @@ impl App {
                 net.show_invite(ui, input, selected == start);
             });
             let mut edit = None;
-            ui.horizontal_wrapped(|ui| {
-                ui.label(title(&self.local_device_name, 17.).color(PAPER));
-                ui.label(small("This device"));
+            ui.add_space(6.);
+            device_row(ui, &self.local_device_name, "This device", |ui| {
                 if action(ui, input, selected == start + 1, "Rename") {
                     edit = Some((None, self.local_device_name.clone()));
                 }
@@ -158,16 +218,8 @@ impl App {
                     .get(id)
                     .cloned()
                     .unwrap_or_else(|| format!("Device · {}", &id[..8]));
-                let mode = match (net.following.contains(id), net.readers.contains(id)) {
-                    (true, true) if net.paired.contains(id) => "Paired",
-                    (true, true) => "Recordings only",
-                    (true, _) => "Following",
-                    _ => "Sharing",
-                };
-
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(title(&name, 17.).color(PAPER));
-                    ui.label(small(mode).color(MINT));
+                let mode = net.mode(id);
+                device_row(ui, &name, mode, |ui| {
                     if action(ui, input, selected == idx, "Rename") {
                         edit = Some((Some(id.clone()), name.clone()));
                     }
@@ -190,6 +242,9 @@ impl App {
                     }
                 });
                 idx += if net.paired.contains(id) { 2 } else { 3 };
+            }
+            if !net.paired.is_subset(&net.confirmed) {
+                ui.label(small("Pending · Enter this device’s code on the other device. Keep Buddy open on both until synced.").color(GOLD));
             }
             if let Some(id) = upgrade {
                 net.reset_target();
@@ -218,7 +273,19 @@ impl App {
                 .color(GOLD),
             );
             let mut field = |ui: &mut Ui, index: usize, text: &mut String, hint: &str, width: f32| {
-                let r = ui.add_sized([width, 30.], TextEdit::singleline(text).hint_text(hint).char_limit(48));
+                let code = index == idx && !net.editing;
+                let old = code.then(|| text.clone());
+                let mut edit = TextEdit::singleline(text)
+                    .hint_text(hint)
+                    .vertical_align(Align::Center)
+                    .margin(Margin::symmetric(7, 2));
+                if !code {
+                    edit = edit.char_limit(48);
+                }
+                let r = ui.add_sized([width, 34.], edit);
+                if r.changed() && let Some(old) = old {
+                    *text = code_input(text).unwrap_or(old);
+                }
                 if begin_edit && index == idx {
                     r.scroll_to_me(None);
                     r.request_focus();
@@ -271,15 +338,22 @@ impl App {
                     self.setting = start;
                 }
             } else {
-                ui.horizontal(|ui| {
-                    let w = ui.available_width() * 0.46;
-                    if field(ui, idx, &mut net.code, "Other device’s code", w) {
+                let mut submit = false;
+                ui.horizontal_wrapped(|ui| {
+                    let w = (ui.available_width() - 318.).clamp(170., 320.);
+                    if field(ui, idx, &mut net.code, "Pairing code", 138.) {
                         net.target = None;
                         net.lookup = None;
                         net.message.clear();
                         net.confirm = None;
                     }
                     field(ui, idx + 1, &mut net.name, "Nickname (optional)", w);
+                    if net.lookup.is_some() {
+                        ui.label(small("Looking up device…"));
+                    } else {
+                        let label = if net.target.is_some() { "Confirm pairing" } else { "Pair device" };
+                        submit = action(ui, input, selected == idx + 2, label);
+                    }
                 });
                 if let Some(id) = net.target.clone() {
                     let label = self.device_names.get(&id).map(String::as_str).unwrap_or_else(|| {
@@ -292,12 +366,10 @@ impl App {
                     ui.label(small(format!(
                         "Sync live runs, history and saved chapter summaries with {label}? Profiles stay local."
                     )));
-                    if action(ui, input, selected == idx + 2, "Confirm pairing") {
+                    if submit {
                         change = Some((id, Access::Pair));
                     }
-                } else if net.lookup.is_some() {
-                    ui.label(small("Looking up device…"));
-                } else if action(ui, input, selected == idx + 2, "Pair device") {
+                } else if submit {
                     match invites::normalize(&net.code) {
                         Ok(code) if net.invite.as_ref().is_some_and(|v| v.code == code) => {
                             net.message = "Enter the other device’s code.".into()
@@ -334,7 +406,7 @@ impl App {
             })();
             net.message = match result {
                 Ok(()) => match access {
-                    Access::Pair => "Pairing enabled. Confirm on the other device and open All Devices.",
+                    Access::Pair => "",
                     Access::Follow => "Following device · Open All Devices for synced runs.",
                     Access::Share => "Recording access granted.",
                     Access::Forget => "Device forgotten.",
@@ -350,6 +422,29 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_edits_keep_the_optional_separator_without_truncating_pastes() {
+        for s in ["", "ABCD-", "abcd1234", "abcd-1234", " abcd-1234 "] {
+            assert_eq!(code_input(s).unwrap(), s.trim().to_ascii_uppercase());
+        }
+        for s in ["ABCD12345", "ABCD-12345", "ABC-D1234", "ABCD--", "ABCD_123"] {
+            assert!(code_input(s).is_none());
+        }
+    }
+
+    #[test]
+    fn approval_waits_for_a_verified_exchange() {
+        let mut net = Network::default();
+        net.following.insert("peer".into());
+        assert_eq!(net.mode("peer"), "Following");
+        net.readers.insert("peer".into());
+        assert_eq!(net.mode("peer"), "Recordings only");
+        net.paired.insert("peer".into());
+        assert_eq!(net.mode("peer"), "Pending");
+        net.confirmed.insert("peer".into());
+        assert_eq!(net.mode("peer"), "Paired");
+    }
 
     #[test]
     fn copy_only_a_live_code_on_explicit_activation() {
