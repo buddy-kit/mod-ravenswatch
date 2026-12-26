@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop + In-game** — Buddy Kit can open the Ravenswatch plugin and follow live and completed recordings from a trusted gaming device.
+
+### Changed
+
+- **Desktop** — All Devices reads paired recordings and existing offline caches. New transfers use Buddy networking. Manage saves and Bridge settings on the gaming device.
+
 ## [0.4.2] - 2026-12-26
 
 Buddy follows your own choices more reliably in co-op. Run History now shows teammates’ health and distinguishes a hero getting back up from the party spending a feather.

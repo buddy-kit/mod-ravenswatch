@@ -6,7 +6,7 @@ An unofficial in-game overlay and desktop run viewer for Ravenswatch. Get sugges
 
 Launch Ravenswatch with the installed SteamOS launch option or the Windows **Ravenswatch with Buddy** shortcut. The Rust Buddy Bridge runs alongside the game, feeds the HUD and archives runs independently of the desktop window. The viewer can stay closed, including on Steam Deck.
 
-To review completed Deck runs on a Mac, use the combined Buddy on both devices. Open **My devices** in the bottom bar and pair the device IDs in both directions. Open **All recordings** to browse the shared history. The recorder keeps running when the viewer closes.
+The Buddy Kit preview uses [device pairing](BUDDY-PLUGIN.md#recording-sync-preview) to follow live and completed recordings. Select **All Devices** in the viewer. Pairing currently uses the command line. The standalone installers below describe the previous distribution.
 
 ## Standalone Bridge
 
@@ -37,7 +37,7 @@ If Steam has a custom command, remains open, or has no Ravenswatch entry yet, Se
 - **Settings** — Select one gaming device in Desktop Buddy and open **Settings → Buddy Bridge**. Use up/down to select a row and left/right to change it. The preview updates as you browse. The Apply shortcut is Square on PlayStation, X on Xbox, Y on Switch or R on a keyboard. Choose **Apply to** the named device to save its overlay, solo Save & Quit backups (off by default), history and backup limits, and Linux screenshot preferences in `bridge.json` in its configuration directory. Restart Ravenswatch if already open. Steam launch options stay the same.
 - **Melodies** — The Chronicle lists confirmed melodies when first observed, including ones already active on resume. They inform suggestions without an overlay announcement. Older recordings without melody data cannot establish when a melody was acquired.
 - **Screenshot copies** — On Linux, enable Steam’s uncompressed PNG copies and keep the overlay visible. **Auto** checks Buddy’s configured folder first, then Steam’s enabled PNG folder if unambiguous. **On** falls back to `~/.screenshots`. The directory must exist. **Off** disables Buddy copies only. Steam keeps the original.
-- **Mac** — Use the normal desktop viewer and the gaming device’s SSH library. The gaming device records independently.
+- **Mac** — Follow a gaming device from the plugin or open a local recording folder.
 
 Bridge reads the local hero, held talents and tiers, item stacks, stats, modifiers, game time and score counters. In co-op, talent advice requires a verified local menu owner. When Bridge identifies the full party, switch heroes in Run History to see observed teammate health. The host usually has no separate damage counter for an ally. Buddy leaves that total unavailable and keeps your damage separate. In solo and co-op, Buddy can suggest magical objects, consumables, Grimoire rewards and Sandman purchases, and explain known refugee and corpse trades. In co-op, Bridge checks that the menu belongs to your game window and waits for the choices to settle after a reroll. Opening advice can also use the fixed starting pool. These menu readers are experimental. Exact refugee trades, teammate details, hit targets and victory detection still need work. A sustained solo death with no feathers followed by a level exit can register as Defeat. A co-op defeat requires the game's loss signal, no feathers and verified zero health for everyone at exit. Ambiguous exits stay Recorded.
 
@@ -57,9 +57,9 @@ game or opening a second recorder.
 Start the game in Steam within two minutes. Use only one launcher per session.
 Bridge diagnostics go to `logs/desktop-bridge.log` in the Buddy data folder.
 
-RSMM logs can provide recent session summaries. Replay requires a Buddy recording.
+
 To import a library, enter its path, its recordings folder or the portable app
-folder in Settings. The combined Buddy also includes paired device caches in
+folder in Settings. Buddy includes paired device caches in
 All Devices. The standalone viewer can read those caches offline.
 
 ## Install on Windows x64
@@ -81,7 +81,7 @@ The viewer can open existing libraries without the game. Run History lists files
 - With a controller, change tabs with the triggers, browse runs and events with the D-pad, inspect items with the left stick, and scroll the Chronicle with the right stick.
 - On Windows, the viewer supports Xbox and other XInput-compatible controllers.
 - To use a different local folder, open **Settings** and select a library or enter a folder path. **All Devices** includes paired recordings and existing cached archives.
-- In the combined Buddy, use the gear for **General**, **Connections** and the **Ravenswatch** tab. **Friends** and **My devices** are in the bottom bar. Only mutually paired devices sync recordings over iroh. No SSH keys are required. Friend requests cannot grant access to recordings.
+- Paired devices share recordings only. Change Bridge settings and manage saves on the gaming device.
 - The combined Buddy controls visibility with Alt+D and mouse interaction with Alt+I by default. Change these under **General**. The Bridge can switch renderers when launched through Buddy. Vulkan requires a compatible game session and the Buddy layer. Without an active layer the native window remains available. On Linux, **Auto** follows the launcher. Select **X11** or **Gamescope** to override it for the window renderer.
 
 ## Where Buddy stores your data
@@ -95,12 +95,12 @@ Close the old viewer and game before updating. The first launch moves managed da
 | macOS | `/Applications/Ravenswatch Buddy.app` | `~/Library/Application Support/Ravenswatch Buddy` |
 | Linux and SteamOS | `~/Applications/ravenswatch-buddy` | `~/.local/share/ravenswatch-buddy` |
 
-- Local runs live in `library/recordings`, save backups in `library/checkpoints` and local stars in `library/favorites.json`. Remote libraries in `devices/<host>` include downloaded save profiles. Treat them as private. All Devices and imported folders store favorites under `all-devices` and `imports`.
+- Local runs live in `library/recordings`, save backups in `library/checkpoints` and local stars in `library/favorites.json`. Previously downloaded libraries in `devices/<host>` include downloaded save profiles. Treat them as private. All Devices and imported folders store favorites under `all-devices` and `imports`.
 - On Windows, settings are in `config/settings.json`, artwork in `cache/artwork` and logs in `logs` inside the data folder. On Mac, settings use the same relative path, artwork lives in `~/Library/Caches/Ravenswatch Buddy/artwork` and the log directory is `~/Library/Logs/Ravenswatch Buddy`.
 - Linux uses `~/.config/ravenswatch-buddy/settings.json`, `~/.cache/ravenswatch-buddy/artwork` and `~/.local/state/ravenswatch-buddy/` for logs and overlay positions. Absolute `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` override the defaults. The desktop installer adds `~/.local/bin/ravenswatch-buddy` if available.
 - Run `ravenswatch-buddy paths` with an installed build to print resolved directories. For testing, set `RW_BUDDY_HOME` to an absolute, dedicated directory to isolate Buddy data. The portable marker always takes precedence.
 
-The game keeps its live profile in `_Save`. Buddy uses your existing SSH client and keys.
+The game keeps its live profile in `_Save`. Device sync leaves it on the gaming machine.
 
 ## Save and restore
 

@@ -25,8 +25,32 @@ Supported targets:
 
 The shared Buddy release wrapper generates root `manifest.json`, a uniform `buddy-plugin-ravenswatch-<version>-<target>.zip` for every platform, checksums, and `plugin-release.json`. The host can install from those archives without depending on Ravenswatch-specific package formats. Use the exact immutable Buddy commit or tag; no source checkout is needed at runtime.
 
-The active `.github/workflows/release.yml` invokes `buddy-kit/buddy/.github/workflows/plugin-release.yml@v-ci-1` with the separate immutable SDK pin `buddy_ref: v0.1.0`. Publish the Buddy source and this SDK tag first, then publish the Ravenswatch source and tag. Manual dispatch builds and tests artifacts without creating a release; an exact plugin-version tag permits release publication. The optional narrowly scoped `BUDDY_READ_TOKEN` secret is needed only if the SDK repository is private. Neither repository has been published by this local setup.
+Both workflows pin the same Buddy source revision for the replication API.
+Keep the reusable release workflow separate from that source pin. Review both
+before tagging. Migration builds have no published version of their own.
+
+## Recording sync preview
+
+Use the SDK checkout pinned in `.github/workflows/ci.yml` at `../Buddy`.
+Build with `cargo build --locked --features buddy-plugin-ui`.
+Run `ravenswatch-buddy peers id` on both machines and exchange public IDs
+through a trusted channel. Keep the private keys in `recording-peers` local.
+
+1. On the gaming device run `ravenswatch-buddy peers share VIEWER_ID`.
+2. On the viewer run `ravenswatch-buddy peers follow GAMING_ID`.
+3. Start the plugin on both devices. The gaming device can use the existing
+   Steam play command. Select **All Devices** on the viewer.
+4. For a terminal-only check use `peers serve` on the source and `peers sync`
+   on the viewer with its app closed. Use `peers forget ID` to revoke access
+   and stop following a device. Previously downloaded files stay local.
+
+Each game has its own identity in this preview. Following a device grants no
+access to your recordings. The gaming device shares original run-*.jsonl and
+run-*.jsonl.zst recordings, including co-op data. It never forwards peer caches,
+save profiles or settings. Older unprefixed files and recovered runs with pause
+metadata remain readable in existing caches. Fresh sync skips those formats.
+Device pairing in the new host UI and controller navigation are pending.
 
 Original recorder/viewer upstream: [pegasd/mod-ravenswatch-buddy](https://github.com/pegasd/mod-ravenswatch-buddy). The new plugin homepage is [buddy-kit/mod-ravenswatch](https://github.com/buddy-kit/mod-ravenswatch).
 
-The existing CI verifies Rust builds and tests independently and does not publish the old standalone installer on new plugin-version tags. Do not publish until the shared release workflow is available.
+The existing CI verifies Rust builds and tests independently and does not publish the old standalone installer on new plugin-version tags.
