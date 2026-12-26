@@ -43,7 +43,7 @@ The native package includes `buddy-window.json` and `buddy-icon.png`. Buddy uses
 
 Use the triggers (L2/R2) or Tab and Shift+Tab to switch main pages. In Settings, use the bumpers (L1/R1) or Page Up and Page Down to move between tabs. Each tab remembers its selected row.
 
-- **General** controls interface scale, preview releases and game management in Buddy Kit. Changes save immediately. Scale is limited by the available window size.
+- **General** controls interface scale, beta versions and game management in Buddy Kit. Changes save immediately. Scale is limited by the available window size.
 - **Connections** pairs devices, controls sharing and selects a library.
 - **Ravenswatch** controls the local overlay, screenshot copies on Linux, backups and retention. Use Apply before restarting the game. When viewing a synced or archived library, configure Bridge on the gaming device.
 

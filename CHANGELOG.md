@@ -20,6 +20,9 @@
 
 ### Changed
 
+- **Desktop + In-game** — Solo Save & Quit backups start enabled on new installations. Existing opt-outs are respected. Choose 10, 50 or 100 runs and 5, 10 or 20 saved games inline, or keep Unlimited. Existing limits remain until changed.
+- **Desktop** — General now explains the selected preference and labels preview builds “Include beta versions”.
+
 - **Desktop** — Controls uses the game's Page Up and Page Down icons for tabs and devices. About no longer repeats shortcuts.
 
 - **Installer** — SteamOS installs Buddy in `~/Applications/buddy` and keeps Ravenswatch in the versioned plugin library. When upgrading an earlier preview, uninstall the old preview and update Steam’s launch command.

@@ -104,7 +104,7 @@ Use **Desktop Buddy → Settings → Ravenswatch → Back up on Save & Quit** an
 
 **Restoring replaces the whole profile, including ranks and unlocks.** Close Ravenswatch and use **Saved Games → Restore** on the Linux gaming PC. Buddy verifies a recovery copy before switching. To undo, select the matching **Previous profile** by date and time. Progress from different profiles stays separate.
 
-Run and backup retention default to **Unlimited**. In Bridge settings, choose 5, 20 or 50 for either list. Older entries are removed as new ones are archived. Local favorites, manual backups and recovery copies are protected.
+Run and backup retention default to **Unlimited**. In Bridge settings, choose 10, 50 or 100 runs and 5, 10 or 20 saved games. Older limits stay in effect until changed. Older entries are removed as new ones are archived. Local favorites, manual backups and recovery copies are protected.
 
 ## Troubleshooting
 
