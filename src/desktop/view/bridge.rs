@@ -461,7 +461,7 @@ fn setting_row(
     editable: bool,
 ) -> (Response, i32) {
     let on = |v| if v { "On" } else { "Off" };
-    if matches!(id, 2 | 3) {
+    if draft.is_some() && matches!(id, 2 | 3) {
         let value = draft.map(|d| if id == 2 { d.keep_runs } else { d.keep_saves });
         return choices(ui, id, value, selected, editable);
     }
