@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Installer** — The SteamOS launcher follows Buddy plugin updates and rollbacks. If the plugin is missing, Steam still opens the game without Buddy.
+
 ## [0.5.0] - 2026-12-27
 
 Ravenswatch runs inside Buddy 0.2.0. Follow live runs from another device, revisit saved chapters and switch games in one window.

@@ -150,6 +150,37 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
         with self.assertRaises(ValueError):
             steam_art.find_id(self.config, self.app, self.desktop)
 
+    def test_launcher_tracks_upgrade_rollback_and_missing_plugin(self):
+        self.command("--desktop")
+        base = self.home / ".local/share/buddy/platform-v1/plugins/ravenswatch"
+        active = base / "active"
+        old = active.read_text().strip()
+        bridge = self.app / "ravenswatch-buddy"
+        bridge.unlink()
+        bridge.symlink_to(base / old / bridge.name)
+        self.command("--desktop")
+        for version in (old, "1.2.3-rc.1", old):
+            directory = base / version
+            directory.mkdir(exist_ok=True)
+            script(directory / bridge.name, f'echo "{version}"\nprintf "%s\\n" "$@"')
+            active.write_text(version + "\n")
+            output = subprocess.check_output([self.home / ".local/bin/ravenswatch-buddy",
+                                              "play", "--", "a b", "*"], env=self.env, text=True)
+            self.assertEqual(output.splitlines(), [version, "play", "--", "a b", "*"])
+        for bad in ("", "9.0.0", "1/../../outside"):
+            active.write_text(bad)
+            result = subprocess.run([bridge, "play", "--", "/bin/echo", "vanilla"], env=self.env,
+                                    capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.strip(), "vanilla")
+            self.assertIn("repair", result.stderr)
+
+    def test_preserve_modified_launcher(self):
+        self.command("--desktop")
+        bridge = self.app / "ravenswatch-buddy"
+        script(bridge, "echo custom")
+        self.command("--desktop", success=False)
+        self.assertIn("custom", bridge.read_text())
+
     def test_host_registration_and_removal(self):
         data = self.home / "Data"
         self.env["XDG_DATA_HOME"] = str(data)
@@ -161,7 +192,7 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
             self.command("--desktop")
             active = plugin / (plugin / "active").read_text().strip()
             self.assertFalse(active.is_symlink())
-            self.assertEqual((self.app / "ravenswatch-buddy").resolve(), (active / "ravenswatch-buddy").resolve())
+            self.assertIn("Buddy-managed", (self.app / "ravenswatch-buddy").read_text())
             self.assertTrue(os.access(self.app / "buddy", os.X_OK))
             self.assertIn("exec ./buddy", (self.app / "viewer.sh").read_text())
             self.assertTrue((active / "buddy-window.json").is_file())

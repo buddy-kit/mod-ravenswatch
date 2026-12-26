@@ -2,6 +2,8 @@
 import argparse
 import contextlib
 import fcntl
+import hashlib
+import shlex
 import json
 import os
 from pathlib import Path
@@ -108,6 +110,48 @@ def unregister(version):
             folder.rmdir()
 
 
+def launcher():
+    root = shlex.quote(str(PLUGIN))
+    return f"""#!/bin/sh
+# Buddy-managed Ravenswatch launcher
+set -eu
+root={root}
+version= invalid=
+if [ -f "$root/active" ] && [ ! -L "$root/active" ]; then
+    version=$(cat "$root/active") || version=
+fi
+case "$version" in
+    ''|[!0-9]*|*[!0-9a-zA-Z.+_-]*) invalid=yes ;;
+esac
+dir="$root/$version"
+exe="$dir/ravenswatch-buddy"
+if [ -z "$invalid" ] && [ ! -L "$dir" ] && [ ! -L "$exe" ] && [ -f "$exe" ] && [ -x "$exe" ]; then
+    exec "$exe" "$@"
+fi
+echo 'Ravenswatch plugin unavailable. Open Manage games in Buddy to repair it.' >&2
+if [ "$#" -gt 2 ] && [ "$1" = play ] && [ "$2" = -- ]; then
+    shift 2
+    exec "$@"
+fi
+exit 1
+""".encode()
+
+
+def owns_launcher(bridge, state):
+    if not state.get("plugin"):
+        return False
+    if bridge.is_symlink():
+        return bridge.readlink() == plugin_dir(state["plugin"]) / bridge.name
+    return (bridge.is_file() and state.get("launcher_sha256") and
+            hashlib.sha256(bridge.read_bytes()).hexdigest() == state["launcher_sha256"])
+
+
+def write_launcher(bridge, state):
+    content = launcher()
+    write(bridge, content, 0o755)
+    state["launcher_sha256"] = hashlib.sha256(content).hexdigest()
+
+
 def install_plugin(state):
     version = json.loads((SOURCE / "manifest.json").read_text())["version"]
     link = plugin_dir(version)
@@ -117,7 +161,7 @@ def install_plugin(state):
             state.get("plugin") != version or not (link / ".buddy-bundle").is_file())):
         raise ValueError("This Ravenswatch version is already managed by another installer.")
     if bridge.is_symlink() or bridge.exists():
-        if not state.get("plugin") or not bridge.is_symlink() or bridge.readlink() != plugin_dir(state["plugin"]) / bridge.name:
+        if not owns_launcher(bridge, state):
             raise ValueError("Existing game launcher differs.")
     if active.is_symlink() or (active.exists() and active.read_text().strip() not in
                                (version, state.get("plugin"))):
@@ -129,10 +173,7 @@ def install_plugin(state):
     for name in GAME_FILES:
         write(link / name, (SOURCE / name).read_bytes(), 0o755 if name == bridge.name else 0o644)
     write(link / ".buddy-bundle", version.encode())
-    with tempfile.TemporaryDirectory(dir=APP) as tmp:
-        staged = Path(tmp) / bridge.name
-        staged.symlink_to(link / bridge.name)
-        staged.replace(bridge)
+    write_launcher(bridge, state)
     write(active, version.encode())
     if state.get("plugin") != version:
         unregister(state.get("plugin"))
@@ -142,7 +183,7 @@ def install_plugin(state):
 def remove_files(state):
     unregister(state.get("plugin"))
     bridge = APP / "ravenswatch-buddy"
-    if state.get("plugin") and bridge.is_symlink() and bridge.readlink() == plugin_dir(state["plugin"]) / bridge.name:
+    if owns_launcher(bridge, state):
         bridge.unlink()
     config = state.get("steam")
     if config and Path(config) in steam_art.accounts() and state.get("artwork"):
