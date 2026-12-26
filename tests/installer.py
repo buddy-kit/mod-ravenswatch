@@ -11,6 +11,8 @@ import unittest
 PACKAGE = Path(sys.argv.pop(1)).resolve()
 sys.path.insert(0, str(PACKAGE))
 import steam_art
+import steam_live
+import shutil
 import launch_options
 from unittest.mock import patch
 
@@ -159,11 +161,15 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
         text = '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "1" { "LaunchOptions" "existing" } "2071280" {\r\n\t} } } } } }'
         path = self.config / "localconfig.vdf"
         path.write_bytes(text.encode())
-        with patch.object(launch_options, "stopped", return_value=False):
-            self.assertFalse(launch_options.configure(self.config, command, lambda: True))
+        with patch.object(launch_options, "stopped", return_value=False), patch.object(
+                steam_live, "configure", return_value=None) as live:
+            self.assertFalse(launch_options.configure(self.config, command))
+            live.assert_called_once_with("42", command, False)
+            live.return_value = True
+            self.assertTrue(launch_options.configure(self.config, command))
             self.assertEqual(path.read_bytes(),text.encode())
         with patch.object(launch_options, "stopped", return_value=True):
-            self.assertTrue(launch_options.configure(self.config, command, lambda: False))
+            self.assertTrue(launch_options.configure(self.config, command))
         changed = path.read_bytes().decode()
         self.assertIn(json.dumps(command),changed)
         self.assertIn('"LaunchOptions" "existing"',changed)
@@ -175,11 +181,55 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
         self.assertNotIn('play --',cleared)
         self.assertEqual(launch_options.edit(cleared,command), changed)
 
+    @unittest.skipUnless(shutil.which("node"), "JavaScript runtime unavailable")
+    def test_live_launch_options(self):
+        subprocess.run(["node", "-e", "const configure = " + steam_live.SCRIPT + ";\n" + r"""
+const assert = require("node:assert/strict");
+global.window = {App: {m_CurrentUser: {strSteamID:"123"}}};
+global.location = {origin:"https://steamloopback.host"};
+async function run(initial, remove, expected, writes, account="123") {
+    let calls = [], closed = false, callback;
+    const report = value => queueMicrotask(() => callback({unAppID:2071280,strLaunchOptions:value}));
+    global.SteamClient = {Apps:{
+        RegisterForAppDetails(id, fn) {
+            assert.equal(id,2071280);
+            callback = fn;
+            report(initial);
+            return {unregister(){closed=true}};
+        },
+        SetAppLaunchOptions(id,value) {
+            assert.equal(id,2071280);
+            calls.push(value);
+            report(value);
+        }
+    }};
+    assert.equal(await configure([account,"buddy",remove]),expected);
+    await Promise.resolve();
+    assert.deepEqual(calls,writes);
+    if (callback) assert.ok(closed);
+}
+(async()=>{
+    await run("",false,true,["buddy"]);
+    await run("buddy",false,true,[]);
+    await run("custom",false,false,[]);
+    await run("custom",true,false,[]);
+    await run("buddy",true,true,[""]);
+    await run("",false,false,[],"456");
+    await run(undefined,false,false,[]);
+})().catch(err=>{console.error(err);process.exitCode=1});
+"""], check=True, timeout=6)
+
     def test_graphical_independent(self):
+        script(self.bin / "pgrep", "exit 0")
+        script(self.bin / "ss", "exit 1")
+        (self.config / "localconfig.vdf").write_text(
+            '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "2071280" {\n} } } } } }')
+
         script(self.bin / "kdialog", r'''
 case "$*" in
     *--checklist*) printf 'desktop\noverlay\n' ;;
 
+    *"Steam is closed"*|*"Steam → Exit"*) exit 99 ;;
     *--msgbox*|*--yesno*) ;;
     *--inputbox*) ;;
     *) exit 99 ;;
