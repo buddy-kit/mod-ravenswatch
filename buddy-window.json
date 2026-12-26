@@ -1,4 +1,5 @@
 {
+  "shared_settings": true,
   "title": "Ravenswatch Buddy",
   "size": [1260, 864],
   "fit": [760, 520],

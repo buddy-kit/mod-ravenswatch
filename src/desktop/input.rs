@@ -43,6 +43,14 @@ impl Device {
             _ => ["Enter", "Esc", "R", "F", "Tab"],
         }
     }
+    pub fn bumpers(self) -> &'static str {
+        match self {
+            Self::PlayStation | Self::DualSense => "L1 / R1",
+            Self::Switch => "L / R",
+            Self::Xbox => "LB / RB",
+            _ => "PgUp / PgDn",
+        }
+    }
     pub fn pad(self) -> bool {
         !matches!(self, Self::Mouse | Self::Keys)
     }
@@ -55,6 +63,7 @@ pub struct Input {
     pub scroll: f32,
     pub step: i32,
     pub tab: i32,
+    pub section: i32,
     pub accept: bool,
     pub back: bool,
     pub action: bool,
@@ -103,6 +112,7 @@ struct Sample {
 struct Pad {
     controller: Controller,
     connected: bool,
+    held: [bool; 2],
     previous: [bool; 15],
     previous_direction: [i32; 2],
     repeat: Instant,
@@ -113,6 +123,7 @@ impl Pad {
         Some(Self {
             controller: Controller::new()?,
             connected: false,
+            held: [false; 2],
             previous: [false; 15],
             previous_direction: [0, 0],
             repeat: Instant::now(),
@@ -121,7 +132,7 @@ impl Pad {
 
     fn poll(&mut self, device: &mut Device, input: &mut Input, focused: bool) {
         let Some(Sample {
-            mut keys,
+            keys,
             x,
             y,
             right_y,
@@ -134,16 +145,14 @@ impl Pad {
                 *device = Device::Keys;
             }
             self.previous.fill(false);
+            self.held.fill(false);
             self.previous_direction = [0, 0];
             return;
         };
         let now = Instant::now();
         self.connected = true;
         let old = self.previous;
-        // Keep shoulder shortcuts alongside analog triggers.
-        for (button, value) in [9, 10].into_iter().zip(triggers) {
-            keys[button] |= value > if old[button] { 8000 } else { 16000 };
-        }
+        let pages = trigger_edges(&mut self.held, triggers);
         self.previous = keys;
         if !focused {
             return;
@@ -154,7 +163,8 @@ impl Pad {
             input.scroll = -right * 16.;
         }
         let edge = |i: usize| keys[i] && !old[i];
-        let fresh = (0..keys.len()).any(edge)
+        let fresh = pages != 0
+            || (0..keys.len()).any(edge)
             || (direction != [0, 0] && self.previous_direction != direction);
         self.previous_direction = direction;
         if direction == [0, 0]
@@ -174,7 +184,8 @@ impl Pad {
         input.inspect = direction;
         input.row = delta(11, 12);
         input.step = delta(13, 14);
-        input.tab = i32::from(edge(10)) - i32::from(edge(9));
+        input.tab = pages;
+        input.section = i32::from(edge(10)) - i32::from(edge(9));
         input.accept = edge(0);
         input.back = edge(1);
         input.action = edge(2);
@@ -192,9 +203,13 @@ pub struct Controls {
 impl Controls {
     pub fn polling(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
-        { self.pad.as_ref().is_some_and(|p| p.connected) }
+        {
+            self.pad.as_ref().is_some_and(|p| p.connected)
+        }
         #[cfg(target_arch = "wasm32")]
-        { false }
+        {
+            false
+        }
     }
     pub fn clear_stale_hover(&self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         // Steam can keep the last cursor position after switching to a controller.
@@ -232,6 +247,8 @@ impl Controls {
         if self.device.pad() {
             if settings {
                 input.navigate_settings();
+            } else if input.tab == 0 {
+                input.tab = std::mem::take(&mut input.section);
             }
             return input;
         }
@@ -272,6 +289,7 @@ impl Controls {
                 scroll: 0.,
                 row: delta(Key::ArrowUp, Key::ArrowDown),
                 step: delta(Key::ArrowLeft, Key::ArrowRight),
+                section: delta(Key::PageUp, Key::PageDown),
                 tab: if p(Key::Tab) {
                     if i.modifiers.shift { -1 } else { 1 }
                 } else {
@@ -383,4 +401,31 @@ fn help_respects_typing_and_key_repeats() {
     assert!(!frame(egui::Event::Text("?".into()), true));
     assert!(frame(f1(false), true));
     assert!(!frame(f1(true), true));
+}
+
+#[cfg(any(test, not(target_arch = "wasm32")))]
+fn trigger_edges(held: &mut [bool; 2], triggers: [i16; 2]) -> i32 {
+    let mut pages = 0;
+    for (i, (down, value)) in held.iter_mut().zip(triggers).enumerate() {
+        let pressed = value > if *down { 8000 } else { 16000 };
+        if pressed && !*down {
+            pages += if i == 0 { -1 } else { 1 };
+        }
+        *down = pressed;
+    }
+    pages
+}
+
+#[test]
+fn trigger_navigation_requires_release_before_repeating() {
+    let mut held = [false; 2];
+    for (sample, expected) in [
+        ([0, 20000], 1),
+        ([0, 12000], 0),
+        ([0, 32000], 0),
+        ([0, 0], 0),
+        ([20000, 0], -1),
+    ] {
+        assert_eq!(trigger_edges(&mut held, sample), expected);
+    }
 }

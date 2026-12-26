@@ -278,7 +278,8 @@ pub struct App {
     game_mode: bool,
     src: Source,
     address: String,
-    focus_address: bool,
+    section: view::Section,
+    section_focus: [usize; 3],
     pending: usize,
     restoring: bool,
     stop: Arc<AtomicBool>,
@@ -336,7 +337,8 @@ impl App {
             address: value
                 .filter(|s| s != source::ALL_DEVICES)
                 .unwrap_or_default(),
-            focus_address: false,
+            section: if cfg!(target_os = "macos") { view::Section::Connections } else { view::Section::Game },
+            section_focus: [0; 3],
             src,
             pending: 1,
             restoring: false,

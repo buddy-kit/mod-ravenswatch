@@ -12,6 +12,8 @@
 
 ### Changed
 
+- **Desktop** — Settings now sits alongside Run History and Saved Games. Use triggers to switch pages and bumpers to move between General, Connections and Ravenswatch. Pairing is visible in Connections. Adjust scale and preview releases in General.
+
 - **Installer** — Steam’s library banner keeps the raven closer to the center on narrow displays. Custom artwork stays in place.
 
 - **Installer** — SteamOS setup shows checkboxes for optional components when Zenity is available.

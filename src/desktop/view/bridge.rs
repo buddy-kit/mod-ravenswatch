@@ -443,6 +443,16 @@ fn setting_row(
             _ => draft.screenshots.map_or("Auto", on).to_string(),
         },
     );
+    value_row(ui, HELP[id].0, value, selected, editable)
+}
+
+pub(super) fn value_row(
+    ui: &mut Ui,
+    label: &str,
+    value: String,
+    selected: bool,
+    editable: bool,
+) -> (Response, i32) {
     let (r, response) = ui.allocate_exact_size(
         vec2(
             ui.available_width(),
@@ -461,7 +471,6 @@ fn setting_row(
     let color = if selected { GOLD } else { PAPER };
     let width = (r.width() * 0.42).clamp(120., 184.);
     let start = r.right() - width;
-    let label = HELP[id].0;
     let text = p.layout(
         label.into(),
         face(if r.width() < 326. { 15. } else { 18. }),

@@ -37,11 +37,19 @@ The installer puts Buddy and the plugin in `~/Applications/ravenswatch-buddy`. T
 
 ## Native window preview
 
-The native package includes `buddy-window.json`. With the pinned SDK the last installed game opens directly. A single installed game needs no chooser. Use **Settings → Manage games** to switch, or the crest when multiple games are available. Returning from game management keeps the current viewer alive. Native window requests add clipboard output, repaint scheduling and close negotiation. The older Render protocol remains available.
+The native package includes `buddy-window.json`. With the pinned SDK the last installed game opens directly. A single installed game needs no chooser. Use **Settings → General → Manage games** to switch, or the crest when multiple games are available. Returning from game management keeps the current viewer alive. Native window requests add clipboard output, repaint scheduling and close negotiation. The older Render protocol remains available.
+
+## Settings
+
+Use the triggers (L2/R2) or Tab and Shift+Tab to switch main pages. In Settings, use the bumpers (L1/R1) or Page Up and Page Down to move between tabs. Each tab remembers its selected row.
+
+- **General** controls interface scale, preview releases and game management in Buddy Kit. Changes save immediately. Scale is limited by the available window size.
+- **Connections** pairs devices, controls sharing and selects a library.
+- **Ravenswatch** controls the local overlay, screenshot copies on Linux, backups and retention. Use Apply before restarting the game. When viewing a synced or archived library, configure Bridge on the gaming device.
 
 ## Recording sync preview
 
-Open **Settings → Device sync** on both devices. Expand **Manage libraries** if needed.
+Open **Settings → Connections** on both devices.
 
 1. Choose **Show pairing code** on each device. Exchange the codes privately. Each lasts five minutes.
 2. On the gaming device, enter the viewer’s code and select **Pair device**. Choose **Share** and confirm to allow access to live and recorded runs.

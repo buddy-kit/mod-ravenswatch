@@ -15,7 +15,7 @@ pub(in crate::desktop) struct Network {
     lookup: Option<JoinHandle<anyhow::Result<String>>>,
     invite_error: bool,
     name: String,
-    confirm: Option<(String, bool)>,
+    pub(super) confirm: Option<(String, bool)>,
     message: String,
 }
 
@@ -33,10 +33,10 @@ impl Network {
             Err(e) => self.message = e.to_string(),
         }
     }
-    pub(super) fn rows(&self, ctx: &Context) -> usize {
+    pub(super) fn rows(&self) -> usize {
         4 + usize::from(self.target.is_some())
             + self.readers.union(&self.following).count() * 2
-            + usize::from(buddy_plugin_api::window_mode(ctx).is_some())
+
     }
     fn reset_target(&mut self) {
         self.code.clear();
@@ -287,13 +287,6 @@ impl App {
                 ui.label(small(&net.message).color(GOLD));
             }
         });
-        if buddy_plugin_api::window_mode(ui.ctx()).is_some() {
-            ui.add_space(8.);
-            let games = start + net.rows(ui.ctx()) - 1;
-            if action(ui, input, selected == games, "Manage games") {
-                buddy_plugin_api::open_games(ui.ctx());
-            }
-        }
         if let Some((id, access)) = change {
             let name = net.name.trim().to_string();
             let result = (|| -> anyhow::Result<()> {
