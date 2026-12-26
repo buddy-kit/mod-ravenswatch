@@ -62,7 +62,7 @@ pub fn command(args: &[String]) -> Result<()> {
 }
 pub fn background() {
     let Ok(peer) = replica() else { return };
-    if !peer.configured() {
+    if !peer.configured() && !peer.pairing_active() {
         return;
     }
     static WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
@@ -107,7 +107,16 @@ pub(crate) fn labels() -> std::collections::BTreeMap<String, String> {
 }
 
 pub(crate) fn invite() -> Result<buddy_net::invites::Published> {
-    runtime()?.block_on(replica()?.publish_invite())
+    let invite = runtime()?.block_on(replica()?.open_pairing())?;
+    background();
+    Ok(invite)
+}
+
+pub(crate) fn request_pair(id: &str, code: &str) -> Result<bool> {
+    let peer = replica()?;
+    peer.prepare_pair_request()?;
+    background();
+    runtime()?.block_on(peer.request_pair(id, code, &local_name()))
 }
 
 pub(crate) fn resolve_device(code: &str) -> Result<String> {
