@@ -42,9 +42,10 @@ fn discover(root: &Path, files: &mut BTreeSet<PathBuf>) -> Result<()> {
         for entry in std::fs::read_dir(remote)? {
             let entry = entry?;
             if source == "paired"
-                && !entry.file_name().to_str().is_some_and(|id| {
-                    id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())
-                })
+                && !entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()))
             {
                 continue;
             }
@@ -236,6 +237,26 @@ mod tests {
                 summary.picked_suggestion
             ),
             (0, 0, 0)
+        );
+    }
+
+    #[test]
+    fn discover_includes_only_device_recordings_from_paired_storage() {
+        let tmp = library::tests::Temp::new();
+        let parent = tmp.0.join("paired");
+        let valid = "a".repeat(64);
+        for id in [valid.clone(), "x".repeat(64), "abc".into()] {
+            let folder = parent.join(id).join("recordings");
+            std::fs::create_dir_all(&folder).unwrap();
+            for name in ["run.jsonl", "catalog.bin", "run.jsonl.zst.part"] {
+                std::fs::write(folder.join(name), b"").unwrap();
+            }
+        }
+        let mut files = BTreeSet::new();
+        discover(&tmp.0, &mut files).unwrap();
+        assert_eq!(
+            files,
+            BTreeSet::from([parent.join(valid).join("recordings/run.jsonl")])
         );
     }
 
