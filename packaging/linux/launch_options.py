@@ -1,10 +1,12 @@
-"""Change only Ravenswatch's own empty LaunchOptions in a closed Steam client."""
+"""Configure Ravenswatch through Steam, or edit the file while Steam is offline."""
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
+
+import steam_live
 
 GAME = ('userlocalconfigstore', 'software', 'valve', 'steam', 'apps', '2071280')
 TOKEN = re.compile(r'\s+|//[^\n]*|"(?:[^"\\]|\\.)*"|[{}]')
@@ -72,7 +74,9 @@ def stopped():
                           stdout=subprocess.DEVNULL).returncode == 1
 
 
-def configure(config, command, close_prompt, remove=False):
+def configure(config, command, remove=False):
+    if not stopped():
+        return steam_live.configure(Path(config).parent.name, command, remove)
     file = Path(config) / 'localconfig.vdf'
     if file.is_symlink() or not file.is_file():
         return False
@@ -83,14 +87,6 @@ def configure(config, command, close_prompt, remove=False):
     updated = edit(original, command, remove)
     if updated is None or original == updated:
         return original == updated
-    if not stopped():
-        if not close_prompt() or not stopped():
-            return False
-        # Steam rewrites the file during exit.
-        original = read()
-        updated = edit(original, command, remove)
-        if updated is None:
-            return False
     with tempfile.TemporaryDirectory(dir=file.parent) as temp:
         staged = Path(temp) / file.name
         staged.write_bytes(updated.encode())

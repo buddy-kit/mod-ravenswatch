@@ -28,7 +28,7 @@ PLUGIN = DATA / "buddy/platform-v1/plugins/ravenswatch"
 FILES = (
     "buddy", "manifest.json", "buddy-window.json", "licenses/HostNotices.txt",
     "ravenswatch-buddy", "viewer.sh", "steam.sh",
-    "install.sh", "uninstall.sh", "buddy_setup.py", "steam_art.py", "launch_options.py",
+    "install.sh", "uninstall.sh", "buddy_setup.py", "steam_art.py", "launch_options.py", "steam_live.py",
     "README.md", "CHANGELOG.md", "licenses/ThirdPartyNotices.txt", "licenses/GermaniaOne-OFL.txt",
     *("artwork/" + name for name in steam_art.ART),
 )
@@ -158,15 +158,8 @@ def show_options(line):
 
 
 def configure_launch(config, remove=False):
-    def prompt():
-        return subprocess.run([
-            "kdialog", "--title", NAME, "--yes-label", "Steam is closed",
-            "--no-label", "Set up manually", "--yesno",
-            "Choose Steam → Exit, then confirm to update Ravenswatch launch options. "
-            "Reopen Steam afterwards. Custom launch commands are left alone."
-        ]).returncode == 0
     try:
-        return launch_options.configure(config, game_options(), prompt, remove)
+        return launch_options.configure(config, game_options(), remove)
     except (OSError, UnicodeError):
         return False
 
@@ -202,7 +195,7 @@ def setup(args, gui):
         if gui:
             dialog("--warningyesno", "Remove Buddy? Recordings, saves, "
                    "settings stay in place.\n\n"
-                   "Also remove Buddy from Ravenswatch launch options before playing again.")
+                   "Setup removes only Buddy’s own launch command.")
         configured = False
         if gui and state.get("launch_account"):
             account = Path(state["launch_account"])
@@ -265,8 +258,7 @@ def setup(args, gui):
         try:
             notes.append(steam_art.register(config, APP, ENTRY, PENDING, state["artwork"]))
             if state["artwork"]:
-                notes.append("If the artwork is missing, open Buddy from Steam. "
-                             "You may need to restart Steam for the artwork to appear.")
+                notes.append("Open Buddy from Steam to finish syncing any missing artwork.")
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             notes.append(f"Steam integration needs attention. {error}")
     configured = gui and args.overlay and config and configure_launch(config)
