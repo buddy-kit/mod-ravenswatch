@@ -24,7 +24,9 @@ APP = Path.home() / "Applications/ravenswatch-buddy"
 ENTRY = DATA / "applications/ravenswatch-buddy.desktop"
 STATE = APP / ".buddy-install.json"
 PENDING = APP / ".steam-requested"
+PLUGIN = DATA / "buddy/platform-v1/plugins/ravenswatch"
 FILES = (
+    "buddy", "manifest.json", "buddy-window.json", "licenses/HostNotices.txt",
     "ravenswatch-buddy", "viewer.sh", "steam.sh",
     "install.sh", "uninstall.sh", "buddy_setup.py", "steam_art.py", "launch_options.py",
     "README.md", "CHANGELOG.md", "licenses/ThirdPartyNotices.txt", "licenses/GermaniaOne-OFL.txt",
@@ -77,11 +79,50 @@ def install_files(managed):
     for name in FILES:
         if (APP / name).parent.is_symlink():
             raise ValueError(f"Unexpected linked installation directory for {name}.")
-        executable = name.endswith(".sh") or name == "ravenswatch-buddy"
+        executable = name.endswith(".sh") or name in ("buddy", "ravenswatch-buddy")
         write(APP / name, (SOURCE / name).read_bytes(), 0o755 if executable else 0o644)
 
 
+def plugin_link(version):
+    if not isinstance(version, str) or not version or Path(version).name != version or version in (".", ".."):
+        raise ValueError("Invalid plugin version.")
+    return PLUGIN / version
+
+
+def unregister(version):
+    if not version:
+        return
+    link = plugin_link(version)
+    if link.is_symlink() and link.readlink() == APP:
+        active = PLUGIN / "active"
+        if active.is_file() and not active.is_symlink() and active.read_text().strip() == version:
+            active.unlink()
+        link.unlink()
+        with contextlib.suppress(OSError):
+            PLUGIN.rmdir()
+
+
+def install_plugin(state):
+    version = json.loads((SOURCE / "manifest.json").read_text())["version"]
+    link = plugin_link(version)
+    active = PLUGIN / "active"
+    if (link.is_symlink() and link.readlink() != APP) or (not link.is_symlink() and link.exists()):
+        raise ValueError("This Ravenswatch version is already managed by another installer.")
+    if active.is_symlink() or (active.exists() and active.read_text().strip() not in
+                               (version, state.get("plugin"))):
+        raise ValueError("Another Ravenswatch plugin is active. Remove it before installing.")
+    install_files(state.get("installed"))
+    PLUGIN.mkdir(parents=True, exist_ok=True)
+    if not link.is_symlink():
+        link.symlink_to(APP, target_is_directory=True)
+    write(active, version.encode())
+    if state.get("plugin") != version:
+        unregister(state.get("plugin"))
+    state["plugin"] = version
+
+
 def remove_files(state):
+    unregister(state.get("plugin"))
     config = state.get("steam")
     if config and Path(config) in steam_art.accounts() and state.get("artwork"):
         steam_art.sync(Path(config), APP, ENTRY, remove=True)
@@ -197,7 +238,7 @@ def setup(args, gui):
 
     if state.get("profile") and not state.get("independent"):
         raise ValueError("Remove the previous installation with its original installer first.")
-    install_files(state.get("installed"))
+    install_plugin(state)
     state["installed"] = True
     if args.overlay:
         state["independent"] = True

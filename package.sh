@@ -113,13 +113,14 @@ with tarfile.open(out / sys.argv[2], 'w:gz') as archive:
             archive.add(path, arcname=str(path.relative_to(linux)), filter=public)
 PY
     payload="$archive"
+    package_dir="$CARGO_TARGET_DIR"
     archive="ravenswatch-buddy-$version-linux-x86_64.desktop"
     python3 packaging/steamos.py "$CARGO_TARGET_DIR/$payload" "$CARGO_TARGET_DIR/$archive"
 else
     echo "Usage: $0 [--macos|--windows]" >&2
     exit 2
 fi
-cd target
+cd "${package_dir:-target}"
 for file in "$archive"; do
     if [[ $file == *.dmg ]]; then
         shasum -a 256 "$file" > "$file.sha256"

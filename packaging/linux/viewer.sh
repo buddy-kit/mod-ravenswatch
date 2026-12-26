@@ -3,4 +3,4 @@
 set -eu
 cd -- "$(dirname -- "$0")"
 python3 -IB buddy_setup.py --sync-artwork || :
-exec ./ravenswatch-buddy
+exec ./buddy
