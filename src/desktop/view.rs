@@ -1520,12 +1520,20 @@ impl App {
                         } else if self.tab == Tab::Saves && self.src.all_devices {
                             (
                                 "No saved chapters",
-                                "Pair both devices in Settings → Connections to see saved chapters.",
+                                if self.device_names.is_empty() {
+                                    "Pair both devices in Settings → Connections to see saved chapters."
+                                } else {
+                                    "Check pairing and Save & Quit backups on the gaming device."
+                                },
                             )
                         } else if self.tab == Tab::Saves {
                             (
                                 "No saved chapters",
-                                "Open Settings on a gaming device to enable Save & Quit backups.",
+                                if self.device_names.is_empty() {
+                                    "Open Settings on a gaming device to enable Save & Quit backups."
+                                } else {
+                                    "Choose All Devices in Settings → Connections for paired saves."
+                                },
                             )
                         } else {
                             (
