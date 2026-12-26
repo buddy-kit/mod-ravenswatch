@@ -50,6 +50,11 @@
 
 - **Desktop** — All Devices reads paired recordings and existing offline caches. New transfers use Buddy networking. Manage saves and Bridge settings on the gaming device.
 
+### Fixed
+
+- **In-game** — Clear the native Gamescope overlay when Vulkan takes over so the startup message does not linger.
+- **Desktop** — Show the restart reminder only for changed settings during play. Apply uses the controller icon and names the device only for remote edits.
+
 ## [0.4.2] - 2026-12-26
 
 Buddy follows your own choices more reliably in co-op. Run History now shows teammates’ health and distinguishes a hero getting back up from the party spending a feather.

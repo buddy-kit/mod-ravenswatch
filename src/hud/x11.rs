@@ -105,6 +105,10 @@ fn overlay_display(gamescope: bool, configured: Option<&str>) -> Option<&str> {
     gamescope.then(|| configured.filter(|s| !s.is_empty()).unwrap_or(":0"))
 }
 
+fn startup_grace(ready: bool) -> Duration {
+    Duration::from_secs(if ready { 12 } else { 2 })
+}
+
 fn run_display(
     path: &Path,
     font: Option<&Path>,
@@ -217,14 +221,18 @@ fn run_display(
     )?;
     conn.shape_rectangles(SO::SET, SK::INPUT, ClipOrdering::UNSORTED, win, 0, 0, &[])?
         .check()?;
-    if gamescope {
-        let atom = conn
-            .intern_atom(false, b"GAMESCOPE_EXTERNAL_OVERLAY")?
-            .reply()?
-            .atom;
-        conn.change_property32(PropMode::REPLACE, win, atom, AtomEnum::CARDINAL, &[1])?
-            .check()?;
-    }
+    let external_atom = if gamescope {
+        Some(
+            conn.intern_atom(false, b"GAMESCOPE_EXTERNAL_OVERLAY")?
+                .reply()?
+                .atom,
+        )
+    } else {
+        None
+    };
+    let mut waiting_since = None;
+    let mut started = false;
+    let mut retire_native = None;
     conn.create_pixmap(depth, pix, win, w, h)?.check()?;
     conn.create_gc(gc, pix, &CreateGCAux::new().graphics_exposures(0))?
         .check()?;
@@ -360,6 +368,7 @@ fn run_display(
             pointer = None;
             drag = None;
         }
+        let ready = matches!(&snapshot, Snapshot::Fresh(row) if row.get("buddy_status").and_then(|v|v.as_str())==Some("ready"));
         let mut panel = layout_settings.apply(results.panel(snapshot)).filter(|p| {
             p.chapter.is_some()
                 || p.rank.is_some()
@@ -388,6 +397,27 @@ fn run_display(
             }
         }
         let layer = layer_origin.is_some();
+        if layer || previous.is_some() {
+            started = true;
+        } else if !started
+            && panel.is_some()
+            && control.vulkan
+            && !interactive
+            && waiting_since.get_or_insert_with(Instant::now).elapsed() < startup_grace(ready)
+        {
+            panel = None;
+        }
+        // Give Gamescope a transparent frame before withdrawing the native window.
+        if panel.is_some() {
+            retire_native = None;
+        }
+        if retire_native.is_some_and(|at| Instant::now() >= at)
+            && let Some(atom) = external_atom
+        {
+            conn.delete_property(win, atom)?;
+            conn.unmap_window(win)?;
+            retire_native = None;
+        }
         let mut redraw = false;
         if panel != previous || before != control || last_layer != layer {
             last_layer = layer;
@@ -464,6 +494,16 @@ fn run_display(
                     conn.clear_area(false, win, old.x, old.y, old.width, old.height)?;
                 }
                 if previous.is_none() {
+                    if let Some(atom) = external_atom {
+                        conn.change_property32(
+                            PropMode::REPLACE,
+                            win,
+                            atom,
+                            AtomEnum::CARDINAL,
+                            &[1],
+                        )?
+                        .check()?;
+                    }
                     conn.map_window(win)?;
                 }
                 if let Some(watcher) = &mut shots {
@@ -474,7 +514,12 @@ fn run_display(
                 if !layer && let Some(watcher) = &mut shots {
                     watcher.pixels = None;
                 }
-                conn.unmap_window(win)?;
+                if external_atom.is_some() && previous.is_some() {
+                    conn.clear_area(false, win, 0, 0, 0, 0)?;
+                    retire_native = Some(Instant::now() + Duration::from_millis(150));
+                } else if external_atom.is_none() {
+                    conn.unmap_window(win)?;
+                }
                 drag = None;
                 pointer = None;
                 conn.shape_rectangles(SO::SET, SK::INPUT, ClipOrdering::UNSORTED, win, 0, 0, &[])?;

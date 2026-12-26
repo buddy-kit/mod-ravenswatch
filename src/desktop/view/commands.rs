@@ -185,7 +185,7 @@ impl Device {
     }
 }
 
-fn draw_cell(p: &Painter, t: TextureId, center: Pos2, cell: usize, size: f32) {
+pub(super) fn draw_cell(p: &Painter, t: TextureId, center: Pos2, cell: usize, size: f32) {
     let uv = Rect::from_min_size(
         pos2((cell % 8) as f32 / 8., (cell / 8) as f32 / 4.),
         vec2(0.125, 0.25),

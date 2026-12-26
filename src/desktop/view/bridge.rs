@@ -228,13 +228,29 @@ impl App {
             return;
         }
         let dirty = editable && Some(self.editor.draft) != self.editor.saved;
-        let shortcut = self.controls.device.labels()[2];
-        let caption = if retry {
-            format!("{shortcut}  ·  Retry")
+        let pad = self.controls.device;
+        let icon = if pad.pad() {
+            let key = self.texture(ui, "", pad.sheet());
+            self.textures.get(&key).map(|t| t.id())
         } else {
-            format!("{shortcut}  ·  Apply to {device}")
+            None
         };
-        let notice = "Restart Ravenswatch to use new settings.";
+        let remote = self.editor.remote.is_some();
+        let mut caption = if retry {
+            "Retry".to_owned()
+        } else if remote {
+            format!("Apply to {device}")
+        } else {
+            "Apply".to_owned()
+        };
+        if icon.is_none() {
+            caption = format!("{}  ·  {caption}", pad.labels()[2]);
+        }
+        let notice = if dirty && self.editor.runtime.active {
+            "Restart Ravenswatch after applying."
+        } else {
+            ""
+        };
         let caption_width = ui
             .painter()
             .layout_no_wrap(caption.clone(), face(17.), PAPER)
@@ -245,7 +261,10 @@ impl App {
             .layout_no_wrap(notice.into(), FontId::proportional(12.), DUST)
             .size()
             .x;
-        let stacked = caption_width.max(165.) + notice_width + 36. > ui.available_width();
+        let width = (caption_width + if icon.is_some() { 62. } else { 26. })
+            .max(130.)
+            .min(ui.available_width());
+        let stacked = !notice.is_empty() && width + notice_width + 36. > ui.available_width();
         if stacked {
             ui.label(small(notice));
         }
@@ -256,16 +275,37 @@ impl App {
             |ui| {
                 let button = ui.add_enabled(
                     dirty || retry,
-                    Button::new(title(caption, 17.).color(if dirty { BG } else { DUST }))
+                    Button::new("")
                         .fill(if dirty { GOLD } else { PANEL })
-                        .truncate()
-                        .min_size(vec2(165., 35.))
+                        .min_size(vec2(width, 37.))
                         .stroke(Stroke::new(1.5_f32, EDGE)),
                 );
+                let center = button.rect.center();
+                let painter = ui.painter_at(button.rect);
+                if let Some(t) = icon {
+                    commands::draw_cell(
+                        &painter,
+                        t,
+                        center - vec2(caption_width / 2. + 4., 0.),
+                        2,
+                        32.,
+                    );
+                }
+                painter.text(
+                    center + vec2(if icon.is_some() { 18. } else { 0. }, 0.),
+                    Align2::CENTER_CENTER,
+                    caption,
+                    face(17.),
+                    if dirty {
+                        BG
+                    } else if retry {
+                        PAPER
+                    } else {
+                        DUST
+                    },
+                );
                 apply = (dirty || retry) && (button.clicked() || input.action);
-                if stacked {
-                    button.on_hover_text(device);
-                } else {
+                if !stacked && !notice.is_empty() {
                     ui.label(small(notice));
                 }
             },
