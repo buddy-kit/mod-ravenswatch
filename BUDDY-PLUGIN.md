@@ -61,6 +61,8 @@ Open **Settings → Connections** on both devices.
 
 Both devices must run Buddy or Bridge to sync. Each pair exchanges its own recordings and saved chapter summaries. Pair each trusted device directly. Cached data stays available offline and is never forwarded. Save profiles stay on the gaming device. To restore a save, select its local library there.
 
+On Mac, choose **Settings → Ravenswatch** and select a paired gaming device. Keep Buddy open on both devices. The five SteamOS preferences are read-only by default. To allow changes from a specific Mac, select **Allow edits** and **Confirm edits** beside its name in Connections on the gaming device. This permission includes backup and recording retention limits. Use **Revoke edits** to remove access. Forgetting the device removes the grant. Press **Apply** on the Mac and restart the game to use the new values. The plugin checks the previous settings before writing. Friends and one-way recording connections cannot access this service.
+
 Codes accept eight letters or digits, with or without the middle hyphen. Creating a code publishes a temporary signed lookup record on the public Mainline DHT. Lookup requires internet access. Neither step grants access on its own. If lookup is unavailable, use the command line below.
 
 Pairings survive code expiry and upgrades. **Forget** stops incoming and outgoing sync here. Downloaded copies remain available offline.
