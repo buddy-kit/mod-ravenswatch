@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Installer** — The offline SteamOS installer now includes Buddy Kit, the Ravenswatch plugin and the in-game overlay. Existing recordings and backups stay in place.
+
 - **Desktop** — Pair devices with five-minute codes, name them and control replay sharing in Settings. On Mac, press ⌘, to open Settings.
 
 - **Desktop + In-game** — Buddy Kit can open the Ravenswatch plugin and follow live and completed recordings from a trusted gaming device.

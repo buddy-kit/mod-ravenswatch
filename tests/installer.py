@@ -109,6 +109,37 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
         with self.assertRaises(ValueError):
             steam_art.find_id(self.config, self.app, self.desktop)
 
+    def test_host_registration_and_removal(self):
+        data = self.home / "Data"
+        self.env["XDG_DATA_HOME"] = str(data)
+        plugin = data / "buddy/platform-v1/plugins/ravenswatch"
+        recording = data / "ravenswatch-buddy/library/recordings/run.jsonl"
+        recording.parent.mkdir(parents=True)
+        recording.write_text("test")
+        for _ in range(2):
+            self.command("--desktop")
+            active = plugin / (plugin / "active").read_text().strip()
+            self.assertEqual(active.resolve(), self.app.resolve())
+            self.assertTrue(os.access(self.app / "buddy", os.X_OK))
+            self.assertIn("exec ./buddy", (self.app / "viewer.sh").read_text())
+            self.assertTrue((active / "buddy-window.json").is_file())
+            manifest = json.loads((active / "manifest.json").read_text())
+            self.assertEqual(manifest["version"], active.name)
+            self.assertEqual(manifest["target"], "x86_64-unknown-linux-gnu")
+            self.assertTrue(os.access(active / manifest["entrypoint"], os.X_OK))
+        self.command("--yes", script=self.app / "uninstall.sh")
+        self.assertFalse(active.is_symlink())
+        self.assertFalse((plugin / "active").exists())
+        self.assertEqual(recording.read_text(), "test")
+
+    def test_other_plugin_install_is_preserved(self):
+        plugin = self.home / ".local/share/buddy/platform-v1/plugins/ravenswatch"
+        plugin.mkdir(parents=True)
+        (plugin / "active").write_text("1.2.3")
+        self.command("--desktop", success=False)
+        self.assertEqual((plugin / "active").read_text(), "1.2.3")
+        self.assertFalse(self.app.exists())
+
     def test_independent(self):
         expected = f'"{self.app}/ravenswatch-buddy" play -- %command%'
         for _ in range(2):

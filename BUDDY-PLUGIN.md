@@ -29,6 +29,12 @@ Both workflows pin the same Buddy source revision for the replication API.
 Keep the reusable release workflow separate from that source pin. Review both
 before tagging. Migration builds have no published version of their own.
 
+## SteamOS preview installer
+
+Check out the pinned Buddy revision in the sibling directory `../Buddy`. Run `bash package.sh` with the Linux x86-64 Rust target and linker configured. Copy the generated `.desktop` file from the Cargo target directory to the SteamOS desktop. Make it executable, open it in Desktop Mode and follow the prompts. Leave Steam running to request a shortcut, then exit Steam when prompted to update launch options.
+
+The installer puts Buddy and the plugin in `~/Applications/ravenswatch-buddy`. The host discovers the same files through a version link under `$XDG_DATA_HOME/buddy/platform-v1/plugins/ravenswatch` (defaults to `~/.local/share` for the data root). It leaves other games and recording libraries alone. Use the installed `uninstall.sh` to remove this bundle. Remove the non-Steam shortcut in Steam afterwards.
+
 ## Native window preview
 
 The native package includes `buddy-window.json`. With the pinned SDK the last installed game opens directly. A single installed game needs no chooser. Use **Settings → Manage games** to switch, or the crest when multiple games are available. Returning from game management keeps the current viewer alive. Native window requests add clipboard output, repaint scheduling and close negotiation. The older Render protocol remains available.
