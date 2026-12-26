@@ -12,6 +12,8 @@
 
 ### Changed
 
+- **Installer** — SteamOS setup shows checkboxes for optional components when Zenity is available.
+
 - **Desktop** — Open fullscreen in SteamOS Gaming Mode and size the interface for the actual display.
 
 - **Installer** — Keep Steam open during SteamOS setup. Buddy verifies launch options through Steam when available and offers a copyable command otherwise.
