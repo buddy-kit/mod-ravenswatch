@@ -1,0 +1,116 @@
+use super::*;
+use crate::bridge::preferences::Preferences;
+use serde::{Deserialize, Serialize};
+
+pub(super) static SERVICE: buddy_net::replica::PeerService =
+    buddy_net::replica::PeerService::new(reply);
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+enum Request {
+    Read,
+    Apply {
+        expected: Preferences,
+        value: Preferences,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) enum Response {
+    Current {
+        settings: Preferences,
+        writable: bool,
+        screenshots: bool,
+    },
+    Conflict,
+    Denied,
+    Viewer,
+}
+
+fn handle(dir: &Path, request: Request, writable: bool, screenshots: bool) -> Result<Response> {
+    let read = || Preferences::read(dir).map_err(|e| anyhow!("{e}"));
+    let mut settings = read()?;
+    if let Request::Apply { expected, value } = request {
+        if !writable || (!screenshots && settings.screenshots != value.screenshots) {
+            return Ok(Response::Denied);
+        }
+        if settings != expected {
+            return Ok(Response::Conflict);
+        }
+        Preferences::decode(&serde_json::to_vec(&value)?).map_err(|e| anyhow!("{e}"))?;
+        value.write(dir).map_err(|e| anyhow!("{e}"))?;
+        settings = read()?;
+        ensure!(settings == value, "Settings changed");
+    }
+    Ok(Response::Current {
+        settings,
+        writable,
+        screenshots,
+    })
+}
+
+fn reply(peer: &str, data: &[u8]) -> Result<Vec<u8>> {
+    let response = if cfg!(target_os = "macos") {
+        Response::Viewer
+    } else {
+        let dir = crate::paths::current().map_err(|e| anyhow!("{e}"))?.config;
+        handle(
+            &dir,
+            serde_json::from_slice(data)?,
+            replica()?.settings_editors().contains(peer),
+            cfg!(target_os = "linux"),
+        )?
+    };
+    Ok(serde_json::to_vec(&response)?)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn fetch(id: &str, change: Option<(Preferences, Preferences)>) -> Result<Response> {
+    let request = change.map_or(Request::Read, |(expected, value)| Request::Apply {
+        expected,
+        value,
+    });
+    let body = serde_json::to_vec(&request)?;
+    let replica = replica()?;
+    let bytes = runtime()?.block_on(async {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(8),
+            SERVICE.request(&replica, id, &body),
+        )
+        .await?
+    })?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+#[test]
+fn edits_require_permission_and_current_values() -> Result<()> {
+    let tmp = crate::library::tests::Temp::new();
+    let dir = &tmp.0;
+    let update = |limit| Request::Apply {
+        expected: Preferences::default(),
+        value: Preferences {
+            keep_runs: limit,
+            ..Default::default()
+        },
+    };
+    assert!(matches!(
+        handle(dir, update(5), false, true)?,
+        Response::Denied
+    ));
+    assert!(handle(dir, update(7), true, true).is_err());
+    assert!(!dir.join("bridge.json").exists());
+    handle(dir, update(20), true, true)?;
+    assert!(matches!(
+        handle(dir, update(5), true, true)?,
+        Response::Conflict
+    ));
+    assert!(matches!(
+        handle(dir, Request::Read, false, true)?,
+        Response::Current {
+            settings: Preferences { keep_runs: 20, .. },
+            writable: false,
+            ..
+        }
+    ));
+    Ok(())
+}
