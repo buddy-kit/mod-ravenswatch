@@ -18,6 +18,7 @@ enum Action {
     Apply,
     Select,
     Sections,
+    Devices,
     Back,
     Cancel,
     Confirm,
@@ -111,8 +112,8 @@ impl Action {
             Confirm => ("OK", a, if pad { &[0] } else { &[17] }),
             Back => ("Back", b, if pad { &[1] } else { &[0] }),
             Select => ("Select / connect", a, if pad { &[0] } else { &[17] }),
-            Sections => (
-                "Settings tabs",
+            Sections | Devices => (
+                if self == Sections { "Settings tabs" } else { "Devices" },
                 device.bumpers(),
                 if pad { &[6, 7] } else { &[] },
             ),
@@ -334,6 +335,7 @@ impl App {
                         for action in actions
                             .iter()
                             .copied()
+                            .chain((cfg!(feature = "buddy-plugin-ui") && self.tab != Tab::Options).then_some(Devices))
                             .chain(party.then_some(Player))
                             .chain([HelpKey])
                         {

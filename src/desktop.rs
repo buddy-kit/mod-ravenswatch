@@ -148,7 +148,7 @@ enum Request {
 }
 enum Reply {
     #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-    Names(String,std::collections::BTreeMap<String,String>),
+    Names(String, std::collections::BTreeMap<String,String>, Vec<String>),
     Status(bridge_settings::Runtime),
     Bridge(
         bool,
@@ -248,7 +248,11 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
                     }
                 }
                 #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-                let _ = reply.send(Reply::Names(crate::peers::local_name(),crate::peers::names()));
+                {
+                    let names = crate::peers::names();
+                    let sources = names.keys().filter(|id| source::has_history(&paths.data, id)).cloned().collect();
+                    let _ = reply.send(Reply::Names(crate::peers::local_name(), names, sources));
+                }
                 let records = index.scan(&src.root)?;
                 let settings = Favorites::read(&preferences)?;
                 let ready = src.can_restore()
@@ -309,6 +313,9 @@ pub struct App {
     search: String,
     local_device_name: String,
     device_names: std::collections::BTreeMap<String, String>,
+    sources: Vec<String>,
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    picker: Option<String>,
     starred: bool,
     scroll: bool,
     follow: bool,
@@ -372,6 +379,9 @@ impl App {
             device_names: crate::peers::labels(),
             #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
             device_names: Default::default(),
+            sources: Vec::new(),
+            #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+            picker: None,
             starred: false,
             scroll: false,
             follow: true,
@@ -486,7 +496,12 @@ impl App {
                     }
                 }
                 #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-                Reply::Names(local,names) => {
+                Reply::Names(local, names, sources) => {
+                    self.sources = sources;
+                    if self.src.peer.as_ref().is_some_and(|id| !names.contains_key(id))
+                        && let Ok(all) = Source::new(Some(source::ALL_DEVICES)) {
+                        self.switch(all);
+                    }
                     self.local_device_name=local;
                     self.device_names=names;
                 }

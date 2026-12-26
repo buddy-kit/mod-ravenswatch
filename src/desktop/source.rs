@@ -209,6 +209,15 @@ fn peer_folder(root: &Path, id: &str) -> Result<PathBuf> {
     Ok(dir)
 }
 
+// Empty viewer catalogs carry a name but have no game history to monitor.
+#[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+pub(super) fn has_history(root: &Path, id: &str) -> bool {
+    peer_files(root, id).is_ok_and(|files| files.iter().any(|file| {
+        !file.ends_with("catalog.bin") ||
+            crate::peers::catalog::read(file).is_ok_and(|catalog| !catalog.saves.is_empty())
+    }))
+}
+
 fn collect_peer(dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
     collect_library(dir, files)?;
     #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]

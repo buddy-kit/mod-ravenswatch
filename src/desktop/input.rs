@@ -247,7 +247,7 @@ impl Controls {
         if self.device.pad() {
             if settings {
                 input.navigate_settings();
-            } else if input.tab == 0 {
+            } else if input.tab == 0 && !cfg!(feature = "buddy-plugin-ui") {
                 input.tab = std::mem::take(&mut input.section);
             }
             return input;

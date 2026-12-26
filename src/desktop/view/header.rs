@@ -56,6 +56,7 @@ impl App {
         &mut self,
         ctx: &Context,
         switcher: Option<&mut dyn FnMut(&mut Ui)>,
+        _input: &mut Input,
     ) -> Response {
         TopBottomPanel::top("crown")
             .frame(
@@ -71,7 +72,8 @@ impl App {
                     if ui.available_width() >= if switcher.is_none() { 600. } else { 880. } {
                         crest(ui);
                     }
-                    let stride = ((ui.available_width() - 166.) / 3.).clamp(86., 120.);
+                    let reserve = if cfg!(feature = "buddy-plugin-ui") { 265. } else { 166. };
+                    let stride = ((ui.available_width() - reserve) / 3.).clamp(86., 120.);
                     let (tabs, _) = ui.allocate_exact_size(vec2(3. * stride + 4., 42.), Sense::hover());
                     ui.painter().rect_filled(tabs, 21., BG);
                     for (i, (tab, name)) in
@@ -174,19 +176,7 @@ impl App {
                             }
                         }
                         #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-                        if ui.available_width() >= 95. {
-                            let peers=self.device_names.values().cloned().collect::<Vec<_>>().join(", ");
-                            let text=if self.src.all_devices {
-                                if peers.is_empty() {"All Devices".into()} else {format!("All Devices · {peers}")}
-                            } else if self.src.local {self.local_device_name.clone()} else {"Local folder".into()};
-                            let b=Button::new(RichText::new(&text).color(PAPER).size(15.))
-                                .truncate().fill(PANEL).stroke(Stroke::new(1_f32,EDGE)).corner_radius(17);
-                            let width=ui.available_width().min(250.);
-                            if ui.add_sized([width,34.],b).on_hover_text(format!("{text} · Connections")).clicked(){
-                                self.tab(Tab::Options);
-                                self.set_section(ctx,Section::Connections);
-                            }
-                        }
+                        self.device_picker(ui, _input);
                         help
                     })
                     .inner
