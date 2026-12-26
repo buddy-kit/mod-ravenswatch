@@ -39,6 +39,8 @@ Buddy follows your own choices more reliably in co-op. Run History now shows tea
 
 ### Fixed
 
+- **Desktop** — Refresh short chapter recordings and pause data even when the file size and timestamp stay the same. This keeps resumed runs grouped correctly in All Devices.
+
 - **Desktop** — Windows now directs players to the current launcher when another overlay is active. Removed obsolete setup instructions.
 
 - **In-game** — Restore advice for co-op rewards, shops, rerolls and dialogues. Recheck cards as they load and keep local choices working when a teammate leaves. [#131](https://github.com/pegasd/mod-ravenswatch-buddy/pull/131) [#132](https://github.com/pegasd/mod-ravenswatch-buddy/pull/132) [#134](https://github.com/pegasd/mod-ravenswatch-buddy/pull/134)

@@ -15,12 +15,12 @@ impl Aliases {
                 continue;
             }
             if let Ok(meta) = path.metadata()
-                && let Ok(time) = meta.modified()
+                && let Some(stamp) = file_stamp(path, &meta)
             {
                 candidates
                     .entry((path.file_name(), meta.len()))
                     .or_default()
-                    .push((path, (time, meta.len())));
+                    .push((path, stamp));
             }
         }
         let mut skip = std::collections::HashSet::new();
@@ -29,7 +29,9 @@ impl Aliases {
         for copies in candidates.values().filter(|v| v.len() > 1) {
             let mut seen = std::collections::HashSet::new();
             for &(path, stamp) in copies {
-                let key = if let Some((old, hash)) = self.0.get(path)
+                let key = if let Some(hash) = stamp.3 {
+                    hash
+                } else if let Some((old, hash)) = self.0.get(path)
                     && *old == stamp
                 {
                     *hash
@@ -548,9 +550,18 @@ mod tests {
         let root = &tmp.0;
         let mut index = Index::new(true);
         write(&root.join("library"), 0, "", "a", false);
-        write(&root.join("devices/other"), 2, "a", "", false);
+        let file = write(&root.join("devices/other"), 2, "a", "", false);
+        let before = file.metadata().unwrap();
         assert_eq!(index.scan(root).unwrap().len(), 2);
         write(&root.join("devices/other"), 2, "b", "", false);
+        // Reproduce two writes in the same filesystem clock tick.
+        fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(before.modified().unwrap())
+            .unwrap();
+        assert_eq!(file.metadata().unwrap().len(), before.len());
         write(&root.join("devices/b"), 1, "a", "b", false);
         write(&root.join("devices/c"), 1, "a", "b", true);
         let runs = index.scan(root).unwrap();
