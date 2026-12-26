@@ -12,6 +12,9 @@ with tempfile.TemporaryDirectory() as root:
     home.mkdir()
     entry = home / "Buddy Installer.desktop"
     shutil.copyfile(sys.argv[1], entry)
+    zenity = home / "zenity"
+    zenity.write_text("#!/bin/sh\necho desktop\n")
+    zenity.chmod(0o755)
     dialog = home / "kdialog"
     dialog.write_text("""#!/bin/sh
 case "$*" in
