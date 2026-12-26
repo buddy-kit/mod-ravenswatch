@@ -13,6 +13,7 @@ pub(crate) mod control;
 pub(crate) mod damage;
 pub(crate) mod icons;
 #[cfg(any(windows, target_os = "linux", feature = "desktop", test))]
+#[cfg_attr(not(any(windows, target_os = "linux", test)), allow(dead_code))]
 pub(crate) mod layout;
 mod parchment;
 mod placement;
@@ -384,7 +385,7 @@ impl Panel {
 
 pub(crate) fn advice(snapshot: &Snapshot) -> Option<(String, String)> {
     let panel = Panel::content(snapshot)?;
-    panel.highlight.then_some((panel.title, panel.detail))
+    (panel.highlight || panel.kind == AdviceKind::Equal).then_some((panel.title, panel.detail))
 }
 
 pub struct Renderer {
@@ -908,6 +909,10 @@ mod tests {
         assert_eq!(tie.wording().heading, "EQUAL PICKS");
         assert_eq!(tie.detail, "Large Chambers  /  Bullet Ballet");
         assert!(!tie.highlight);
+        assert_eq!(
+            advice(&Snapshot::Fresh(row.as_object().unwrap().clone())),
+            Some((tie.title.clone(), tie.detail.clone()))
+        );
         let [first, second] = tie.pair.unwrap();
         assert_eq!(first.name, "Large Chambers");
         assert_eq!(second.name, "Bullet Ballet");

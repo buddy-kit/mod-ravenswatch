@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop + In-game** — Buddy Kit can open the Ravenswatch plugin and follow live and completed recordings from a trusted gaming device.
+
+### Changed
+
+- **Desktop** — All Devices reads paired recordings and existing offline caches. New transfers use Buddy networking. Manage saves and Bridge settings on the gaming device.
+
+## [0.4.2] - 2026-12-26
+
+Buddy follows your own choices more reliably in co-op. Run History now shows teammates’ health and distinguishes a hero getting back up from the party spending a feather.
+
+### Added
+
+- **Desktop + In-game** — Switch heroes in Run History to see recorded health when Buddy verifies the party. Ally damage requires a separate verified score. [#130](https://github.com/pegasd/mod-ravenswatch-buddy/pull/130)
+
+### Fixed
+
+- **In-game** — Restore advice for co-op rewards, shops, rerolls and dialogues. Recheck cards as they load and keep local choices working when a teammate leaves. [#131](https://github.com/pegasd/mod-ravenswatch-buddy/pull/131) [#132](https://github.com/pegasd/mod-ravenswatch-buddy/pull/132) [#134](https://github.com/pegasd/mod-ravenswatch-buddy/pull/134)
+- **Desktop + In-game** — Recognize more co-op defeats in existing recordings. Name heroes entering Death’s Door or reviving when their health confirms it, and track shared feather use separately. [#132](https://github.com/pegasd/mod-ravenswatch-buddy/pull/132) [#133](https://github.com/pegasd/mod-ravenswatch-buddy/pull/133) [#134](https://github.com/pegasd/mod-ravenswatch-buddy/pull/134)
+- **Desktop + CLI** — Recover verified purchases, talent upgrades and corpse rewards after pauses. Keep unconfirmed starting choices out of the timeline. [#132](https://github.com/pegasd/mod-ravenswatch-buddy/pull/132) [#133](https://github.com/pegasd/mod-ravenswatch-buddy/pull/133)
+- **In-game** — Apply Dreamcatcher discounts to Lise, Afiong, Fedelma and Finn. Warn when a consumable would waste healing at full health. [#129](https://github.com/pegasd/mod-ravenswatch-buddy/pull/129) [#131](https://github.com/pegasd/mod-ravenswatch-buddy/pull/131)
+
+[Full changelog](https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.1...v0.4.2)
+
 ## [0.4.1] - 2026-12-24
 
 Buddy starts preparing the overlay while your chapter loads and checks for choices more often. Resuming a run after Save & Quit also keeps your history together when you collect Hourglass rewards right away.
@@ -170,7 +195,8 @@ Windows x64 support debuts in this release with an experimental installer and a 
 - **Installer** — Drag-to-install disk image for Apple silicon Macs.
 - **Desktop + In-game** — Opt-in chapter backups, local whole-profile recovery, and separate retention settings for runs and saves.
 
-[Unreleased]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.2.0...v0.3.0

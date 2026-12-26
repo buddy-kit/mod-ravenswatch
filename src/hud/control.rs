@@ -84,6 +84,7 @@ pub fn install_sink(sink: Sink) {
 pub(super) fn hosted() -> bool {
     SINK.get().is_some()
 }
+#[cfg(any(windows, target_os = "linux"))]
 pub fn paint(image: &image::RgbaImage, x: i32, y: i32, w: u16, h: u16) -> bool {
     SINK.get().is_some_and(|sink| {
         sink(Paint::Image {

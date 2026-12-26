@@ -19,19 +19,18 @@ enum Kind {
 impl Kind {
     fn active(row: &Row) -> Option<Self> {
         let n = |k: &str| row.get(k).and_then(|v| v.as_u64());
-        // Only talents have a two-way link from the local hero to the menu.
+        // The local hand also works while party discovery is incomplete.
         if matches!(n("game_session_size"), Some(2..=4))
             && n("hero_count") == n("game_session_size")
             && (n("skill_menu"), n("item_menu"), n("shop")) == (Some(1), Some(0), Some(0))
-            && !row.contains_key("hero_binding_lost")
-            && !row.contains_key("transformed_hero")
-            && !row.contains_key("hero_unresolved")
+            && crate::party::compatible(row, n("hero_count")? as usize)
         {
             return Some(Self::Talent);
         }
-        if n("hero_count") != Some(1)
-            || n("game_session_size") != Some(1)
-            || crate::coach::party(row)
+        if !crate::party::menu_owner(row)
+            && (n("hero_count") != Some(1)
+                || n("game_session_size") != Some(1)
+                || crate::coach::party(row))
         {
             return None;
         }
@@ -75,6 +74,75 @@ fn members(g: &impl Image, entity: u64) -> Option<Vec<u64>> {
             .collect(),
     )
 }
+// Closed controllers can survive in the heap. Require the current client UI,
+// its live scene, and the same session as the local hero.
+fn client_scene(g: &impl Image, hero: u64) -> Option<u64> {
+    let owner = super::owner(g, hero)?;
+    let session = g.ptr(hero + 0x1dd0)?;
+    let scene = g.ptr(owner + 0x30)?;
+    (g.typed(session, super::allies::SESSION)
+        && g.typed(scene, 0xf009c8)
+        && g.ptr(session + 0x10)? == scene
+        && g.ptr(scene + 0x230)? == session)
+        .then_some(scene)
+}
+
+fn desktop(g: &impl Image, scene: u64) -> Option<u64> {
+    let context = g.ptr(scene + 0x240)?;
+    let main = context + 0x28;
+    let root = g.ptr(main + 0x290)?;
+    (g.typed(context, 0xf04ea0)
+        && g.ptr(context + 0x10)? == scene
+        && g.typed(main, 0xf44938)
+        && g.typed(root, 0xf52ca8))
+    .then_some(root)
+}
+
+// Co-op keeps ticking during conversations. Check the foreground selection
+// layer before starting any search for a dialogue controller.
+fn selection_layer(g: &impl Image, scene: u64) -> Option<u64> {
+    let main = g.ptr(scene + 0x240)? + 0x28;
+    if !(6..=32).contains(&g.word(main + 0x348)?) {
+        return None;
+    }
+    g.ptr(g.ptr(main + 0x340)? + 5 * 8)
+}
+
+fn selection_frame(g: &impl Image, scene: u64) -> Option<u64> {
+    let layer = selection_layer(g, scene)?;
+    let frame = g.ptr(layer + 0x2b0)?;
+    (g.typed(frame, 0xf54958)
+        && g.word(frame + 0x288)? == 10
+        && g.label(frame + 0x280)? == "Main_Frame"
+        && g.ptr(frame + 0x298)? == layer
+        && g.label(layer + 0x280)? == "InGame menus")
+        .then_some(frame)
+}
+
+fn client_ui(
+    g: &impl Image,
+    menu: u64,
+    entity: u64,
+    scene: u64,
+    components: &[u64],
+) -> Option<u64> {
+    let ui = g.ptr(menu + 0x100)?;
+    let frame = g.ptr(ui + 0x88)?;
+    let root = desktop(g, scene)?;
+    let layer = g.ptr(frame + 0x298)?;
+    (g.ptr(entity + 0x30)? == scene
+        && components.contains(&ui)
+        && g.typed(ui, 0xed7c98)
+        && g.ptr(ui + 8)? == entity
+        && g.ptr(ui + 0x78)? == entity
+        && g.typed(frame, 0xf54958)
+        && g.ptr(frame + 0x290)? == root
+        && g.typed(layer, 0xf53720)
+        && g.ptr(layer + 0x290)? == root
+        && g.ptr(layer + 0x2b0)? == frame)
+        .then_some(frame)
+}
+
 fn object(g: &impl Image, p: u64) -> Option<String> {
     if !g.typed(p, OBJECT) {
         return None;
@@ -276,7 +344,7 @@ fn talents(g: &impl Image, m: u64, hero: u64, row: &Row) -> Option<Row> {
 
 // Start near the last validated UI without trusting a previous menu pointer.
 // Keep both sides of the containing allocation in the search.
-fn search_order(mut ranges: Vec<Region>, hint: Option<u64>) -> Vec<Region> {
+pub(super) fn search_order(mut ranges: Vec<Region>, hint: Option<u64>) -> Vec<Region> {
     if let Some(ui) = hint {
         if let Some(range) = ranges.iter_mut().find(|r| r.contains(&ui)) {
             let start = range.start;
@@ -286,11 +354,23 @@ fn search_order(mut ranges: Vec<Region>, hint: Option<u64>) -> Vec<Region> {
                 ranges.push(start..block);
             }
         }
+        // A single large allocation may span both sides of the last UI.
+        // Visit nearby pages on both sides before walking the distant tail.
+        for distance in [2, 16, 64, 256].map(|mib| mib << 20) {
+            for boundary in [ui.saturating_sub(distance), ui.saturating_add(distance)] {
+                let split = boundary & !((256 * 1024) - 1);
+                if let Some(range) = ranges.iter_mut().find(|r| r.start < split && split < r.end) {
+                    let end = range.end;
+                    range.end = split;
+                    ranges.push(split..end);
+                }
+            }
+        }
         ranges.sort_by_key(|r| {
             if r.contains(&ui) {
                 0
             } else {
-                r.start.abs_diff(ui)
+                r.start.abs_diff(ui).min((r.end - 1).abs_diff(ui))
             }
         });
     }
@@ -306,13 +386,29 @@ fn start_near_previous_ui_without_losing_earlier_pages() {
     assert_eq!(ranges, [0..786432, 786432..900000, 950000..970000]);
 }
 
+#[test]
+fn distant_tail_does_not_hide_nearby_lower_pages() {
+    let ui = 64 << 20;
+    let mut ranges = search_order(std::iter::once(0..(512 << 20)).collect(), Some(ui));
+    let order = |addr| ranges.iter().rev().position(|r| r.contains(&addr)).unwrap();
+    assert!(order(ui - 8) < order(ui + (16 << 20)));
+    ranges.sort_by_key(|r| r.start);
+    assert_eq!(ranges[0].start, 0);
+    assert_eq!(ranges.last().unwrap().end, 512 << 20);
+    assert!(ranges.windows(2).all(|p| p[0].end == p[1].start));
+}
+
 #[derive(Default)]
 pub(super) struct Menus {
     kind: Option<Kind>,
+    watch: Option<(u64, Option<u64>)>,
+    foreground: Option<u64>,
+    scene: Option<u64>,
     serial: u64,
     ranges: Vec<Region>,
     located: Option<u64>,
-    pending: Option<(Row, Option<u64>)>,
+    loading: Option<(u64, u8)>,
+    pending: Option<(Row, Option<u64>, Option<u64>)>,
     roll: Roll,
     cooldown: u8,
     exhausted: bool,
@@ -325,6 +421,16 @@ pub(super) struct Menus {
 }
 
 impl Menus {
+    // Give the ordered, tiered hand a chance to settle first. Only use
+    // the fixed roster if the starting menu stays unreadable.
+    pub(super) fn needs_roster(&self) -> bool {
+        self.kind == Some(Kind::Talent)
+            && self.pending.is_none()
+            && self
+                .discovery
+                .is_some_and(|start| start.elapsed() >= std::time::Duration::from_millis(250))
+    }
+
     const MAX_HINTS: usize = 12;
 
     // Reuse blocks already read for chapter discovery. A candidate is never a hand.
@@ -373,17 +479,64 @@ impl Menus {
     }
 
     fn sample(&self, g: &impl Image, m: u64, hero: u64, row: &Row) -> Option<Row> {
+        self.probe(g, m, hero, row, &mut None)
+    }
+
+    fn probe(
+        &self,
+        g: &impl Image,
+        m: u64,
+        hero: u64,
+        row: &Row,
+        loading: &mut Option<(u64, u8)>,
+    ) -> Option<Row> {
         let kind = self.kind?;
-        if !g.typed(m, kind.class()) || !members(g, g.ptr(m + 8)?)?.contains(&m) {
+        let entity = g.ptr(m + 8)?;
+        let components = members(g, entity)?;
+        if !g.typed(m, kind.class()) || !components.contains(&m) {
             return None;
+        }
+        let window = match self.scene {
+            Some(scene) => {
+                let frame = client_ui(g, m, entity, scene, &components)?;
+                if kind == Kind::Dialogue && selection_frame(g, scene)? != frame {
+                    return None;
+                }
+                Some(frame)
+            }
+            None => None,
+        };
+        // The local window can exist before its cards. Retry its address
+        // during the next few polls, never bypassing full ownership checks.
+        if window.is_some() {
+            *loading = Some((m, 8));
         }
         let result = match kind {
             Kind::Shop => shop(g, m),
             Kind::Talent => talents(g, m, hero, row),
+            Kind::Item if self.scene.is_some() && g.ptr(m + 0x158) == Some(g.base() + 0x2f11b0) => {
+                refugee(g, m)
+            }
             Kind::Item => chest(g, m),
             Kind::Dialogue => refugee(g, m),
         }?;
+        if let Some(scene) = self.scene
+            && (client_scene(g, hero)? != scene
+                || g.ptr(m + 8)? != entity
+                || Some(client_ui(g, m, entity, scene, &components)?) != window)
+        {
+            return None;
+        }
         g.typed(m, kind.class()).then_some(result)
+    }
+
+    fn found(&mut self, menu: u64) {
+        self.loading = None;
+        self.located = Some(menu);
+        self.remember(menu);
+        self.cooldown = 3;
+        self.ranges.clear();
+        self.exhausted = false;
     }
 
     fn find(&mut self, g: &impl Image, hero: u64, row: &Row) -> Option<Row> {
@@ -400,6 +553,15 @@ impl Menus {
                 return data;
             }
             self.located = None;
+        }
+        if let Some((m, remaining)) = self.loading.take() {
+            if let Some(data) = self.sample(g, m, hero, row) {
+                self.found(m);
+                return Some(data);
+            }
+            if remaining > 1 {
+                self.loading = Some((m, remaining - 1));
+            }
         }
         if self.exhausted {
             return None;
@@ -435,13 +597,14 @@ impl Menus {
             }
             for off in find.find_iter(&self.block[..n]) {
                 let m = start + off as u64;
-                if super::valid(m)
-                    && let Some(data) = self.sample(g, m, hero, row)
-                {
-                    self.located = Some(m);
-                    self.remember(m);
-                    self.cooldown = 3;
-                    self.ranges.clear();
+                if !super::valid(m) {
+                    continue;
+                }
+                let mut loading = self.loading;
+                let data = self.probe(g, m, hero, row, &mut loading);
+                self.loading = loading;
+                if let Some(data) = data {
+                    self.found(m);
                     return Some(data);
                 }
             }
@@ -449,11 +612,43 @@ impl Menus {
         None
     }
 
+    // A changed layer only wakes the reader. sample() still verifies ownership.
+    pub(super) fn changed(&self, g: &impl Image) -> bool {
+        self.watch
+            .is_some_and(|(address, previous)| g.ptr(address) != previous)
+    }
+
     pub(super) fn observe(&mut self, g: &impl Image, hero: u64, row: &mut Row) {
-        let active = Kind::active(row);
-        if active != self.kind {
+        let mut active = Kind::active(row);
+        let mut scene = None;
+        let mut foreground = None;
+        self.watch = None;
+        if active.is_none()
+            && crate::party::menu_owner(row)
+            && ["skill_menu", "item_menu", "shop", "paused"]
+                .iter()
+                .all(|&k| row.get(k).and_then(|v| v.as_u64()) == Some(0))
+            && let Some(current) = client_scene(g, hero)
+            && let Some(layer) = selection_layer(g, current)
+        {
+            self.watch = Some((layer + 0x2b0, g.ptr(layer + 0x2b0)));
+            foreground = selection_frame(g, current);
+            if foreground.is_some() {
+                scene = Some(current);
+                active = Some(Kind::Dialogue);
+            }
+        } else if active.is_some_and(|kind| kind != Kind::Talent) && crate::coach::party(row) {
+            scene = client_scene(g, hero);
+            if scene.is_none() {
+                active = None;
+            }
+        }
+        if active != self.kind || self.scene != scene || self.foreground != foreground {
             *self = Self {
                 kind: active,
+                foreground,
+                watch: self.watch,
+                scene,
                 last_ui: self.last_ui,
                 candidates: std::mem::take(&mut self.candidates),
                 discovery: active.map(|_| std::time::Instant::now()),
@@ -496,35 +691,52 @@ impl Menus {
                 row.insert("menu_wait".into(), reason.into());
             }
             // Pausing alone is ambiguous. Request a brief faster scan without publishing a choice.
-            if kind == Kind::Dialogue && !self.exhausted && self.located.is_none() {
-                row.insert("recording_dialogue_probe".into(), "search".into());
+            if kind == Kind::Dialogue
+                && (!self.exhausted || self.loading.is_some())
+                && self.located.is_none()
+            {
+                let probe = if self.foreground.is_some() {
+                    "foreground"
+                } else {
+                    "search"
+                };
+                row.insert("recording_dialogue_probe".into(), probe.into());
             }
             self.pending = None;
             return;
         };
         // A free reroll can change the cards without changing the balance.
         let stars = row.get("rerolls").and_then(|v| v.as_u64());
+        let menu = self.located.or(self.last_ui);
         if !self
             .pending
             .as_ref()
-            .is_some_and(|(prev, n)| prev == &sample && *n == stars)
+            .is_some_and(|(prev, n, id)| prev == &sample && *n == stars && *id == menu)
         {
             if kind != Kind::Dialogue {
                 row.insert("menu_wait".into(), "confirming".into());
             } else {
-                row.insert("recording_dialogue_probe".into(), "confirm".into());
+                let probe = if self.foreground.is_some() {
+                    "foreground_confirm"
+                } else {
+                    "confirm"
+                };
+                row.insert("recording_dialogue_probe".into(), probe.into());
             }
-            self.pending = Some((sample, stars));
+            self.pending = Some((sample, stars, menu));
             return;
         }
-        if kind == Kind::Dialogue {
+        let dialogue = kind == Kind::Dialogue
+            || sample.contains_key("selection_context")
+            || sample.contains_key("unrecognized_scenario");
+        if dialogue {
             if sample.contains_key("unrecognized_scenario") {
                 row.extend(sample);
                 return;
             }
             publish_menu(row);
-        }
-        if matches!(kind, Kind::Talent | Kind::Item) {
+            row.insert("selection_kind".into(), "refugee".into());
+        } else if matches!(kind, Kind::Talent | Kind::Item) {
             let context = (
                 self.located.or(self.last_ui),
                 row.get("talent_count").and_then(|v| v.as_u64()),
@@ -540,6 +752,9 @@ impl Menus {
                 row.insert("selection_blocked".into(), true.into());
                 return;
             }
+        }
+        if crate::party::menu_owner(row) {
+            row.insert("local_menu".into(), true.into());
         }
         if let Some(start) = self.discovery.take() {
             self.discovery_ms = Some(start.elapsed().as_millis() as u64);
@@ -599,4 +814,18 @@ fn a_debit_blocks_old_cards_until_a_replacement_is_confirmed() {
         assert_eq!(row["roll_stars_before"], 3);
         assert_eq!(row["roll_stars_after"], 1);
     }
+}
+
+#[test]
+fn only_fall_back_for_a_persistently_missing_starting_hand() {
+    let mut menus = Menus {
+        kind: Some(Kind::Talent),
+        discovery: Some(std::time::Instant::now()),
+        ..Default::default()
+    };
+    assert!(!menus.needs_roster());
+    menus.discovery = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    assert!(menus.needs_roster());
+    menus.pending = Some((Row::new(), Some(3), Some(0x20000)));
+    assert!(!menus.needs_roster());
 }

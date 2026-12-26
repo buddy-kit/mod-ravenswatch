@@ -1,5 +1,6 @@
 //! Ravenswatch 1.06.02.03.27532 only. Layouts are relative to the verified image.
 //! Validate entity membership, local ownership and health before accepting a frame.
+mod allies;
 mod loadout;
 mod menus;
 mod scene;
@@ -192,6 +193,10 @@ fn binding(game: &impl Image, hero: u64) -> Option<Owner> {
     })
 }
 
+const SCORE_KINDS: [&str; 8] = [
+    "dash", "trait", "attack", "power", "special", "defense", "ultimate", "other",
+];
+
 // Per-ability totals immediately follow the score total. Reject torn updates.
 fn score(game: &impl Image, source: u64) -> Option<(f32, [f32; 8])> {
     let addr = source + 0xa8;
@@ -208,10 +213,8 @@ fn score(game: &impl Image, source: u64) -> Option<(f32, [f32; 8])> {
     (diff <= 0.01f32.max(total * 0.0001)).then_some((total, rest))
 }
 
-fn sample(game: &impl Image, hero: u64, group: u64) -> Option<Hero> {
-    let bound = binding(game, hero)?;
-    let entity = bound.entity;
-    let hp_obj = game.ptr(bound.cc + 0x78)?;
+fn health(game: &impl Image, entity: u64, cc: u64) -> Option<(f32, f32)> {
+    let hp_obj = game.ptr(cc + 0x78)?;
     if !game.typed(hp_obj, HIT_POINT) || game.ptr(hp_obj + 8) != Some(entity) {
         return None;
     }
@@ -221,11 +224,15 @@ fn sample(game: &impl Image, hero: u64, group: u64) -> Option<Hero> {
         .0
         .first_chunk::<2>()?
         .map(f32::from_le_bytes);
+    ((1.0..=1_000_000.).contains(&max_hp) && (0.0..=max_hp).contains(&hp)).then_some((hp, max_hp))
+}
+
+fn sample(game: &impl Image, hero: u64, group: u64) -> Option<Hero> {
+    let bound = binding(game, hero)?;
+    let entity = bound.entity;
+    let (hp, max_hp) = health(game, entity, bound.cc)?;
     let shards = game.float(hero + 0x15e8)?;
-    if !(1.0..=1_000_000.).contains(&max_hp)
-        || !(0.0..=max_hp).contains(&hp)
-        || !(0.0..=1_000_000.).contains(&shards)
-    {
+    if !(0.0..=1_000_000.).contains(&shards) {
         return None;
     }
     let (level, xp) = progress(game, group)?;
@@ -233,13 +240,11 @@ fn sample(game: &impl Image, hero: u64, group: u64) -> Option<Hero> {
     let score = score(game, bound.score);
     let sources = score
         .map(|(_, values)| {
-            [
-                "dash", "trait", "attack", "power", "special", "defense", "ultimate", "other",
-            ]
-            .into_iter()
-            .zip(values)
-            .map(|(key, n)| (format!("dealt_{key}"), n))
-            .collect()
+            SCORE_KINDS
+                .into_iter()
+                .zip(values)
+                .map(|(key, n)| (format!("dealt_{key}"), n))
+                .collect()
         })
         .unwrap_or_default();
     let rerolls = game
@@ -275,6 +280,10 @@ pub(super) struct Reader {
     chapter: Option<u8>,
     flags: [Option<u64>; 4],
     menus: menus::Menus,
+    loading_pages: Option<Vec<Region>>,
+    loading_block: Vec<u8>,
+    loading_bytes: usize,
+    allies: allies::Tracker,
     local: Option<u64>,
     group: Option<u64>,
     ranges: Vec<Region>,
@@ -293,10 +302,59 @@ impl Reader {
     pub fn prepare(&mut self, game: &impl Image) {
         if self.scene.is_none() || self.local.is_none() || self.group.is_none() {
             let _ = self.poll(game);
+            return;
+        }
+        // Spend a bounded part of spare loading ticks on locating UI components.
+        // Retain only hints. Menus verifies ownership and reads cards on opening.
+        const LIMIT: usize = 512 << 20;
+        if self.loading_bytes >= LIMIT {
+            return;
+        }
+        let pages = self
+            .loading_pages
+            .get_or_insert_with(|| menus::search_order(game.regions(), self.local));
+        if pages.is_empty() {
+            return;
+        }
+        let start = std::time::Instant::now();
+        self.loading_block.resize(256 * 1024, 0);
+        let ui = (game.base() + menus::SELECTION).to_le_bytes();
+        let shop = (game.base() + menus::SANDMAN).to_le_bytes();
+        let find_ui = memchr::memmem::Finder::new(&ui);
+        let find_shop = memchr::memmem::Finder::new(&shop);
+        // Always scan one block, even if allocation or scheduling used the budget.
+        for block_index in 0..32 {
+            if self.loading_bytes >= LIMIT
+                || (block_index > 0 && start.elapsed() >= std::time::Duration::from_millis(3))
+            {
+                break;
+            }
+            let Some(range) = pages.last_mut() else {
+                break;
+            };
+            let addr = range.start;
+            let n = self
+                .loading_block
+                .len()
+                .min((range.end - addr) as usize)
+                .min(LIMIT - self.loading_bytes);
+            range.start += n as u64;
+            if range.is_empty() {
+                pages.pop();
+            }
+            self.loading_bytes += n;
+            let block = &mut self.loading_block[..n];
+            if game.copy(addr, block) {
+                for off in find_shop.find_iter(block).chain(find_ui.find_iter(block)) {
+                    self.menus.prime(game, addr + off as u64);
+                }
+            }
         }
     }
 
     pub fn enter(&mut self, game: &impl Image) {
+        self.loading_pages = None;
+        self.loading_block = Vec::new();
         self.retry = 0;
         if self
             .scene
@@ -323,7 +381,7 @@ impl Reader {
     pub fn menu_changed(&self, game: &impl Image) -> bool {
         self.scene
             .as_ref()
-            .is_some_and(|scene| scene.menu_changed(game, self.flags))
+            .is_some_and(|scene| scene.menu_changed(game, self.flags) || self.menus.changed(game))
     }
 
     pub fn enrich(&mut self, game: &impl Image, row: &mut crate::coach::Row) {
@@ -349,8 +407,10 @@ impl Reader {
                 row.insert("melody_notes".into(), current.into());
                 row.insert("melody_required".into(), required.into());
             }
+            self.allies.observe(game, hero, row);
             self.menus.observe(game, hero, row);
-            if row.get("skill_menu") == Some(&1.into())
+            if self.menus.needs_roster()
+                && row.get("skill_menu") == Some(&1.into())
                 && row.get("item_menu") == Some(&0.into())
                 && row.get("level") == Some(&1.into())
                 && row.get("talent_count") == Some(&0.into())

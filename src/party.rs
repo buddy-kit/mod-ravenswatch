@@ -72,6 +72,127 @@ pub(crate) fn compatible(row: &Row, count: usize) -> bool {
         && !row.contains_key("hero_unresolved")
 }
 
+pub(crate) fn confirmed_local(row: &Row) -> bool {
+    n(row, "game_session_size").is_some_and(|count| {
+        n(row, "hero_count") == Some(count)
+            && compatible(row, count)
+            && row.get("local_confirmed") == Some(&Value::Bool(true))
+    })
+}
+
+pub(crate) fn reduced_session(row: &Row) -> bool {
+    matches!((n(row,"hero_count"),n(row,"game_session_size")), (Some(h),Some(s @ 2..=4)) if h>0 && h<s)
+        && row.get("bridge_provider").is_some_and(|v| v == "native")
+        && row.get("game_build").is_some_and(|v| v == "verified")
+        && n(row, "is_connected_to_session") != Some(0)
+        && observed_size(row).is_none()
+        && ![
+            "party_rows",
+            "reported_players",
+            "hero_binding_lost",
+            "transformed_hero",
+            "hero_unresolved",
+        ]
+        .iter()
+        .any(|k| row.contains_key(*k))
+}
+
+pub(crate) fn menu_owner(row: &Row) -> bool {
+    confirmed_local(row)
+        || (row.get("local_menu_bound") == Some(&Value::Bool(true)) && reduced_session(row))
+}
+
+fn all_down(row: &Row) -> bool {
+    let zero = |hp: Option<&Value>| hp.and_then(Value::as_f64) == Some(0.);
+    confirmed_local(row)
+        && row.get("bridge_provider").and_then(Value::as_str) == Some("native")
+        && row.get("game_build").and_then(Value::as_str) == Some("verified")
+        && n(row, "victory_sequence") == Some(0)
+        && n(row, "revives") == Some(0)
+        && zero(row.get("hp"))
+        && row
+            .get("party_rows")
+            .and_then(Value::as_array)
+            .is_some_and(|players| {
+                players.iter().enumerate().skip(1).all(|(i, p)| {
+                    p.get("slot").and_then(Value::as_u64) == Some(i as u64)
+                        && p.get("observed_health") == Some(&Value::Bool(true))
+                        && zero(p.get("hp"))
+                })
+            })
+}
+
+// The exit may land between polls of the short defeat sequence.
+#[derive(Default)]
+pub(crate) struct Wipe {
+    sequence: bool,
+    window: Option<(u64, u64, usize)>,
+    resolved: bool,
+}
+
+impl Wipe {
+    pub(crate) fn observe(&mut self, row: &Row) {
+        if !all_down(row) {
+            *self = Self::default();
+            return;
+        }
+        self.sequence = n(row, "defeat_sequence") == Some(1);
+        let Some(now) = row.get("play_ms").and_then(Value::as_u64) else {
+            self.window = None;
+            return;
+        };
+        let count = n(row, "hero_count").unwrap_or_default();
+        let doors = n(row, "deathdoor_hero_count");
+        if n(row, "defeat_sequence") != Some(0) || !matches!(doors, Some(d) if d <= count) {
+            self.window = None;
+            return;
+        }
+        let prior = self
+            .window
+            .filter(|&(_, last, size)| size == count && now >= last && now - last <= 1250);
+        if doors == Some(0) {
+            // Require an observed Death's Door transition before starting the timer.
+            self.window =
+                prior.map(|(start, _, _)| (if self.resolved { start } else { now }, now, count));
+            self.resolved = true;
+        } else {
+            self.window = Some((now, now, count));
+            self.resolved = false;
+        }
+    }
+
+    pub(crate) fn source(&self) -> Option<&'static str> {
+        if self.sequence {
+            Some("defeat_sequence")
+        } else {
+            (self.resolved
+                && self
+                    .window
+                    .is_some_and(|(start, last, _)| last - start >= 3000))
+            .then_some("party_exit")
+        }
+    }
+}
+
+// Only the native reader marks a confirmed menu. Legacy room events are shared.
+pub(crate) fn local_menu(row: &Row) -> bool {
+    menu_owner(row)
+        && row.get("bridge_provider").and_then(Value::as_str) == Some("native")
+        && row.get("game_build").and_then(Value::as_str) == Some("verified")
+        && row.get("local_menu") == Some(&Value::Bool(true))
+        && row.get("selection_blocked") != Some(&Value::Bool(true))
+}
+
+pub(crate) fn personal_menu(row: &Row) -> bool {
+    if crate::coach::party(row) {
+        local_menu(row)
+    } else {
+        ["hero_count", "game_session_size"]
+            .iter()
+            .all(|k| !row.contains_key(*k) || n(row, k) == Some(1))
+    }
+}
+
 // These are lobby picks. They do not prove which controller dealt a hit.
 pub(crate) fn picks(row: &Row) -> Option<Vec<&str>> {
     let count = size(row)?;

@@ -2,6 +2,7 @@ mod chapters;
 mod legacy;
 mod pages;
 mod party;
+#[cfg(any(feature = "desktop", test))]
 pub(super) use party::Member;
 mod pickups;
 mod recovery;
@@ -171,6 +172,7 @@ impl Run {
     pub fn end(&self) -> u64 {
         self.frames.last().map_or(0, |f| f.ms)
     }
+    #[cfg(any(feature = "desktop", test))]
     pub fn at(&self, ms: u64) -> std::borrow::Cow<'_, Frame> {
         self.frames[self
             .frames
@@ -285,7 +287,8 @@ impl Run {
                 && !multiplayer
                 && num(r, "game_session_size").is_none_or(|n| n == 1);
             let partner = || party::standing_partner(last?, &frame);
-            if down && let Some(name) = partner() {
+            let transition = last.and_then(|f| party::health_transition(f, &frame));
+            if down && let Some(name) = transition.or_else(partner) {
                 changes.push((Kind::Loss, format!("{name} entered Death’s Door")));
             } else if down {
                 changes.push((
@@ -308,11 +311,11 @@ impl Run {
             }
             let token = increased("token_revives");
             let altar = increased("altar_revives");
-            if increased("hero_revives")
-                && !token
+            if !token
                 && !altar
                 && !down
-                && let Some(name) = partner()
+                && let Some(name) =
+                    transition.or_else(|| increased("hero_revives").then(partner).flatten())
             {
                 changes.push((Kind::Loss, format!("{name} revived")));
             } else if increased("hero_revives") && !token && !altar {
@@ -416,7 +419,11 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
     if !row.contains_key("hero_name") {
         heroes::annotate(&mut row);
     }
-    let offers = if let Some(shop) = items::shop_offers(&row) {
+    let offers = if text(&row, "candidate_source") == "starter_roster"
+        && text(&row, "menu_wait") == "confirming"
+    {
+        String::new()
+    } else if let Some(shop) = items::shop_offers(&row) {
         shop.into_iter()
             .map(items::name)
             .collect::<Vec<_>>()
@@ -432,7 +439,7 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
             .join(" / ")
     } else if text(&row, "selection_kind") == "refugee"
         && text(&row, "selection_screen") == "SelectionMenu"
-        && !crate::coach::party(&row)
+        && (!crate::coach::party(&row) || crate::party::local_menu(&row))
         && row.get("selection_blocked") != Some(&Value::Bool(true))
         && !row.contains_key("hero_binding_lost")
         && let Some(offer) = crate::history::corpse::Corpse::parse(text(&row, "selection_context"))
@@ -613,37 +620,6 @@ fn read_recording_line(
     }
     *remaining -= read;
     Ok(read != 0)
-}
-
-// Validate before publishing a completed transfer. Live JSONL can end mid-row.
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn validate_archive(bytes: &[u8], raw: &Path) -> Result<()> {
-    let mut decoder = zstd::Decoder::new(bytes)?;
-    decoder.window_log_max(26)?;
-    let mut input = std::io::BufReader::new(decoder);
-    let mut line = String::new();
-    let mut remaining = MAX_RECORDING_BYTES;
-    let mut last = 0;
-    while read_recording_line(
-        &mut input,
-        &mut line,
-        &mut remaining,
-        MAX_RECORDING_LINE_BYTES,
-    )? {
-        if !line.ends_with('\n') {
-            return Err("Incomplete recording line".into());
-        }
-        last = Event::parse(&line, last)?.elapsed_ms;
-    }
-    let decoded = MAX_RECORDING_BYTES - remaining;
-    if decoded == 0
-        || raw
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() > decoded)
-    {
-        return Err("Missing recording data".into());
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -872,6 +848,7 @@ impl Progress {
                     {
                         "Victory"
                     }
+                    "ready" if self.finale.recovered_defeat(&row) => "Defeat",
                     // Earlier Bridge builds lost the win when the game clock froze.
                     "ready" if self.finale.recovered_victory(&row) => "Victory",
                     // Legacy recordings predate difficulty telemetry. Avalon can lead to the epilogue.
@@ -1354,6 +1331,22 @@ mod tests {
                 "Sandman · Sand of Knowledge · 162 shards",
             ]
         );
+    }
+
+    #[test]
+    fn party_exit_requires_a_confirmed_wipe() {
+        let row = json!({"hero_name":"Scarlet","chapter":0,"level":3,"combat_run":1,"bridge_provider":"native","game_build":"verified",
+            "local_confirmed":true,"hero_count":2,"game_session_size":2,"hp":0,"revives":0,"victory_sequence":0,"defeat_sequence":1,
+            "party_rows":[{},{"observed_health":true,"slot":1,"hero_name":"Beowulf","hp":0}]});
+        let end = |r| {
+            timed(&[(0, r), (251, json!({"buddy_status":"ready"}))])
+                .result
+                .clone()
+        };
+        assert_eq!(end(row.clone()), "Defeat");
+        let mut alive = row;
+        alive["party_rows"][1]["hp"] = json!(160);
+        assert_eq!(end(alive), "Recorded");
     }
 
     #[test]
@@ -1936,6 +1929,46 @@ mod tests {
     }
 
     #[test]
+    fn native_duo_revival_requires_health_and_keeps_feathers_separate() {
+        let sample = |hp, ally, doors, feathers| {
+            json!({
+            "hero_name":"Scarlet","combat_run":1,"hero_count":2,"game_session_size":2,
+            "bridge_provider":"native","game_build":"verified","local_confirmed":true,
+            "deathdoor_hero_count":doors,"revives":feathers,"hp":hp,"max_hp":200,
+            "party_rows":[{},{"hero_name":"Beowulf","slot":1,"epoch":1,"hp":ally,
+            "max_hp":150,"observed_health":true,"peer_partial":true}]})
+        };
+        let run = timed(&[
+            (0, sample(50, 90, 0, 2)),
+            (250, sample(50, 0, 1, 2)),
+            (500, sample(50, 80, 0, 2)),
+            (750, sample(50, 0, 1, 2)),
+            (1000, sample(0, 0, 2, 2)),
+            (1250, sample(0, 0, 2, 1)),
+            (1500, sample(110, 0, 1, 1)),
+            (1750, sample(110, 0, 0, 1)),
+            (2000, sample(110, 50, 0, 1)),
+            (4500, sample(110, 0, 1, 1)),
+        ]);
+        assert_eq!(
+            run.marks
+                .iter()
+                .filter(|m| m.kind == Kind::Loss)
+                .map(|m| m.label.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "Beowulf entered Death’s Door",
+                "Beowulf revived",
+                "Beowulf entered Death’s Door",
+                "Scarlet entered Death’s Door",
+                "Shared feathers · 1",
+                "Scarlet revived",
+                "Party member entered Death’s Door"
+            ]
+        );
+    }
+
+    #[test]
     fn simultaneous_signals_describe_a_single_down_and_revival() {
         let sample = |d, r, f| {
             json!({"hero_count":1,"hero_deaths":d,"deathdoor_hero_count":d,
@@ -1955,6 +1988,28 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Entered Death’s Door", "Feather revival", "Hero revived"]
         );
+    }
+
+    #[test]
+    fn native_health_is_selectable_without_borrowing_local_damage() {
+        let sample = |hp, epoch| {
+            json!({"hero_name":"Aladdin","game_session_size":2,"hero_count":2,
+            "damage":5878,"dealt_attack":5878,"local_confirmed":true,"ally_meter":false,
+            "party_rows":[{},{"hero_name":"Beowulf","slot":1,"epoch":epoch,"hp":hp,"max_hp":337,
+                "peer_partial":true,"observed_health":true}]})
+        };
+        let first = sample(292, 1);
+        let report = crate::party::report::status(first.as_object().unwrap()).unwrap();
+        assert!(report.contains("observed Beowulf"));
+        let run = timed(&[(0, first), (500, sample(154, 1)), (1000, sample(80, 2))]);
+        let key = run.at(0).member(1).unwrap();
+        let mid = run.at(500);
+        assert_eq!(mid.selected(Some(&key)), 1);
+        assert_eq!(hero(&mid.party[1]), "Beowulf");
+        assert_eq!(mid.party[1]["hp"], 154);
+        assert!(!mid.party[1].contains_key("damage"));
+        assert_eq!(mid.party[0]["damage"], 5878);
+        assert_eq!(run.at(1000).selected(Some(&key)), 0);
     }
 
     #[test]
@@ -2230,6 +2285,30 @@ mod tests {
             (5000, json!({"paused":0})),
         ]);
         assert_eq!(run.end(), 5000);
+    }
+
+    #[test]
+    fn local_party_transaction_survives_solo_build_reset() {
+        let base = json!({"bridge_provider":"native","game_build":"verified","hero_count":2,"game_session_size":2,
+            "local_confirmed":true,"combat_run":1,"play_ms":100,"level":3,
+            "shop":0,"skill_menu":0,"item_menu":0,"hero_name":"Scarlet","hp":133,"chapter":0,
+            "damage":6388,"xp":29,"armor":0,"held_talents":"a","item_stacks":{}});
+        let mut open = base.clone();
+        open["selection_kind"] = json!("refugee");
+        open["selection_screen"] = json!("SelectionMenu");
+        open["selection_context"] = json!("Refugee_Scenario_Corpse_Reward_Rand_Armor_Vulnerable");
+        open["local_menu"] = json!(true);
+        let mut gain = base.clone();
+        gain["play_ms"] = json!(1850);
+        gain["armor"] = json!(10);
+        let run = timed(&[(0, open), (100, base), (1850, gain.clone()), (1950, gain)]);
+        assert_eq!(
+            run.marks
+                .iter()
+                .filter(|m| m.label == "Corpse · +10 Armor")
+                .count(),
+            1
+        );
     }
 
     #[test]

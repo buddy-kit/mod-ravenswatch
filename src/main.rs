@@ -3,7 +3,27 @@
     windows_subsystem = "windows"
 )]
 
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+mod peers;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    match std::env::args_os()
+        .nth(1)
+        .as_deref()
+        .and_then(|s| s.to_str())
+    {
+        Some("peers") => {
+            return peers::command(&std::env::args().skip(2).collect::<Vec<_>>())
+                .map_err(Into::into);
+        }
+        None | Some("play" | "desktop" | "--buddy-plugin-ui")
+            if !std::env::args_os().any(|a| a == "--check" || a == "--library") =>
+        {
+            peers::background()
+        }
+        _ => {}
+    }
     if std::env::args_os()
         .nth(1)
         .is_some_and(|arg| arg == "--buddy-plugin-info")
