@@ -7,6 +7,8 @@ use std::{collections::BTreeSet, thread::JoinHandle, time::Duration};
 pub(in crate::desktop) struct Network {
     loaded: bool,
     readers: BTreeSet<String>,
+    paired: BTreeSet<String>,
+    editing: bool,
     following: BTreeSet<String>,
     code: String,
     target: Option<String>,
@@ -15,7 +17,7 @@ pub(in crate::desktop) struct Network {
     lookup: Option<JoinHandle<anyhow::Result<String>>>,
     invite_error: bool,
     name: String,
-    pub(super) confirm: Option<(String, bool)>,
+    pub(super) confirm: Option<String>,
     message: String,
 }
 
@@ -28,17 +30,21 @@ impl Network {
         match crate::peers::replica() {
             Ok(peer) => {
                 self.readers = peer.readers();
+                self.paired = peer.paired();
                 self.following = peer.followed();
             }
             Err(e) => self.message = e.to_string(),
         }
     }
     pub(super) fn rows(&self) -> usize {
-        4 + usize::from(self.target.is_some())
-            + self.readers.union(&self.following).count() * 2
-
+        5 + self
+            .readers
+            .union(&self.following)
+            .map(|id| if self.paired.contains(id) { 2 } else { 3 })
+            .sum::<usize>()
     }
     fn reset_target(&mut self) {
+        self.editing = false;
         self.code.clear();
         self.target = None;
         self.lookup = None;
@@ -48,17 +54,13 @@ impl Network {
 
     fn poll(&mut self, ctx: &Context) {
         if let Some(task) = self.publishing.take_if(|job| job.is_finished()) {
-            self.invite = task
-                .join()
-                .ok()
-                .and_then(Result::ok)
-                .filter(Published::valid);
+            self.invite = task.join().ok().and_then(Result::ok).filter(Published::valid);
             self.invite_error = self.invite.is_none();
         }
         if let Some(task) = self.lookup.take_if(|job| job.is_finished()) {
             self.target = task.join().ok().and_then(Result::ok);
             self.message = if self.target.is_some() {
-                "Device found. Choose Follow or Share."
+                "Device found. Confirm on both devices to sync."
             } else {
                 "Couldn’t verify code. Check your connection or request a new code."
             }
@@ -126,6 +128,11 @@ impl App {
         let selected = self.setting;
         let net = &mut self.network;
         let mut change = None;
+        if input.row != 0 || input.step != 0 {
+            if net.confirm.take().is_some() {
+                net.message.clear();
+            }
+        }
         ui.add_space(10.);
         paper(ui.ctx()).show(ui, |ui| {
             section(ui, "Device sync", None);
@@ -134,155 +141,177 @@ impl App {
                 net.poll(ui.ctx());
                 net.show_invite(ui, input, selected == start);
             });
+            let mut edit = None;
+            ui.horizontal_wrapped(|ui| {
+                ui.label(title(&self.local_device_name, 17.).color(PAPER));
+                ui.label(small("This device"));
+                if action(ui, input, selected == start + 1, "Rename") {
+                    edit = Some((None, self.local_device_name.clone()));
+                }
+            });
             let ids: Vec<_> = net.readers.union(&net.following).cloned().collect();
-            for (i, id) in ids.iter().enumerate() {
+            let mut idx = start + 2;
+            let mut upgrade = None;
+            for id in &ids {
                 let name = self
                     .device_names
                     .get(id)
                     .cloned()
-                    .unwrap_or_else(|| format!("Device {}", i + 1));
+                    .unwrap_or_else(|| format!("Device · {}", &id[..8]));
                 let mode = match (net.following.contains(id), net.readers.contains(id)) {
-                    (true, true) => "Two-way",
+                    (true, true) if net.paired.contains(id) => "Paired",
+                    (true, true) => "Recordings only",
                     (true, _) => "Following",
                     _ => "Sharing",
                 };
-                let idx = start + 1 + i * 2;
+
                 ui.horizontal_wrapped(|ui| {
-                    if action(ui, input, selected == idx, &name) {
-                        net.reset_target();
-                        net.target = Some(id.clone());
-                        net.name = self.device_names.get(id).cloned().unwrap_or_default();
-                        net.confirm = None;
-                        net.message =
-                            "Choose Follow or Share to update the name and access.".into();
-                    }
+                    ui.label(title(&name, 17.).color(PAPER));
                     ui.label(small(mode).color(MINT));
-                    let confirm = net
-                        .confirm
-                        .as_ref()
-                        .is_some_and(|(key, share)| key == id && !share);
+                    if action(ui, input, selected == idx, "Rename") {
+                        edit = Some((Some(id.clone()), name.clone()));
+                    }
+                    if !net.paired.contains(id) && action(ui, input, selected == idx + 1, "Pair both ways") {
+                        upgrade = Some(id.clone());
+                    }
+                    let confirm = net.confirm.as_ref().is_some_and(|key| key == id);
                     if action(
                         ui,
                         input,
-                        selected == idx + 1,
+                        selected == idx + 1 + usize::from(!net.paired.contains(id)),
                         if confirm { "Confirm forget" } else { "Forget" },
                     ) {
                         if confirm {
                             change = Some((id.clone(), Access::Forget));
                         } else {
-                            net.confirm = Some((id.clone(), false));
-                            net.message =
-                                "Stop syncing this device? Downloaded runs stay here.".into();
+                            net.confirm = Some(id.clone());
+                            net.message = "Stop syncing this device? Downloaded runs stay here.".into();
                         }
                     }
                 });
+                idx += if net.paired.contains(id) { 2 } else { 3 };
             }
-            let idx = start + 1 + ids.len() * 2;
+            if let Some(id) = upgrade {
+                net.reset_target();
+                net.target = Some(id);
+                net.name.clear();
+                self.setting = idx + 2;
+            }
+            let begin_edit = edit.is_some();
+            if let Some((id, name)) = edit {
+                net.reset_target();
+                net.editing = true;
+                net.target = id;
+                net.name = name;
+                self.setting = idx;
+            }
             ui.add_space(6.);
-            ui.label(title("Connect a device", 17.).color(GOLD));
-            ui.horizontal(|ui| {
-                let width = ui.available_width();
-                for (i, (field, hint, size)) in [
-                    (&mut net.code, "Other device’s code", width * 0.46),
-                    (&mut net.name, "Name (optional)", width * 0.46),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let r = ui.add_sized(
-                        [size, 30.],
-                        TextEdit::singleline(field)
-                            .hint_text(hint)
-                            .char_limit(if i == 0 { 128 } else { 32 }),
-                    );
-                    if r.changed() {
-                        if i == 0 {
-                            net.target = None;
-                            net.lookup = None;
-                        }
-                        net.confirm = None;
-                        net.message.clear();
-                    }
-                    if r.clicked() {
-                        self.setting = idx + i;
-                    }
-                    if selected == idx + i {
-                        if input.accept {
-                            r.request_focus();
-                        }
-                        if input.row != 0 || input.step != 0 {
-                            r.scroll_to_me(None);
-                        }
-                        ui.painter().rect_stroke(
-                            r.rect,
-                            3.,
-                            Stroke::new(1.0_f32, GOLD),
-                            StrokeKind::Outside,
-                        );
-                    } else if !r.clicked() {
-                        r.surrender_focus();
-                    }
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                let Some(id) = net.target.clone() else {
-                    if net.lookup.is_some() {
-                        ui.label(small("Looking up device…"));
-                    } else if action(ui, input, selected == idx + 2, "Pair device") {
-                        match invites::normalize(&net.code) {
-                            Ok(code) if net.invite.as_ref().is_some_and(|v| v.code == code) => {
-                                net.message = "Enter the other device’s code.".into();
-                            }
-                            Ok(code) => {
-                                net.message.clear();
-                                net.code = code.clone();
-                                net.lookup = Some(std::thread::spawn(move || {
-                                    crate::peers::resolve_device(&code)
-                                }));
-                                ui.ctx().request_repaint();
-                            }
-                            Err(_) => net.message = "Enter 8 letters or digits.".into(),
-                        }
-                    }
-                    return;
-                };
-                let label = self
-                    .device_names
-                    .get(&id)
-                    .map(String::as_str)
-                    .or_else(|| {
-                        if net.code.is_empty() {
-                            None
-                        } else {
-                            Some(net.code.as_str())
-                        }
-                    })
-                    .unwrap_or("selected device");
-                ui.label(small(label));
-                if action(ui, input, selected == idx + 2, "Follow") {
-                    change = Some((id.clone(), Access::Follow));
-                }
-                let confirm = net
-                    .confirm
-                    .as_ref()
-                    .is_some_and(|(key, share)| key == &id && *share);
-                if action(
-                    ui,
-                    input,
-                    selected == idx + 3,
-                    if confirm { "Confirm sharing" } else { "Share" },
-                ) {
-                    if confirm {
-                        change = Some((id, Access::Share));
+            ui.label(
+                title(
+                    if net.editing {
+                        "Rename device"
                     } else {
-                        net.message = format!("Share all live and recorded runs with {label}?");
-                        net.confirm = Some((id, true));
+                        "Connect a device"
+                    },
+                    17.,
+                )
+                .color(GOLD),
+            );
+            let mut field = |ui: &mut Ui, index: usize, text: &mut String, hint: &str, width: f32| {
+                let r = ui.add_sized([width, 30.], TextEdit::singleline(text).hint_text(hint).char_limit(48));
+                if begin_edit && index == idx {
+                    r.scroll_to_me(None);
+                    r.request_focus();
+                }
+                if r.clicked() {
+                    self.setting = index;
+                }
+                if selected == index {
+                    if input.accept {
+                        r.request_focus();
+                    }
+                    if input.row != 0 || input.step != 0 {
+                        r.scroll_to_me(None);
+                    }
+                    ui.painter()
+                        .rect_stroke(r.rect, 3., Stroke::new(1.0_f32, GOLD), StrokeKind::Outside);
+                } else if !r.clicked() && !begin_edit {
+                    r.surrender_focus();
+                }
+                r.changed()
+            };
+
+            if net.editing {
+                let mut save = false;
+                let mut cancel = false;
+                ui.horizontal_wrapped(|ui| {
+                    let width = (ui.available_width() - 228.).max(120.);
+                    field(ui, idx, &mut net.name, "Device name", width);
+                    save = action(ui, input, selected == idx + 1, "Save name");
+                    cancel = action(ui, input, selected == idx + 2, "Cancel");
+                });
+                ui.label(small(if net.target.is_some() {
+                    "Local nickname. Clear it to use the device’s own name."
+                } else {
+                    "Paired devices will see this name."
+                }));
+                if save {
+                    match crate::peers::rename(net.target.as_deref(), &net.name) {
+                        Ok(()) => {
+                            self.local_device_name = crate::peers::local_name();
+                            self.device_names = crate::peers::names();
+                            cancel = true;
+                        }
+                        Err(e) => net.message = e.to_string(),
                     }
                 }
-                ui.label(small(
-                    "To watch a run, follow here and share on the gaming device.",
-                ));
-            });
+                if cancel {
+                    net.reset_target();
+                    net.name.clear();
+                    self.setting = start;
+                }
+            } else {
+                ui.horizontal(|ui| {
+                    let w = ui.available_width() * 0.46;
+                    if field(ui, idx, &mut net.code, "Other device’s code", w) {
+                        net.target = None;
+                        net.lookup = None;
+                        net.message.clear();
+                        net.confirm = None;
+                    }
+                    field(ui, idx + 1, &mut net.name, "Nickname (optional)", w);
+                });
+                if let Some(id) = net.target.clone() {
+                    let label = self.device_names.get(&id).map(String::as_str).unwrap_or_else(|| {
+                        if net.code.is_empty() {
+                            id.get(..8).unwrap_or(&id)
+                        } else {
+                            &net.code
+                        }
+                    });
+                    ui.label(small(format!(
+                        "Sync live runs, history and saved chapter summaries with {label}? Profiles stay local."
+                    )));
+                    if action(ui, input, selected == idx + 2, "Confirm pairing") {
+                        change = Some((id, Access::Pair));
+                    }
+                } else if net.lookup.is_some() {
+                    ui.label(small("Looking up device…"));
+                } else if action(ui, input, selected == idx + 2, "Pair device") {
+                    match invites::normalize(&net.code) {
+                        Ok(code) if net.invite.as_ref().is_some_and(|v| v.code == code) => {
+                            net.message = "Enter the other device’s code.".into()
+                        }
+                        Ok(code) => {
+                            net.message.clear();
+                            net.code = code.clone();
+                            net.lookup = Some(std::thread::spawn(move || crate::peers::resolve_device(&code)));
+                            ui.ctx().request_repaint();
+                        }
+                        Err(_) => net.message = "Enter 8 letters or digits.".into(),
+                    }
+                }
+            }
             if !net.message.is_empty() {
                 ui.label(small(&net.message).color(GOLD));
             }
@@ -291,22 +320,21 @@ impl App {
             let name = net.name.trim().to_string();
             let result = (|| -> anyhow::Result<()> {
                 let key = buddy_net::canonical_id(&id)?;
+                if matches!(access, Access::Pair) && !name.is_empty() {
+                    buddy_net::device_identity::normalize(&name)?;
+                }
                 net.change(&key, access)?;
                 if matches!(access, Access::Forget) {
-                    self.device_names.remove(&key);
+                    crate::peers::rename(Some(&key), "")?;
                 } else if !name.is_empty() {
-                    self.device_names.insert(key, name);
+                    crate::peers::rename(Some(&key), &name)?;
                 }
-                let root = crate::plugin::data_root().map_err(|e| anyhow::anyhow!("{e}"))?;
-                crate::library::atomic(
-                    &root.join("peer-labels.json"),
-                    &serde_json::to_vec(&self.device_names)?,
-                )
-                .map_err(|e| anyhow::anyhow!("Access updated. Could not save device name ({e})"))?;
+                self.device_names = crate::peers::names();
                 Ok(())
             })();
             net.message = match result {
                 Ok(()) => match access {
+                    Access::Pair => "Pairing enabled. Confirm on the other device and open All Devices.",
                     Access::Follow => "Following device · Open All Devices for synced runs.",
                     Access::Share => "Recording access granted.",
                     Access::Forget => "Device forgotten.",
@@ -349,14 +377,10 @@ mod tests {
                     );
                 });
             });
-            frame
-                .platform_output
-                .commands
-                .into_iter()
-                .find_map(|cmd| match cmd {
-                    OutputCommand::CopyText(text) => Some(text),
-                    _ => None,
-                })
+            frame.platform_output.commands.into_iter().find_map(|cmd| match cmd {
+                OutputCommand::CopyText(text) => Some(text),
+                _ => None,
+            })
         };
         assert_eq!(draw(&mut net, false), None);
         assert_eq!(draw(&mut net, true).as_deref(), Some("ABCD-1234"));
@@ -384,7 +408,7 @@ mod tests {
             Default::default(),
             Default::default(),
         );
-        app.setting = 1;
+        app.setting = 2;
         app.network.code = "ABCD".into();
         let draw = |app: &mut App, events, accept| {
             let _ = ctx.run(
@@ -412,7 +436,7 @@ mod tests {
             let _ = rx.recv();
             Ok("old".into())
         }));
-        app.network.confirm = Some(("old".into(), true));
+        app.network.confirm = Some("old".into());
         draw(&mut app, vec![Event::Text("1234".into())], false);
         drop(tx);
         assert!(app.network.lookup.is_none());

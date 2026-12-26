@@ -12,6 +12,9 @@
 
 ### Changed
 
+- **Desktop** — Pairing now syncs runs and saved chapter summaries both ways. Upgrade existing one-way connections with **Pair both ways** on both devices. Full profiles and restore stay on the original device.
+- **Desktop** — Connections shows device names and lets you rename this device or give a peer a local nickname. All Devices keeps local Bridge settings available on gaming PCs.
+
 - **Desktop** — Settings now sits alongside Run History and Saved Games. Use triggers to switch pages and bumpers to move between General, Connections and Ravenswatch. Pairing is visible in Connections. Adjust scale and preview releases in General.
 
 - **Installer** — Steam’s library banner keeps the raven closer to the center on narrow displays. Custom artwork stays in place.

@@ -677,6 +677,9 @@ impl App {
         if compact {
             ui.add(Label::new(small(&stamp)).truncate());
         }
+        if saved && self.src.all_devices {
+            ui.label(small("Read-only · Restore from the local library on the original device."));
+        }
         if restore {
             self.confirm = Some(r.clone());
         }
@@ -1245,7 +1248,7 @@ impl App {
         }
         #[cfg(windows)]
         let moving = input.step != 0 || input.row != 0;
-        let launch = cfg!(windows) && self.src.local && !self.editor.runtime.active;
+        let launch = cfg!(windows) && self.src.configurable() && !self.editor.runtime.active;
         let last = fields - 1 + usize::from(launch);
         self.setting = self.setting.min(last);
         if input.step == 0 {
@@ -1253,7 +1256,7 @@ impl App {
         }
         if fields > 0 { self.bridge_panel(ui, input, fields); }
         #[cfg(windows)]
-        if self.src.local {
+        if self.src.configurable() {
             let selected = self.setting == fields;
             let runtime = &self.editor.runtime;
             let name = if runtime.active {
@@ -1382,7 +1385,7 @@ impl App {
                 }
             });
             ui.add(Label::new(small(self.src.root.display().to_string())).truncate()).on_hover_text(self.src.root.display().to_string());
-            if self.src.all_devices {ui.label(small("Local and synced recordings. Save profiles stay on this device."));}
+            if self.src.all_devices {ui.label(small("Runs and saved chapters from paired devices. Restore on the original device."));}
         });
         if connect {
             match Source::new(Some(self.address.trim())) {
@@ -1516,13 +1519,21 @@ impl App {
                             ("No matches", "Clear the search or favorites filter.")
                         } else if self.tab == Tab::Saves && self.src.all_devices {
                             (
-                                "Choose a device",
-                                "Open a device in Settings to view its saved chapters.",
+                                "No saved chapters",
+                                if self.device_names.is_empty() {
+                                    "Pair both devices in Settings → Connections to see saved chapters."
+                                } else {
+                                    "Check pairing and Save & Quit backups on the gaming device."
+                                },
                             )
                         } else if self.tab == Tab::Saves {
                             (
                                 "No saved chapters",
-                                "Open Settings on a gaming device to enable Save & Quit backups.",
+                                if self.device_names.is_empty() {
+                                    "Open Settings on a gaming device to enable Save & Quit backups."
+                                } else {
+                                    "Choose All Devices in Settings → Connections for paired saves."
+                                },
                             )
                         } else {
                             (

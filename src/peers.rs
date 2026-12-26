@@ -1,4 +1,5 @@
 //! Temporary native adapter until the Buddy host exposes recording RPC.
+pub(crate) mod catalog;
 use crate::plugin;
 use anyhow::{Result, anyhow, bail, ensure};
 use buddy_net::{
@@ -8,7 +9,14 @@ use buddy_net::{
 use std::path::Path;
 pub(crate) fn replica() -> Result<Replica> {
     let root = plugin::data_root().map_err(|e| anyhow!("{e}"))?;
-    Ok(Replica::new(root.join("recording-peers"), library(&root)))
+    Ok(
+        Replica::new(root.join("recording-peers"), library(&root)).with_catalog(
+            buddy_net::replica::Catalog {
+                export: catalog::export,
+                validate: catalog::validate,
+            },
+        ),
+    )
 }
 fn library(root: &Path) -> Library {
     Library {
@@ -44,10 +52,11 @@ pub fn command(args: &[String]) -> Result<()> {
             let (live, history) = runtime()?.block_on(peer.sync())?;
             println!("{live} live updates, {history} archives")
         }
+        [op, id] if op == "pair" => peer.set(id, Access::Pair)?,
         [op, id] if op == "share" => peer.set(id, Access::Share)?,
         [op, id] if op == "follow" => peer.set(id, Access::Follow)?,
         [op, id] if op == "forget" => peer.set(id, Access::Forget)?,
-        _ => bail!("peers id | share ID | follow ID | forget ID | serve | sync"),
+        _ => bail!("peers id | pair ID | share ID | follow ID | forget ID | serve | sync"),
     }
     Ok(())
 }
@@ -105,6 +114,61 @@ pub(crate) fn resolve_device(code: &str) -> Result<String> {
     use buddy_net::invites::{Scope, normalize, resolve};
     let code = normalize(code)?;
     let id = runtime()?.block_on(resolve(Scope::Device, &code))?;
-    ensure!(id != replica()?.id()?, "Cannot pair this device with itself");
+    ensure!(
+        id != replica()?.id()?,
+        "Cannot pair this device with itself"
+    );
     Ok(id)
+}
+
+pub(crate) fn local_name() -> String {
+    plugin::data_root()
+        .map(|root| catalog::local(&root))
+        .unwrap_or_else(|_| buddy_net::device_identity::default_name())
+}
+
+pub(crate) fn names() -> std::collections::BTreeMap<String, String> {
+    let mut names = labels();
+    if let Ok(root) = plugin::data_root()
+        && let Ok(peer) = replica()
+    {
+        let readers = peer.readers();
+        let followed = peer.followed();
+        names.retain(|id, _| readers.contains(id) || followed.contains(id));
+        for id in readers.union(&followed).cloned() {
+            if names.contains_key(&id) {
+                continue;
+            }
+            let file = root.join("paired").join(&id).join("recordings/catalog.bin");
+            if let Ok(c) = catalog::read(&file) {
+                names.insert(id, c.name);
+            } else {
+                names.insert(id.clone(), format!("Device · {}", &id[..8]));
+            }
+        }
+    }
+    names
+}
+
+pub(crate) fn rename(id: Option<&str>, name: &str) -> Result<()> {
+    let root = plugin::data_root().map_err(|e| anyhow!("{e}"))?;
+    std::fs::create_dir_all(&root)?;
+    if let Some(id) = id {
+        let id = buddy_net::canonical_id(id)?;
+        let mut aliases = labels();
+        if name.trim().is_empty() {
+            aliases.remove(&id);
+        } else {
+            aliases.insert(id, buddy_net::device_identity::normalize(name)?);
+        }
+        crate::library::atomic(
+            &root.join("peer-labels.json"),
+            &serde_json::to_vec(&aliases)?,
+        )
+        .map_err(|e| anyhow!("{e}"))
+    } else {
+        let name = buddy_net::device_identity::normalize(name)?;
+        crate::library::atomic(&root.join("device-name.txt"), name.as_bytes())
+            .map_err(|e| anyhow!("{e}"))
+    }
 }

@@ -163,3 +163,30 @@ fn window_settings_do_not_copy_ids_on_navigation() -> Result<(), Box<dyn std::er
     assert!(copied.is_none());
     Ok(())
 }
+
+#[test]
+fn offline_saved_chapters_preserve_peer_and_never_appear_as_local_profiles()
+-> Result<(), Box<dyn std::error::Error>> {
+    let home = tempfile::tempdir()?;
+    let exe = env!("CARGO_BIN_EXE_ravenswatch-buddy");
+    let card = serde_json::json!({"name":"Deck","saves":[{"key":"c".repeat(64),"when":"2026-12-24T11:10:14Z","recovery":false,"row":{"hero_name":"Pied Piper","chapter":2,"level":9}}]});
+    for id in ["a".repeat(64), "b".repeat(64)] {
+        let dir = home.path().join("paired").join(id).join("recordings");
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("catalog.bin"), serde_json::to_vec(&card)?)?;
+    }
+    for (source, count) in [("all://", 2), ("", 0)] {
+        let output = Command::new(exe)
+            .env("RW_BUDDY_HOME", home.path())
+            .args(["desktop", "--source", source, "--check"])
+            .output()?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let text = String::from_utf8(output.stdout)?;
+        assert_eq!(text.matches(" Saved Pied Piper ").count(), count);
+    }
+    Ok(())
+}

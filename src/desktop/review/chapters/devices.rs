@@ -11,7 +11,7 @@ impl Aliases {
         let mut candidates = BTreeMap::<_, Vec<_>>::new();
         for path in files.iter() {
             // Profile names repeat across different saves with their own summaries.
-            if path.extension().is_some_and(|ext| ext == "ob") {
+            if path.extension().is_some_and(|ext| ext == "ob" || ext == "bin") {
                 continue;
             }
             if let Ok(meta) = path.metadata()
@@ -162,10 +162,13 @@ struct Boundary {
 }
 
 pub fn group(list: Vec<Arc<Run>>) -> Vec<Arc<Run>> {
-    // Matching checkpoint clocks align older chapters. The combined library
-    // must not expose profiles for browsing or restoration.
+    // Remote cards are display-only and never influence chapter reconstruction.
     let (saves, recordings): (Vec<_>, Vec<_>) = list.into_iter().partition(|r| r.save.is_some());
-    join(unique(recordings), &saves, true)
+    let local:Vec<_>=saves.iter().filter(|s|!s.file.ends_with("catalog.bin")).cloned().collect();
+    let mut runs=join(unique(recordings), &local, true);
+    runs.extend(saves);
+    runs.sort_by_key(|r|std::cmp::Reverse(r.when));
+    runs
 }
 
 pub(super) fn join(
@@ -415,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn checkpoint_clocks_align_legacy_resumes_without_listing_profiles() {
+    fn checkpoint_clocks_align_legacy_resumes_and_preserve_saved_chapters() {
         let tmp = Temp::new();
         let first = write(&tmp.0, 0, "", "a", false);
         let next = write(&tmp.0, 1, "a", "", false);
@@ -430,7 +433,9 @@ mod tests {
         let frame = &mut Arc::make_mut(&mut next).frames[1];
         Arc::make_mut(&mut frame.party)[0]
             .insert("checkpoint_damage".into(), json!({"attack":100}));
-        let runs = group(vec![first, next, Arc::new(save)]);
+        let mut runs = group(vec![first, next, Arc::new(save)]);
+        assert_eq!(runs.iter().filter(|r|r.save.is_some()).count(),1);
+        runs.retain(|r|r.save.is_none());
         assert_eq!(runs.len(), 1);
         assert!(runs[0].save.is_none());
         assert_eq!(runs[0].end(), 3501);
