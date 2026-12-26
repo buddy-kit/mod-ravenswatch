@@ -109,27 +109,17 @@ impl App {
                     .enumerate()
                     {
                         let selected = self.setting == i;
-                        let mut step = if selected { input.step } else { 0 };
-                        let color = if selected { GOLD } else { PAPER };
-                        let row = ui.horizontal(|ui| {
-                            ui.set_min_height(50.);
-                            ui.label(title(name, 18.).color(color));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.add_sized([42., 36.], Button::new("›")).clicked() {
-                                    step = 1;
-                                }
-                                ui.add_sized(
-                                    [76., 36.],
-                                    Label::new(RichText::new(value).color(color))
-                                        .halign(Align::Center),
-                                );
-                                if ui.add_sized([42., 36.], Button::new("‹")).clicked() {
-                                    step = -1;
-                                }
-                            });
-                        });
+                        let (row, click) = bridge::value_row(ui, name, value, selected, true);
+                        if row.clicked() {
+                            self.setting = i;
+                        }
+                        let step = if selected && input.step != 0 {
+                            input.step
+                        } else {
+                            click
+                        };
                         if selected && input.row != 0 {
-                            row.response.scroll_to_me(None);
+                            row.scroll_to_me(None);
                         }
                         if step != 0 {
                             self.setting = i;
@@ -173,5 +163,55 @@ impl App {
                 device.bumpers()
             )));
         });
+    }
+}
+
+#[test]
+fn cycling_settings_keeps_each_focus_and_unapplied_edits() {
+    let tmp = crate::library::tests::Temp::new();
+    let ctx = Context::default();
+    let mut fonts = FontDefinitions::default();
+    super::add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+    let mut app = App::new(
+        &ctx,
+        false,
+        Source {
+            root: tmp.0.clone(),
+            local: true,
+            all_devices: false,
+        },
+        None,
+        Default::default(),
+        Default::default(),
+    );
+    app.section = Section::Game;
+    app.editor.saved = Some(app.editor.draft);
+    app.editor.draft.hide_overlay = !app.editor.draft.hide_overlay;
+    let draft = app.editor.draft;
+    app.setting = 3;
+    for (delta, expected, row) in [
+        (1, Section::General, 0),
+        (1, Section::Connections, 0),
+        (1, Section::Game, 3),
+        (-1, Section::Connections, 1),
+    ] {
+        let _ = ctx.run(Default::default(), |ctx| {
+            CentralPanel::default().show(ctx, |ui| {
+                app.settings_tabs(
+                    ui,
+                    &Input {
+                        section: delta,
+                        ..Default::default()
+                    },
+                );
+            });
+        });
+        assert_eq!(app.section, expected);
+        assert_eq!(app.setting, row);
+        assert_eq!(app.editor.draft, draft);
+        if app.section == Section::Connections {
+            app.setting = 1;
+        }
     }
 }

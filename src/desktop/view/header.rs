@@ -68,10 +68,11 @@ impl App {
                     ui.disable();
                 }
                 ui.horizontal(|ui| {
-                    if switcher.is_none() || ui.available_width() >= 880. {
+                    if ui.available_width() >= if switcher.is_none() { 600. } else { 880. } {
                         crest(ui);
                     }
-                    let (tabs, _) = ui.allocate_exact_size(vec2(364., 42.), Sense::hover());
+                    let stride = ((ui.available_width() - 166.) / 3.).clamp(86., 120.);
+                    let (tabs, _) = ui.allocate_exact_size(vec2(3. * stride + 4., 42.), Sense::hover());
                     ui.painter().rect_filled(tabs, 21., BG);
                     for (i, (tab, name)) in
                         [(Tab::Runs, "Run History"), (Tab::Saves, "Saved Games"), (Tab::Options, "Settings")]
@@ -80,11 +81,11 @@ impl App {
                     {
                         let active = self.tab == tab;
                         let rect = Rect::from_min_size(
-                            tabs.min + vec2(3. + i as f32 * 120., 3.),
-                            vec2(118., 36.),
+                            tabs.min + vec2(3. + i as f32 * stride, 3.),
+                            vec2(stride - 2., 36.),
                         );
                         let button =
-                            Button::new(title(name, 18.).color(if active { GOLD } else { DUST }))
+                            Button::new(title(name, if stride < 108. { 15. } else { 18. }).color(if active { GOLD } else { DUST }))
                                 .fill(if active { EDGE } else { Color32::TRANSPARENT })
                                 .stroke(Stroke::NONE)
                                 .corner_radius(18);
