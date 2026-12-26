@@ -101,7 +101,7 @@ fn original_view_emits_frames_for_an_imported_recording() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn window_settings_and_clipboard_work_without_hover() -> Result<(), Box<dyn std::error::Error>> {
+fn window_settings_do_not_copy_ids_on_navigation() -> Result<(), Box<dyn std::error::Error>> {
     let home = tempfile::tempdir()?;
     let exe = env!("CARGO_BIN_EXE_ravenswatch-buddy");
     let mut child = Command::new(exe)
@@ -128,7 +128,7 @@ fn window_settings_and_clipboard_work_without_hover() -> Result<(), Box<dyn std:
         let key = match n {
             2 | 3 => Some(egui::Key::Comma),
             4 | 5 | 6 | 7 | 8 | 9 => Some(egui::Key::ArrowDown),
-            10 | 11 => Some(egui::Key::Enter),
+            10 | 11 => Some(egui::Key::ArrowDown),
             _ => None,
         };
         if let Some(key) = key {
@@ -160,6 +160,6 @@ fn window_settings_and_clipboard_work_without_hover() -> Result<(), Box<dyn std:
     api::request(&mut send, &Request::Exit)?;
     assert!(child.wait()?.success());
     assert!(closed);
-    assert_eq!(copied.as_deref().map(str::len), Some(64));
+    assert!(copied.is_none());
     Ok(())
 }
