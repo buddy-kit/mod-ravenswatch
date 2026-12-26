@@ -261,3 +261,55 @@ fn keyboard_picker_remembers_offline_peer_by_id() -> Result<(), Box<dyn std::err
     assert_eq!(saved["desktop"]["source"], format!("peer://{id}"));
     Ok(())
 }
+
+#[test]
+fn upgrade_preserves_pairing_without_restoring_forgotten_devices() -> anyhow::Result<()> {
+    use buddy_net::{
+        recordings::Library,
+        replica::{Access, DeviceStore, Replica},
+    };
+    let home = tempfile::tempdir()?;
+    let root = home.path();
+    let legacy = root.join("recording-peers");
+    let replica = |path| {
+        Replica::new(
+            path,
+            Library {
+                protocol: b"buddy/ravenswatch/recordings/1",
+                originals: root.join("library/recordings"),
+                cache: root.join("paired"),
+                accept: |_| false,
+                validate: |_| Ok(()),
+                live: None,
+            },
+        )
+    };
+    let old = replica(legacy.clone());
+    let id = old.id()?;
+    let other = replica(root.join("other")).id()?;
+    old.set(&other, Access::Pair)?;
+    std::fs::write(legacy.join("pair").join(&other), b"W")?;
+    let run = |args: &[&str]| -> anyhow::Result<String> {
+        let out = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
+            .env("RW_BUDDY_HOME", root)
+            .arg("peers")
+            .args(args)
+            .output()?;
+        anyhow::ensure!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+    };
+    assert_eq!(run(&["id"])?, id);
+    let store = DeviceStore::at(root.join("buddy-devices"));
+    assert!(store.trusted_devices()?.contains(&other));
+    let upgraded = old.with_devices(store.clone())?;
+    assert!(upgraded.settings_editors().contains(&other));
+    run(&["forget", &other])?;
+    assert_eq!(run(&["id"])?, id);
+    assert!(store.trusted_devices()?.is_empty());
+    assert!(!upgraded.settings_editors().contains(&other));
+    Ok(())
+}
