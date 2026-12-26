@@ -69,7 +69,11 @@ fn embedded_ui() -> Result<(), Box<dyn std::error::Error>> {
     plugin::add_fonts(&mut fonts);
     ctx.set_fonts(fonts);
     plugin::theme(&ctx);
-    let mut desktop = prepared.open(&ctx);
-    buddy_plugin_api::serve(&ctx, |ctx| desktop.draw(ctx, None))?;
+    let desktop = std::cell::RefCell::new(prepared.open(&ctx));
+    buddy_plugin_api::run_with_input(
+        &ctx, std::io::stdin().lock(), std::io::stdout().lock(),
+        |ctx,raw| eframe::App::raw_input_hook(&mut *desktop.borrow_mut(),ctx,raw),
+        |ctx| desktop.borrow_mut().draw(ctx,None),
+    )?;
     Ok(())
 }

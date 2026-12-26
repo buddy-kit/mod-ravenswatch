@@ -102,6 +102,11 @@ fn diamond(p: &Painter, c: Pos2, r: f32, fill: Color32, border: Color32) {
 }
 fn crest(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(48., 42.), Sense::hover());
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    if buddy_plugin_api::window_mode(ui.ctx()) == Some(true)
+        && ui.interact(rect,ui.id().with("choose_game"),Sense::click()).on_hover_text("Switch game").clicked(){
+        buddy_plugin_api::open_games(ui.ctx());
+    }
     let p = ui.painter();
     let c = rect.center();
     for sign in [-1., 1.] {
