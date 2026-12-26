@@ -1052,6 +1052,9 @@ fn settings_mouse_only_changes_values_at_the_arrows() {
     use eframe::egui;
     let tmp = crate::library::tests::Temp::new();
     let ctx = egui::Context::default();
+    let mut fonts = FontDefinitions::default();
+    add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
     let mut app = App::new(
         &ctx,
         false,
@@ -1142,6 +1145,9 @@ fn screenshot_copies_require_explicit_device_apply() {
     use eframe::egui;
     let tmp = crate::library::tests::Temp::new();
     let ctx = egui::Context::default();
+    let mut fonts = FontDefinitions::default();
+    add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
     let mut app = App::new(
         &ctx,
         false,
