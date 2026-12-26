@@ -165,9 +165,11 @@ fn device_row(ui: &mut Ui, name: &str, mode: &str, actions: impl FnOnce(&mut Ui)
     let identity = |ui: &mut Ui| {
         let w = (column - 128.).max(60.);
         ui.allocate_ui_with_layout(vec2(w, 34.), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_width(w);
             ui.add(Label::new(title(name, 17.).color(PAPER)).truncate()).on_hover_text(name);
         });
         ui.allocate_ui_with_layout(vec2(110., 34.), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_width(110.);
             ui.label(small(mode).color(color));
         });
     };
