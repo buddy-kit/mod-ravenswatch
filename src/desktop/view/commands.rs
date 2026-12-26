@@ -22,7 +22,9 @@ enum Action {
     Cancel,
     Confirm,
 }
-const SETTINGS: &[Action] = &[Pages, Sections, Setting, Change, Select, Apply, Scroll, Back];
+const SETTINGS: &[Action] = &[
+    Pages, Sections, Setting, Change, Select, Apply, Scroll, Back,
+];
 const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, Favorite, Scroll];
 const SAVES: &[Action] = &[Pages, Browse, Inspect, Restore, Favorite, Scroll];
 fn actions_for(tab: Tab, local_restore: bool) -> &'static [Action] {
@@ -109,7 +111,11 @@ impl Action {
             Confirm => ("OK", a, if pad { &[0] } else { &[17] }),
             Back => ("Back", b, if pad { &[1] } else { &[0] }),
             Select => ("Select / connect", a, if pad { &[0] } else { &[17] }),
-            Sections => ("Settings tabs", device.bumpers(), &[]),
+            Sections => (
+                "Settings tabs",
+                device.bumpers(),
+                if pad { &[6, 7] } else { &[] },
+            ),
             Apply => ("Apply", x, if pad { &[2] } else { &[0] }),
             Latest => ("Latest event", a, if pad { &[0] } else { &[17] }),
             Favorite => ("Favorite", y, if pad { &[3] } else { &[0] }),
@@ -178,6 +184,58 @@ impl Device {
     }
 }
 
+fn draw_cell(p: &Painter, t: TextureId, center: Pos2, cell: usize, size: f32) {
+    let uv = Rect::from_min_size(
+        pos2((cell % 8) as f32 / 8., (cell / 8) as f32 / 4.),
+        vec2(0.125, 0.25),
+    )
+    .shrink(0.0007);
+    p.image(
+        t,
+        Rect::from_center_size(center, Vec2::splat(size)),
+        uv,
+        Color32::WHITE,
+    );
+}
+
+pub(super) fn section_keys(
+    ui: &Ui,
+    area: Rect,
+    device: Device,
+    texture: Option<TextureId>,
+) -> Rect {
+    let (_, hints, cells) = Sections.prompt(device, false);
+    let margin = if area.width() < 450. { 38. } else { 52. };
+    for (i, hint) in hints.split(" / ").enumerate() {
+        let c = if i == 0 {
+            area.left_center() + vec2(margin / 2., 0.)
+        } else {
+            area.right_center() - vec2(margin / 2., 0.)
+        };
+        if let Some(t) = texture {
+            draw_cell(ui.painter(), t, c, cells[i], (margin - 4.).min(42.));
+        } else {
+            ui.painter()
+                .text(c, Align2::CENTER_CENTER, hint, face(20.), GOLD);
+        }
+    }
+    area.shrink2(vec2(margin, 0.))
+}
+
+#[test]
+fn shoulder_prompts_match_controller_sheets() {
+    for device in [
+        Device::Xbox,
+        Device::DualSense,
+        Device::PlayStation,
+        Device::Switch,
+    ] {
+        assert_eq!(Sections.prompt(device, false).2, &[6, 7]);
+        assert_eq!(Pages.prompt(device, false).2, &[4, 5]);
+    }
+    assert!(Sections.prompt(Device::Keys, false).2.is_empty());
+}
+
 fn keycaps(
     p: &Painter,
     c: Pos2,
@@ -201,17 +259,7 @@ fn keycaps(
     };
     for (j, cell) in keys.iter().enumerate() {
         let center = c + vec2((j as f32 - (keys.len() - 1) as f32 / 2.) * 26., 0.);
-        let uv = Rect::from_min_size(
-            pos2((*cell % 8) as f32 / 8., (*cell / 8) as f32 / 4.),
-            vec2(0.125, 0.25),
-        )
-        .shrink(0.0007);
-        p.image(
-            t,
-            Rect::from_center_size(center, Vec2::splat(26.)),
-            uv,
-            Color32::WHITE,
-        );
+        draw_cell(p, t, center, *cell, 26.);
         if !device.pad() && *cell == 0 {
             let text = if keys.len() > 1 {
                 &hint[j..j + 1]
@@ -302,7 +350,7 @@ impl App {
                             keycaps(
                                 p,
                                 rect.left_center() + vec2(52., 0.),
-                                if action == Sections { None } else { texture },
+                                if keys.is_empty() { None } else { texture },
                                 device,
                                 hint,
                                 keys,

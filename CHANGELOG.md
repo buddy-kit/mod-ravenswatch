@@ -12,6 +12,8 @@
 
 ### Changed
 
+- **Desktop** — Larger settings tab hints use the game’s controller icons when available and match Help.
+
 - **Desktop** — Pairing now syncs runs and saved chapter summaries both ways. Upgrade existing one-way connections with **Pair both ways** on both devices. Full profiles and restore stay on the original device.
 - **Desktop** — Connections shows device names and lets you rename this device or give a peer a local nickname. All Devices keeps local Bridge settings available on gaming PCs.
 
