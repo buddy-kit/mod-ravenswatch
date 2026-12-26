@@ -182,7 +182,16 @@ mod session {
         direct: &'a mut dyn FnMut() -> Snapshot,
         fallback: Option<&'a AtomicBool>,
     }
-    impl Feed<'_> {
+    impl<'a> Feed<'a> {
+        #[cfg(all(test, windows))]
+        pub(crate) fn for_test(direct: &'a mut dyn FnMut() -> Snapshot) -> Self {
+            Self {
+                latest: None,
+                direct,
+                fallback: None,
+            }
+        }
+
         fn live(&self) -> Option<&Latest> {
             self.latest.filter(|_| {
                 !self
@@ -243,6 +252,8 @@ mod session {
                 fallback: None,
             });
         }
+        // Claim the recorder before creating any HUD. A losing writer must
+        // never leave a second, permanently empty renderer running.
         let claim = crate::library::claim_capture()?;
         let latest = Latest::default();
         let failed = AtomicBool::new(false);

@@ -27,7 +27,7 @@ impl App {
     pub(super) fn bridge_rows(&self) -> usize {
         if !self.src.configurable() {
             0
-        } else if cfg!(target_os = "linux") || self.src.host.is_some() {
+        } else if cfg!(target_os = "linux") {
             5
         } else {
             4
@@ -40,11 +40,7 @@ impl App {
             ));
             return;
         }
-        let device = self
-            .src
-            .host
-            .clone()
-            .unwrap_or_else(|| "This device".into());
+        let device = "This device";
         ui.horizontal(|ui| {
             ui.label(title("Buddy Bridge", 28.));
             if self.editor.busy {
@@ -195,7 +191,7 @@ impl App {
                 );
                 apply = (dirty || retry) && (button.clicked() || input.action);
                 if stacked {
-                    button.on_hover_text(&device);
+                    button.on_hover_text(device);
                 } else {
                     ui.label(small(notice));
                 }

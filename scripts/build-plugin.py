@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Ravenswatch's packaging hook for the shared Buddy plugin release workflow."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def build(target: str, stage: Path) -> None:
+    meta = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    entrypoint = meta["entrypoints"].get(target)
+    if entrypoint is None:
+        raise SystemExit(f"Unsupported target: {target}")
+    stage = stage.resolve()
+    stage.mkdir(parents=True, exist_ok=True)
+    output = Path(os.environ.get("CARGO_TARGET_DIR", str(ROOT / "target")))
+    if not output.is_absolute():
+        output = ROOT / output
+    # Exercise the actual independent viewer process against an isolated run
+    # on every native release target before admitting it to a bundle.
+    subprocess.run([
+        "cargo", "test", "--locked", "--release", "--features", meta["cargo"]["features"],
+        "--target", target, "--test", "buddy_plugin_ui",
+    ], cwd=ROOT, check=True)
+    subprocess.run([
+        "cargo", "build", "--locked", "--release", "--features", meta["cargo"]["features"],
+        "--target", target, "--bin", "ravenswatch-buddy",
+    ], cwd=ROOT, check=True)
+    executable = output / target / "release" / entrypoint
+    dest = stage / entrypoint
+    shutil.copy2(executable, dest)
+    if not entrypoint.endswith(".exe"):
+        dest.chmod(0o755)
+    licenses = stage / "licenses"
+    licenses.mkdir(exist_ok=True)
+    shutil.copy2(ROOT / "data/germania-one/OFL.txt", licenses / "GermaniaOne-OFL.txt")
+    subprocess.run([sys.executable, str(ROOT / "packaging/notices.py"), target,
+                    str(licenses / "ThirdPartyNotices.txt")], cwd=ROOT, check=True,
+                   env={**os.environ, "RAVEN_PACKAGE_FEATURES": meta["cargo"]["features"]})
+    for name in ("README.md", "CHANGELOG.md"):
+        shutil.copy2(ROOT / name, stage / name)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", required=True)
+    parser.add_argument("--stage", type=Path, required=True)
+    args = parser.parse_args()
+    build(args.target, args.stage)

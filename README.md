@@ -6,7 +6,7 @@ An unofficial in-game overlay and desktop run viewer for Ravenswatch. Get sugges
 
 Launch Ravenswatch with the installed SteamOS launch option or the Windows **Ravenswatch with Buddy** shortcut. The Rust Buddy Bridge runs alongside the game, feeds the HUD and archives runs independently of the desktop window. The viewer can stay closed, including on Steam Deck.
 
-To follow a Deck run from a Mac, add the Deck as a device in Desktop Buddy using its SSH host name. Keep the Deck reachable with SSH enabled. Select the device and open the newest run. Closing the viewer or losing the connection leaves the recorder running on the Deck.
+To review completed Deck runs on a Mac, use the combined Buddy on both devices. Open **My devices** in the bottom bar and pair the device IDs in both directions. Open **All recordings** to browse the shared history. The recorder keeps running when the viewer closes.
 
 ## Standalone Bridge
 
@@ -43,6 +43,25 @@ Bridge reads the local hero, held talents and tiers, item stacks, stats, modifie
 
 To uninstall, remove the Buddy launch command from Steam and run `sh ~/Applications/ravenswatch-buddy/uninstall.sh`. Recordings and backups stay in place.
 
+## Windows desktop recording from source
+
+The viewer checks the configured game folder, Setup metadata and Steam's
+library list, including libraries on other drives. The Windows builds also
+accept `play`, `bridge` and `overlay` without `--game` for a single detected installation.
+In Settings or the empty Run History, choose **RSMM** with the Buddy mod enabled,
+or **Standalone** for a preview with a supported clean game.
+In combined Buddy the Ravenswatch settings show the current Win32 or Vulkan
+output. If an earlier Buddy HUD is still running with live RSMM data, use
+**Connect HUD** to replace its display for the session without restarting the
+game or opening a second recorder.
+Start the game in Steam within two minutes. Use only one launcher per session.
+Bridge diagnostics go to `logs/desktop-bridge.log` in the Buddy data folder.
+
+RSMM logs can provide recent session summaries. Replay requires a Buddy recording.
+To import a library, enter its path, its recordings folder or the portable app
+folder in Settings. The combined Buddy also includes paired device caches in
+All Devices. The standalone viewer can read those caches offline.
+
 ## Install on Windows x64
 
 ### Windows Setup
@@ -61,9 +80,9 @@ The viewer can open existing libraries without the game. Run History lists files
 - Hover over **?** for page shortcuts or click to pin them. Toggle help with **F1** or **?**, **Menu** on Xbox or Steam Deck, **Options** on PlayStation, or **+** on Switch. Click the end of the timeline to follow the latest event.
 - With a controller, change tabs with the triggers, browse runs and events with the D-pad, inspect items with the left stick, and scroll the Chronicle with the right stick.
 - On Windows, the viewer supports Xbox and other XInput-compatible controllers.
-- To browse another device, open **Manage devices** from the device menu and enter an SSH alias or `user@host` with working key authentication. Remote libraries are read-only. Buddy can write Bridge settings only when you choose **Apply** for a specific device. Buddy caches recordings, save profiles and artwork locally and retries disconnected hosts every minute. Favorites are local to the viewer. To remove a server, switch to another library, select its row in **Manage devices** and confirm **Forget** (F, Triangle on PlayStation, Y on Xbox or X on Switch). This deletes its cached runs, saves and server-specific favorites on this device. Shared artwork and remote files stay intact.
-- On Windows, **Manage devices** uses the Windows OpenSSH Client optional feature.
-- Each remote library refresh downloads up to 512 MiB of recording and checkpoint data from up to 128 new or changed files. Later refreshes continue the download. Each remote host has an 8 GiB library cache limit. All hosts share one local artwork cache with a 128 MiB texture budget.
+- To use a different local folder, open **Settings** and select a library or enter a folder path. **All Devices** includes paired recordings and existing cached archives.
+- In the combined Buddy, use the gear for **General**, **Connections** and the **Ravenswatch** tab. **Friends** and **My devices** are in the bottom bar. Only mutually paired devices sync recordings over iroh. No SSH keys are required. Friend requests cannot grant access to recordings.
+- The combined Buddy controls visibility with Alt+D and mouse interaction with Alt+I by default. Change these under **General**. The Bridge can switch renderers when launched through Buddy. Vulkan requires a compatible game session and the Buddy layer. Without an active layer the native window remains available. On Linux, **Auto** follows the launcher. Select **X11** or **Gamescope** to override it for the window renderer.
 
 ## Where Buddy stores your data
 

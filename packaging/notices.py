@@ -1,5 +1,6 @@
 """Collect notices from the same Cargo registry sources used for a release build."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -7,7 +8,7 @@ import sys
 
 def cargo(*args):
     return subprocess.check_output(["cargo", *args, "--locked", "--offline",
-                                    "--features", "desktop"], text=True)
+                                    "--features", os.environ.get("RAVEN_PACKAGE_FEATURES", "desktop")], text=True)
 
 
 def licenses(package):
@@ -48,7 +49,8 @@ def main(target, dest):
         for path in licenses(package):
             text = path.read_text(encoding="utf-8").strip()
             notices.setdefault(text, []).append(label)
-    if len(packages) != len(selected) - 1:
+    local = {(p["name"], "v" + p["version"]) for p in metadata["packages"] if not p["source"]}
+    if len(packages) != len(selected - local):
         raise SystemExit("Dependency list did not match the Cargo tree")
     with Path(dest).open("w", encoding="utf-8") as out:
         print("Third-party dependencies", *sorted(packages), sep="\n", file=out)

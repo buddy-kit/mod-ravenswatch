@@ -1,0 +1,25 @@
+name: Release Ravenswatch plugin
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    name: Release
+    uses: buddy-kit/buddy/.github/workflows/plugin-release.yml@v-ci-1
+    with:
+      buddy_ref: v0.1.0
+      plugin_id: ravenswatch
+      plugin_dir: mod-ravenswatch
+      metadata_path: plugin.json
+      build_script: scripts/build-plugin.py
+      publish: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    secrets:
+      buddy_read_token: ${{ secrets.BUDDY_READ_TOKEN }}
+      catalog_token: ${{ secrets.BUDDY_CATALOG_TOKEN }}

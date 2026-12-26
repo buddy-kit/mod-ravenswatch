@@ -6,7 +6,7 @@ mod header;
 pub(super) use header::Help;
 mod stats;
 use super::{
-    App, Connection, Request, Tab,
+    App, Request, Tab,
     input::Input,
     review::{self, Kind, Run, clock, hero, num, text},
     source::{ALL_DEVICES, Source},
@@ -14,7 +14,8 @@ use super::{
 use crate::{coach::Row, combat, items};
 use eframe::egui::{Frame, *};
 use serde_json::Value;
-use std::{sync::Arc, time::Instant};
+use std::sync::Arc;
+use web_time::Instant;
 
 const SECTION_SIZE: f32 = 20.;
 const BG: Color32 = Color32::from_rgb(19, 19, 25);
@@ -144,6 +145,12 @@ fn section(ui: &mut Ui, name: &str, count: Option<usize>) {
 }
 pub fn style(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
+    add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+    theme(ctx);
+}
+
+pub(crate) fn add_fonts(fonts: &mut FontDefinitions) {
     fonts.font_data.insert(
         "Germania".into(),
         Arc::new(FontData::from_static(include_bytes!(
@@ -155,7 +162,12 @@ pub fn style(ctx: &Context) {
     fonts
         .families
         .insert(FontFamily::Name("Chronicle".into()), family);
-    ctx.set_fonts(fonts);
+}
+
+pub(crate) fn theme(ctx: &Context) {
+    ctx.style_mut(review_theme);
+}
+fn review_theme(style: &mut Style) {
     let mut v = Visuals::dark();
     v.panel_fill = BG;
     v.window_fill = INK;
@@ -167,12 +179,10 @@ pub fn style(ctx: &Context) {
     v.widgets.hovered.weak_bg_fill = EDGE;
     v.widgets.active.weak_bg_fill = EDGE;
     v.widgets.hovered.bg_stroke = Stroke::new(1_f32, GOLD);
-    ctx.set_visuals(v);
-    ctx.style_mut(|s| {
-        s.spacing.item_spacing = vec2(9., 7.);
-        s.spacing.button_padding = vec2(11., 6.);
-        s.animation_time = 0.1;
-    });
+    style.visuals = v;
+    style.spacing.item_spacing = vec2(9., 7.);
+    style.spacing.button_padding = vec2(11., 6.);
+    style.animation_time = 0.1;
 }
 
 fn recovery_badge(p: &Painter, c: Pos2, tint: Color32) {
@@ -278,7 +288,12 @@ impl App {
                             && (!self.starred || r.favorite(&self.settings))
                             && (term.is_empty()
                                 || (self.src.all_devices
-                                    && r.devices().to_lowercase().contains(&term))
+                                    && r.devices_named(
+                                        &self.local_device_name,
+                                        &self.device_names,
+                                    )
+                                    .to_lowercase()
+                                    .contains(&term))
                                 || format!(
                                     "{} {} {}",
                                     outcome(r),
@@ -573,7 +588,18 @@ impl App {
         }
         key
     }
-    fn detail(&mut self, ui: &mut Ui, r: &Arc<Run>, input: &Input) {
+    pub(super) fn report_detail(&mut self, ui: &mut Ui, r: &Arc<Run>) {
+        let ctx = ui.ctx().clone();
+        ui.scope(|ui| {
+            review_theme(ui.style_mut());
+            Frame::new().fill(BG).inner_margin(if compact(&ctx) { 10 } else { 18 }).show(ui, |ui| {
+                if compact(&ctx) { ui.spacing_mut().item_spacing.y = 4.; }
+                let input = self.controls.read(&ctx, false);
+                self.detail(ui, r, &input);
+            });
+        });
+    }
+    pub(super) fn detail(&mut self, ui: &mut Ui, r: &Arc<Run>, input: &Input) {
         let saved = r.save.is_some();
         let star = r.favorite(&self.settings);
         let can_restore = self.ready && self.pending == 0;
@@ -588,7 +614,10 @@ impl App {
             }
         );
         if self.src.all_devices {
-            stamp = format!("{}   ·   {stamp}", r.devices());
+            stamp = format!(
+                "{}   ·   {stamp}",
+                r.devices_named(&self.local_device_name, &self.device_names)
+            );
         }
         let compact = ui.available_width() < if self.src.all_devices { 860. } else { 620. };
         ui.horizontal(|ui| {
@@ -600,7 +629,12 @@ impl App {
                         .color(GOLD),
                 )
                 .min_size(vec2(34., 32.));
-                if ui
+                if !self.report_only && self.report_enabled && !saved && r.archived {
+                    if ui.small_button("↗").on_hover_text("Upload finished recording to Report Server").clicked() {
+                        self.report_request = Some(r.clone());
+                    }
+                }
+                if !self.report_only && (ui
                     .add(favorite)
                     .on_hover_text(if self.src.all_devices {
                         "Viewer favorite for All Devices"
@@ -608,7 +642,7 @@ impl App {
                         "Favorite · protected from cleanup"
                     })
                     .clicked()
-                    || input.star
+                    || input.star)
                 {
                     self.favorite(r);
                 }
@@ -935,84 +969,6 @@ fn chronicle_stops_growing_on_wide_windows() {
     }
 }
 
-fn server_row(
-    ui: &mut Ui,
-    host: &str,
-    active: bool,
-    selected: bool,
-    forget_key: Option<&str>,
-) -> (Response, bool) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::hover());
-    let action = Rect::from_center_size(rect.right_center() - vec2(72., 0.), vec2(128., 26.));
-    let mut name = rect;
-    if forget_key.is_some() && !active {
-        name.max.x = action.left() - 4.;
-    }
-    let row = ui
-        .interact(name, ui.id().with(("server", host)), Sense::click())
-        .on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text(host);
-    let highlighted = selected || row.hovered();
-    let border = if highlighted { GOLD } else { EDGE };
-    let p = ui.painter();
-    p.rect(
-        rect,
-        3.,
-        if highlighted {
-            Color32::from_rgb(59, 46, 37)
-        } else {
-            INK
-        },
-        Stroke::new(1_f32, border),
-        StrokeKind::Inside,
-    );
-    diamond(
-        p,
-        rect.left_center() + vec2(18., 0.),
-        5.,
-        if active { GOLD } else { INK },
-        border,
-    );
-    let label = Rect::from_min_max(
-        rect.left_top() + vec2(34., 0.),
-        action.left_bottom() + vec2(-8., 7.),
-    );
-    let mut job = text::LayoutJob::simple_singleline(
-        host.into(),
-        FontId::proportional(15.),
-        if active || highlighted { GOLD } else { PAPER },
-    );
-    job.wrap.max_rows = 1;
-    job.wrap.max_width = label.width().max(1.);
-    job.wrap.break_anywhere = true;
-    let galley = p.layout_job(job);
-    p.galley(
-        label.left_center() - vec2(0., galley.size().y / 2.),
-        galley,
-        PAPER,
-    );
-    let remove = if active {
-        p.text(
-            action.center(),
-            Align2::CENTER_CENTER,
-            "Current",
-            FontId::proportional(13.),
-            GOLD,
-        );
-        false
-    } else if let Some(key) = forget_key {
-        ui.place(
-            action,
-            Button::new(if selected { format!("{key} · Forget") } else { "Forget".into() }).stroke(Stroke::new(1_f32, EDGE)),
-        )
-        .on_hover_text("Forget this server and delete its local cache and favorites. Remote files are untouched.")
-        .clicked()
-    } else {
-        false
-    };
-    (row, remove)
-}
-
 fn setting_index(current: usize, last: usize, input: &Input) -> usize {
     if input.step != 0 {
         (current as i32 + input.step).rem_euclid(last as i32 + 1) as usize
@@ -1044,12 +1000,14 @@ fn settings_cards_share_one_column_at_handheld_and_wide_sizes() {
     use eframe::egui;
     let tmp = crate::library::tests::Temp::new();
     let ctx = egui::Context::default();
+    let mut fonts = egui::FontDefinitions::default();
+    add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
     let mut app = App::new(
         &ctx,
         false,
         Source {
             root: tmp.0.clone(),
-            host: None,
             local: true,
             all_devices: false,
         },
@@ -1057,15 +1015,8 @@ fn settings_cards_share_one_column_at_handheld_and_wide_sizes() {
         super::input::Controls::default(),
         Default::default(),
     );
-    app.src.local = false;
-    app.src.host = Some("deck".into());
     app.editor.devices = true;
     for width in [480., 580., 725., 726., 760., 900., 1280., 1600., 2560.] {
-        app.src.host = Some(if width == 480. || width == 760. {
-            "steamdeck-".repeat(12)
-        } else {
-            "deck".into()
-        });
         let output = ctx.run(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 1700.))),
@@ -1096,87 +1047,7 @@ fn settings_cards_share_one_column_at_handheld_and_wide_sizes() {
     }
 }
 
-#[test]
-fn settings_controller_reaches_libraries_and_confirms_only_inactive_removal() {
-    use eframe::egui;
-    let tmp = crate::library::tests::Temp::new();
-    let ctx = egui::Context::default();
-    let mut app = App::new(
-        &ctx,
-        false,
-        Source {
-            root: tmp.0.clone(),
-            host: None,
-            local: true,
-            all_devices: false,
-        },
-        None,
-        super::input::Controls::default(),
-        Default::default(),
-    );
-    app.src.local = false;
-    app.src.host = Some("deck".into());
-    app.controls.device = super::input::Device::Xbox;
-    app.servers.0 = vec!["deck".into(), "other".into()];
-    let (send, requests) = std::sync::mpsc::channel();
-    app.send = send;
-    let frame = |app: &mut App, row, accept, star, back| {
-        let input = Input {
-            row,
-            accept,
-            star,
-            back,
-            ..Default::default()
-        };
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
-            if app.confirm_forget.is_some() {
-                app.modal(ctx, &input);
-            } else {
-                egui::CentralPanel::default().show(ctx, |ui| app.options(ui, &input));
-            }
-        });
-    };
-    app.setting = 10;
-    let _ = ctx.run(egui::RawInput::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            app.options(
-                ui,
-                &Input {
-                    step: 1,
-                    ..Default::default()
-                },
-            )
-        });
-    });
-    assert_eq!(app.setting, 5);
-    app.setting = 0;
-    for i in 1..=5 {
-        frame(&mut app, 1, false, false, false);
-        assert_eq!(app.setting, i);
-    }
-    frame(&mut app, 0, true, false, false);
-    assert!(app.editor.devices);
-    frame(&mut app, 1, false, false, false);
-    frame(&mut app, 0, true, false, false);
-    assert!(ctx.wants_keyboard_input());
-    for i in 7..=9 {
-        frame(&mut app, 1, false, false, false);
-        assert_eq!(app.setting, i);
-    }
-    frame(&mut app, 0, false, true, false);
-    assert!(app.confirm_forget.is_none());
-    frame(&mut app, 1, false, false, false);
-    frame(&mut app, 0, false, true, false);
-    assert_eq!(app.confirm_forget.as_deref(), Some("other"));
-    frame(&mut app, 0, false, false, true);
-    assert!(app.confirm_forget.is_none());
-    assert!(requests.try_recv().is_err());
-    frame(&mut app, 0, false, true, false);
-    frame(&mut app, 0, true, false, false);
-    assert!(matches!(requests.try_recv(),Ok(Request::Forget(_,host)) if host=="other"));
-    assert!(requests.try_recv().is_err());
-}
-
+#[cfg(target_os = "linux")]
 #[test]
 fn settings_mouse_only_changes_values_at_the_arrows() {
     use eframe::egui;
@@ -1187,7 +1058,6 @@ fn settings_mouse_only_changes_values_at_the_arrows() {
         false,
         Source {
             root: tmp.0.clone(),
-            host: None,
             local: true,
             all_devices: false,
         },
@@ -1195,8 +1065,6 @@ fn settings_mouse_only_changes_values_at_the_arrows() {
         super::input::Controls::default(),
         Default::default(),
     );
-    app.src.local = false;
-    app.src.host = Some("deck".into());
     app.editor.busy = true;
     let before = app.editor.draft;
     let pending = ctx.run(egui::RawInput::default(), |ctx| {
@@ -1269,6 +1137,7 @@ fn settings_mouse_only_changes_values_at_the_arrows() {
     assert_eq!(click(pos2(387., at.y)).2.screenshots, None);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn screenshot_copies_require_explicit_device_apply() {
     use eframe::egui;
@@ -1279,7 +1148,6 @@ fn screenshot_copies_require_explicit_device_apply() {
         false,
         Source {
             root: tmp.0.clone(),
-            host: None,
             local: true,
             all_devices: false,
         },
@@ -1289,8 +1157,6 @@ fn screenshot_copies_require_explicit_device_apply() {
     );
     let (send, requests) = std::sync::mpsc::channel();
     app.send = send;
-    app.src.local = false;
-    app.src.host = Some("deck".into());
     app.editor.saved = Some(Default::default());
     app.editor.busy = false;
     let mut frame = |row, step, action| {
@@ -1347,10 +1213,10 @@ fn settings_move_between_the_address_and_all_libraries() {
 
 impl App {
     fn library_notice(&self) -> bool {
-        self.library_warning.is_some() || matches!(self.connection, Connection::Partial(_))
+        self.library_warning.is_some()
     }
 
-    fn options(&mut self, ui: &mut Ui, input: &Input) {
+    pub(super) fn options(&mut self, ui: &mut Ui, input: &Input) {
         let width = ui.available_width().min(1040.);
         ui.horizontal_top(|ui| {
             ui.add_space(((ui.available_width() - width) / 2.).max(0.));
@@ -1377,7 +1243,7 @@ impl App {
         let last = if rows > 0 && !self.editor.devices {
             rows
         } else {
-            address + libraries.len() + self.servers.0.len()
+            address + libraries.len()
         };
         let moving = input.step != 0 || input.row != 0;
         // The device list can collapse while a controller direction is held.
@@ -1427,9 +1293,9 @@ impl App {
         if rows > 0 {
             let selected = self.setting == rows;
             let name = if self.editor.devices {
-                "Hide devices"
+                "Hide libraries"
             } else {
-                "Manage devices"
+                "Manage libraries"
             };
             let button = ui.button(title(name, 17.).color(if selected { GOLD } else { DUST }));
             if selected && (moving || input.back) {
@@ -1450,9 +1316,6 @@ impl App {
         if self.library_notice() {
             paper(ui.ctx()).show(ui, |ui| {
                 section(ui, "Library details", None);
-                if let Connection::Partial(reason) = &self.connection {
-                    ui.add(Label::new(format!("Partial sync · {reason}")).wrap());
-                }
                 if let Some(warning) = &self.library_warning {
                     ui.add(Label::new(warning).wrap().selectable(true));
                 }
@@ -1466,20 +1329,20 @@ impl App {
             if device.pad() {
                 let accept = device.labels()[0];
                 if self.setting == address && ui.ctx().wants_keyboard_input() {
-                    ui.label(format!("Enter an address with a keyboard and press {accept} to connect."));
+                    ui.label(format!("Enter a local folder and press {accept} to open it."));
                 } else {
                     ui.label(format!(
-                        "Use the D-pad or left stick to choose a source. Press {accept} to select it or edit the address."
+                        "Use the D-pad or left stick to choose a source. Press {accept} to select it or edit the folder."
                     ));
                 }
             } else {
                 ui.label(
-                    "Enter an SSH alias, user@host or a local folder. Leave blank for the local library.",
+                    "Open a local archive folder or choose a library below.",
                 );
             }
             ui.horizontal(|ui| {
                 ui.set_min_height(32.);
-                let r = input_box(ui, &mut self.address, "SSH alias or user@host", 114.);
+                let r = input_box(ui, &mut self.address, "Local folder", 114.);
                 if r.clicked() {
                     self.setting = address;
                 }
@@ -1502,58 +1365,25 @@ impl App {
                         StrokeKind::Outside,
                     );
                 }
-                let label = title("Connect", 17.).color(if selected { GOLD } else { PAPER });
+                let label = title("Open", 17.).color(if selected { GOLD } else { PAPER });
                 connect = ui.button(label).clicked()
                     || (selected && input.accept && !edit)
                     || (r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)));
             });
-            if let Some(error) = self.connection.error() {
-                ui.colored_label(RED, error);
-            }
             ui.add_space(8.);
-            let mut forget = None;
-            ui.vertical(|ui| {
-                ui.set_width(ui.available_width());
-                section(ui, "Libraries", None);
-                let servers = self.servers.0.iter().map(|host| {
-                    (host.as_str(), host.as_str(), self.src.host.as_ref() == Some(host))
-                });
-                let choices = libraries.into_iter().chain(servers);
-                for (idx, (label, value, active)) in choices.enumerate() {
-                    let server = idx.checked_sub(libraries.len());
+            ui.horizontal_wrapped(|ui| {
+                for (idx, (label, value, active)) in libraries.into_iter().enumerate() {
                     let selected = self.setting == address + idx + 1;
-                    let (row, remove) = server_row(ui, label, active, selected, server.map(|_|device.labels()[3]));
-                    if selected && moving {
-                        row.scroll_to_me(None);
-                    }
+                    let row = ui.add_sized([144.,32.], Button::new(label).selected(active));
+                    if selected && moving { row.scroll_to_me(None); row.request_focus(); }
                     if row.clicked() || (selected && input.accept) {
-                        self.address = if server.is_some() {
-                            format!("ssh://{value}")
-                        } else {
-                            value.to_string()
-                        };
+                        self.address = value.into();
                         connect = true;
-                    }
-                    if remove || (selected && input.star && !active && server.is_some()) {
-                        connect = false;
-                        forget = server;
                     }
                 }
             });
-            if let Some(idx) = forget && !self.forgetting {
-                self.confirm_forget = Some(self.servers.0[idx].clone());
-            }
-            ui.add_space(5.);
-            ui.label(small(self.src.root.display().to_string()));
-            if self.src.all_devices {
-                ui.label(small("Local and cached runs. Open each server to refresh its recordings. Favorites here apply only to this view."));
-            } else if self.src.host.is_some() {
-                ui.label(small(if self.connection.error().is_some() {
-                    "Offline · retrying every minute · use Refresh to try now"
-                } else {
-                    "Cached runs · local favorites · refreshes every 30 seconds"
-                }));
-            }
+            ui.add(Label::new(small(self.src.root.display().to_string())).truncate()).on_hover_text(self.src.root.display().to_string());
+            if self.src.all_devices {ui.label(small("Local and synced recordings. Save profiles stay on this device."));}
         });
         if connect {
             match Source::new(Some(self.address.trim())) {
@@ -1567,31 +1397,6 @@ impl App {
         let mut accept = false;
         let mut cancel = input.back;
         let device = self.controls.device;
-        if let Some(host) = self.confirm_forget.clone() {
-            Modal::new(Id::new("forget_device")).frame(paper(ctx).inner_margin(24)).show(ctx, |ui| {
-                ui.set_width(400.);
-                ui.spacing_mut().item_spacing.y = 10.;
-                ui.label(title("Forget this device?", 26.));
-                ui.label(title(&host, 19.).color(GOLD));
-                ui.label("Remove this device’s cached data and favorites from this computer. Files on the remote device stay intact.");
-                let sheet = self.texture(ui, "", device.sheet());
-                let texture = self.textures.get(&sheet).map(|t|t.id());
-                let [back, ok] = commands::confirm_buttons(ui, device, texture);
-                cancel |= back;
-                accept = ok || input.accept;
-            });
-            if cancel || accept {
-                self.confirm_forget = None;
-                if !cancel
-                    && !self.forgetting
-                    && self.src.host.as_ref() != Some(&host)
-                    && self.servers.0.contains(&host)
-                {
-                    self.request(Request::Forget(self.servers.clone(), host));
-                }
-            }
-            return;
-        }
         let Some(r) = self.confirm.clone() else {
             return;
         };
@@ -1622,13 +1427,18 @@ impl App {
             ));
         }
     }
-    pub(super) fn show(&mut self, ctx: &Context) {
-        let mut raw = self.controls.read(ctx, self.tab == Tab::Options);
-        let modal = self.confirm.is_some() || self.confirm_forget.is_some();
-        if modal {
+    pub(super) fn show(&mut self, ctx: &Context, switcher: Option<&mut dyn FnMut(&mut Ui)>) {
+        let blocked = self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
+        let mut raw = if blocked {
+            Input::default()
+        } else {
+            self.controls.read(ctx, self.tab == Tab::Options)
+        };
+        if self.confirm.is_some() {
             ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
         }
-        let help_button = self.header(ctx);
+        let modal = self.confirm.is_some() || blocked;
+        let help_button = self.header(ctx, switcher);
         let visible = self.help.update(&help_button, &mut raw, modal);
         if raw.tab != 0 {
             ctx.memory_mut(|m| m.stop_text_input());
@@ -1676,16 +1486,22 @@ impl App {
                     self.detail(ui, r, input);
                 } else {
                     ui.vertical_centered(|ui| {
-                        ui.add_space(ui.available_height() * 0.32);
-                        crest(ui);
-                        let (heading, reason) = if self.connection.error().is_some()
+                        #[cfg(windows)]
+                        if (self.src.local || self.src.all_devices)
+                            && self.tab == Tab::Runs
                             && self.records.is_empty()
                         {
-                            (
-                                "Offline",
-                                "No cached library yet. Buddy will try again every minute.",
-                            )
-                        } else if self.pending != 0 && self.connection.error().is_none() {
+                            ui.label(title("Run History", 28.));
+                            ui.label(small(
+                                "Open All Devices in Settings or start recording here.",
+                            ));
+                            ui.add_space(12.);
+                            self.integration.panel(ui, true);
+                            return;
+                        }
+                        ui.add_space(ui.available_height() * 0.32);
+                        crest(ui);
+                        let (heading, reason) = if self.pending != 0 {
                             (
                                 "Opening the archives…",
                                 "Reading the library in the background.",

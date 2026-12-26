@@ -55,6 +55,11 @@ fn check(path: &Path, config: Option<&Path>, expected: &str) -> io::Result<()> {
 }
 
 #[cfg(any(windows, target_os = "linux"))]
+pub(crate) fn verified(path: &Path) -> io::Result<bool> {
+    Ok(fingerprint(path)? == GAME_BUILD)
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 pub(super) fn require_supported(path: &Path) -> io::Result<()> {
     let config = if cfg!(test) {
         None
