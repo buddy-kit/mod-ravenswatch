@@ -8,8 +8,8 @@ build = "packaging/windows/build-resource.rs"
 [features]
 windows-gui = ["desktop"]
 report-index = []
-buddy-plugin-ui = ["desktop", "dep:buddy-plugin-api"]
-desktop = ["dep:sha2","dep:eframe", "dep:libloading", "dep:objc2-game-controller"]
+buddy-plugin-ui = ["desktop", "dep:buddy-plugin-api", "dep:buddy-net", "dep:tokio", "dep:anyhow"]
+desktop = ["dep:eframe", "dep:libloading", "dep:objc2-game-controller"]
 
 [dependencies]
 eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"], optional = true }
@@ -22,7 +22,6 @@ serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 fontdue = "0.9"
 bcdec_rs = "0.2.1"
-sha2 = { version = "0.10.9", optional = true }
 memchr = "2"
 
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
@@ -46,6 +45,9 @@ x11rb = { version = "0.13", features = ["shape"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 buddy-plugin-api = { path = "../Buddy/rust/plugin-api", optional = true }
+buddy-net = { path = "../Buddy/rust/buddy-net", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"], optional = true }
+anyhow = { version = "1", optional = true }
 zstd = "0.13"
 signal-hook = "0.3"
 
@@ -61,4 +63,5 @@ objc2-game-controller = { version = "0.3.2", optional = true, default-features =
 ] }
 
 [dev-dependencies]
+sha2 = "0.10.9"
 tempfile = "3"
