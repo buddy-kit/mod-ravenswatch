@@ -115,7 +115,7 @@ impl Action {
             Sections | Devices => (
                 if self == Sections { "Settings tabs" } else { "Devices" },
                 device.bumpers(),
-                if pad { &[6, 7] } else { &[] },
+                if pad { &[6, 7] } else { &[12, 13] },
             ),
             Apply => ("Apply", x, if pad { &[2] } else { &[0] }),
             Latest => ("Latest event", a, if pad { &[0] } else { &[17] }),
@@ -234,7 +234,15 @@ fn shoulder_prompts_match_controller_sheets() {
         assert_eq!(Sections.prompt(device, false).2, &[6, 7]);
         assert_eq!(Pages.prompt(device, false).2, &[4, 5]);
     }
-    assert!(Sections.prompt(Device::Keys, false).2.is_empty());
+}
+
+#[test]
+fn keyboard_page_keys_use_the_game_sheet_for_tabs_and_devices() {
+    for action in [Sections, Devices] {
+        let (_, fallback, cells) = action.prompt(Device::Keys, false);
+        assert_eq!(fallback, "PgUp / PgDn");
+        assert_eq!(cells, &[12, 13]);
+    }
 }
 
 fn keycaps(
