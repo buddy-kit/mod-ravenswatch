@@ -167,6 +167,8 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
             self.assertTrue((active / "buddy-window.json").is_file())
             self.assertEqual((active / "buddy-icon.png").read_bytes(),
                              (self.app / "artwork/icon.png").read_bytes())
+            for resource in ("buddy-theme.css", "buddy-heading.ttf"):
+                self.assertEqual((active / resource).read_bytes(), (PACKAGE / resource).read_bytes())
             layer = json.loads((active / "vulkan/buddy.json").read_text())["layer"]
             self.assertEqual(layer["enable_environment"], {"BUDDY_VULKAN": "1"})
             self.assertTrue((active / "vulkan" / layer["library_path"]).is_file())
