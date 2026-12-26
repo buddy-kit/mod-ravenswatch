@@ -1,17 +1,28 @@
 use super::*;
 use crate::bridge::preferences::Preferences;
 
-fn limit(value: u8, step: i32) -> u8 {
-    let options = [0, 5, 20, 50];
+use crate::library::Archive;
+
+fn limits(id: usize) -> &'static [u8] {
+    if id == 2 {
+        Archive::Runs
+    } else {
+        Archive::Saves
+    }
+    .limits()
+}
+
+fn limit(id: usize, value: u8, step: i32) -> u8 {
+    let options = limits(id);
     let i = options.iter().position(|v| *v == value).unwrap_or_default();
-    options[(i as i32 + step).rem_euclid(4) as usize]
+    options[(i as i32 + step).rem_euclid(options.len() as i32) as usize]
 }
 fn change(draft: &mut Preferences, index: usize, step: i32) {
     match index {
         0 => draft.hide_overlay = !draft.hide_overlay,
         1 => draft.backup_saves = !draft.backup_saves,
-        2 => draft.keep_runs = limit(draft.keep_runs, step),
-        3 => draft.keep_saves = limit(draft.keep_saves, step),
+        2 => draft.keep_runs = limit(index, draft.keep_runs, step),
+        3 => draft.keep_saves = limit(index, draft.keep_saves, step),
         4 => {
             draft.screenshots = match (draft.screenshots, step > 0) {
                 (None, true) | (Some(false), false) => Some(true),
@@ -42,18 +53,25 @@ impl App {
             return;
         }
         let offset = usize::from(self.editor.remote.is_some());
-        let device = self.editor.remote.as_ref()
-            .and_then(|id| self.device_names.get(id)).unwrap_or(&self.local_device_name).clone();
+        let device = self
+            .editor
+            .remote
+            .as_ref()
+            .and_then(|id| self.device_names.get(id))
+            .unwrap_or(&self.local_device_name)
+            .clone();
         ui.horizontal(|ui| {
             ui.label(title("Buddy Bridge", 28.));
             if self.editor.busy {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(
-                        small(if self.editor.saved.is_some_and(|s| s != self.editor.draft) {
-                            "Saving…"
-                        } else {
-                            "Loading…"
-                        })
+                        small(
+                            if self.editor.saved.is_some_and(|s| s != self.editor.draft) {
+                                "Saving…"
+                            } else {
+                                "Loading…"
+                            },
+                        )
                         .color(GOLD),
                     );
                 });
@@ -142,7 +160,8 @@ impl App {
                 .response
                 .rect
                 .height();
-            let id = focus.unwrap_or(order[self.setting.saturating_sub(offset).min(order.len() - 1)]);
+            let id =
+                focus.unwrap_or(order[self.setting.saturating_sub(offset).min(order.len() - 1)]);
             if split {
                 ui.add_space(6.);
                 ui.vertical(|ui| {
@@ -159,7 +178,9 @@ impl App {
         }
         if self.editor.read_only {
             if self.editor.saved.is_some() {
-                ui.label(small("Read only · Choose Allow edits in Connections on the gaming device."));
+                ui.label(small(
+                    "Read only · Choose Allow edits in Connections on the gaming device.",
+                ));
             }
             return;
         }
@@ -440,24 +461,138 @@ fn setting_row(
     editable: bool,
 ) -> (Response, i32) {
     let on = |v| if v { "On" } else { "Off" };
-    let limit = |n| {
-        if n == 0 {
-            "Unlimited".to_string()
-        } else {
-            format!("Last {n}")
-        }
-    };
+    if draft.is_some() && matches!(id, 2 | 3) {
+        let value = draft.map(|d| if id == 2 { d.keep_runs } else { d.keep_saves });
+        return choices(ui, id, value, selected, editable);
+    }
     let value = draft.map_or_else(
         || "…".to_string(),
         |draft| match id {
             0 => on(!draft.hide_overlay).to_string(),
             1 => on(draft.backup_saves).to_string(),
-            2 => limit(draft.keep_runs),
-            3 => limit(draft.keep_saves),
             _ => draft.screenshots.map_or("Auto", on).to_string(),
         },
     );
     value_row(ui, HELP[id].0, value, selected, editable)
+}
+
+// Keep one focus stop even when every value is visible.
+fn choices(
+    ui: &mut Ui,
+    id: usize,
+    value: Option<u8>,
+    selected: bool,
+    editable: bool,
+) -> (Response, i32) {
+    let options = limits(id);
+    let current = value.and_then(|v| options.iter().position(|&n| n == v));
+    let legacy = value.filter(|_| current.is_none());
+    let width = ui.available_width();
+    let stacked = width < 360. || legacy.is_some();
+    let height = if stacked {
+        68.
+    } else if compact(ui.ctx()) {
+        38.
+    } else {
+        48.
+    };
+    let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let p = ui.painter();
+    row_background(p, r, selected, response.hovered());
+    let label = match legacy {
+        Some(n) => format!(
+            "{} · {}",
+            HELP[id].0,
+            if n == 0 {
+                "Unlimited".into()
+            } else {
+                n.to_string()
+            }
+        ),
+        None => HELP[id].0.to_owned(),
+    };
+    let at = if stacked {
+        r.left_top() + vec2(12., 16.)
+    } else {
+        r.left_center() + vec2(12., 0.)
+    };
+    p.text(
+        at,
+        Align2::LEFT_CENTER,
+        label,
+        face(if width < 410. { 16. } else { 18. }),
+        if selected { GOLD } else { PAPER },
+    );
+    let w = if stacked {
+        width - 16.
+    } else {
+        (width - 134.).min(248.)
+    };
+    let strip = Rect::from_min_size(
+        pos2(
+            r.right() - 8. - w,
+            if stacked {
+                r.bottom() - 36.
+            } else {
+                r.center().y - 16.
+            },
+        ),
+        vec2(w, 32.),
+    );
+    p.rect_filled(strip, 4., BG);
+    let mut x = strip.left();
+    let extra = if options.contains(&0) { 42. } else { 0. };
+    let mut step = 0;
+    for (i, &n) in options.iter().enumerate() {
+        let cell_width = (w - extra) / options.len() as f32 + if n == 0 { extra } else { 0. };
+        let cell = Rect::from_min_size(pos2(x, strip.top()), vec2(cell_width, strip.height()));
+        x += cell_width;
+        let active = Some(i) == current;
+        let hover = editable && response.hover_pos().is_some_and(|p| cell.contains(p));
+        if active || hover {
+            p.rect_filled(cell.shrink(2.), 3., if active { EDGE } else { INK });
+        }
+        let text = if n == 0 {
+            "Unlimited".into()
+        } else {
+            n.to_string()
+        };
+        p.text(
+            cell.center(),
+            Align2::CENTER_CENTER,
+            text,
+            FontId::proportional(14.),
+            if active {
+                GOLD
+            } else if editable {
+                PAPER
+            } else {
+                DUST
+            },
+        );
+        if editable
+            && response.clicked()
+            && response
+                .interact_pointer_pos()
+                .is_some_and(|p| cell.contains(p))
+        {
+            step = i as i32 - current.unwrap_or(0) as i32;
+            if current.is_none() && step == 0 {
+                step = options.len() as i32;
+            }
+        }
+    }
+    (response, step)
+}
+
+fn row_background(p: &Painter, r: Rect, selected: bool, hovered: bool) {
+    if selected {
+        p.rect_filled(r, 4., Color32::from_rgb(70, 49, 35));
+        p.rect_stroke(r, 4., Stroke::new(1_f32, GOLD), StrokeKind::Inside);
+        diamond(p, r.left_center(), 4., GOLD, GOLD);
+    } else if hovered {
+        p.rect_filled(r, 4., INK);
+    }
 }
 
 pub(super) fn value_row(
@@ -475,13 +610,7 @@ pub(super) fn value_row(
         Sense::click(),
     );
     let p = ui.painter();
-    if selected {
-        p.rect_filled(r, 4., Color32::from_rgb(70, 49, 35));
-        p.rect_stroke(r, 4., Stroke::new(1_f32, GOLD), StrokeKind::Inside);
-        diamond(p, r.left_center(), 4., GOLD, GOLD);
-    } else if response.hovered() {
-        p.rect_filled(r, 4., INK);
-    }
+    row_background(p, r, selected, response.hovered());
     let color = if selected { GOLD } else { PAPER };
     let width = (r.width() * 0.42).clamp(120., 184.);
     let start = r.right() - width;
@@ -535,13 +664,13 @@ fn controller_cycles_all_bridge_values_without_applying() {
     let mut p = Preferences::default();
     change(&mut p, 0, 1);
     change(&mut p, 1, 1);
-    assert!(p.hide_overlay && p.backup_saves);
-    for n in [5, 20, 50, 0] {
+    assert!(p.hide_overlay && !p.backup_saves);
+    for n in [10, 50, 100, 0] {
         change(&mut p, 2, 1);
         assert_eq!(p.keep_runs, n);
     }
     change(&mut p, 3, -1);
-    assert_eq!(p.keep_saves, 50);
+    assert_eq!(p.keep_saves, 20);
     for v in [Some(true), Some(false), None] {
         change(&mut p, 4, 1);
         assert_eq!(p.screenshots, v);

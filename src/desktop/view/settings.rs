@@ -90,7 +90,7 @@ impl App {
                     for (i, (name, value)) in [
                         ("Interface scale", format!("{}%", prefs.percent())),
                         (
-                            "Preview releases",
+                            "Include beta versions",
                             if prefs.prerelease { "On" } else { "Off" }.into(),
                         ),
                     ]
@@ -121,9 +121,11 @@ impl App {
                             buddy_plugin_api::update_general(ui.ctx(), prefs);
                         }
                     }
-                    ui.label(small(
-                        "Scale adapts to fit the window. Preview releases include early builds.",
-                    ));
+                    ui.label(small(match self.setting {
+                        0 => "Adjust text and controls. Buddy scales down to fit smaller windows.",
+                        1 => "Show early plugin builds alongside stable releases in Manage games.",
+                        _ => "Install, update or switch game plugins.",
+                    }));
                     ui.add_space(12.);
                 }
                 let selected = self.setting == games;
