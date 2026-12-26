@@ -169,6 +169,7 @@ fn cycling_settings_keeps_each_focus_and_unapplied_edits() {
             root: tmp.0.clone(),
             local: true,
             all_devices: false,
+            peer: None,
         },
         None,
         Default::default(),

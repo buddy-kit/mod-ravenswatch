@@ -624,6 +624,7 @@ mod tests {
                 root: tmp.0.clone(),
                 local: true,
                 all_devices: false,
+                peer: None,
             },
             None,
             Default::default(),

@@ -9,6 +9,8 @@ mod build;
 mod challenges;
 mod commands;
 mod header;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+mod picker;
 pub(super) use header::Help;
 mod settings;
 pub(super) use settings::Section;
@@ -1016,6 +1018,7 @@ fn settings_cards_share_one_column_at_handheld_and_wide_sizes() {
             root: tmp.0.clone(),
             local: true,
             all_devices: false,
+            peer: None,
         },
         None,
         super::input::Controls::default(),
@@ -1069,6 +1072,7 @@ fn settings_mouse_only_changes_values_at_the_arrows() {
             root: tmp.0.clone(),
             local: true,
             all_devices: false,
+            peer: None,
         },
         None,
         super::input::Controls::default(),
@@ -1162,6 +1166,7 @@ fn screenshot_copies_require_explicit_device_apply() {
             root: tmp.0.clone(),
             local: true,
             all_devices: false,
+            peer: None,
         },
         None,
         super::input::Controls::default(),
@@ -1300,16 +1305,26 @@ impl App {
         }
     }
 
+    fn libraries(&self) -> Vec<(String, String, bool)> {
+        let mut rows = vec![("All Devices".into(), ALL_DEVICES.into(), self.src.combined())];
+        if !cfg!(target_os = "macos") {
+            rows.push((self.local_device_name.clone(), String::new(), self.src.local));
+        }
+        let mut peers: Vec<_> = self.sources.iter().filter_map(|id| {
+            let name = self.device_names.get(id)?;
+            let label = if self.device_names.values().filter(|n| *n == name).count() > 1
+                || name == &self.local_device_name || name == "All Devices" {
+                format!("{name} · {}", id.get(..8).unwrap_or(id))
+            } else { name.clone() };
+            Some((label, format!("peer://{id}"), self.src.peer.as_ref() == Some(id)))
+        }).collect();
+        peers.sort_by_cached_key(|row| row.0.to_lowercase());
+        rows.extend(peers);
+        rows
+    }
+
     fn connections(&mut self, ui: &mut Ui, input: &Input, pairing: bool) {
-        let local = if cfg!(target_os = "macos") {
-            "This Mac"
-        } else {
-            "This device"
-        };
-        let libraries = [
-            (local, "", self.src.local),
-            ("All Devices", ALL_DEVICES, self.src.all_devices),
-        ];
+        let libraries = self.libraries();
         let moving = input.step != 0 || input.row != 0;
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         let address = if pairing {
@@ -1386,18 +1401,20 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 for (idx, (label, value, active)) in libraries.into_iter().enumerate() {
                     let selected = self.setting == address + idx + 1;
-                    let row = ui.add_sized([144.,32.], Button::new(label).selected(active));
+                    let row = ui.add_sized([144.,32.], Button::new(label.clone()).truncate().selected(active)).on_hover_text(label);
                     if selected {
                         if moving { row.scroll_to_me(None); }
                         ui.painter().rect_stroke(row.rect, 3., Stroke::new(1.0_f32, GOLD), StrokeKind::Outside);
                     }
                     if row.clicked() || (selected && input.accept) {
-                        self.address = value.into();
+                        self.address = value;
                         connect = true;
                     }
                 }
             });
-            ui.add(Label::new(small(self.src.root.display().to_string())).truncate()).on_hover_text(self.src.root.display().to_string());
+            if !self.src.all_devices {
+                ui.add(Label::new(small(self.src.root.display().to_string())).truncate()).on_hover_text(self.src.root.display().to_string());
+            }
             if self.src.all_devices {ui.label(small("Runs and saved chapters from paired devices. Restore on the original device."));}
         });
         if connect {
@@ -1459,7 +1476,7 @@ impl App {
         } if modifiers.command))){
             self.tab(Tab::Options);
         }
-        let help_button = self.header(ctx, switcher);
+        let help_button = self.header(ctx, switcher, &mut raw);
         let visible = self.help.update(&help_button, &mut raw, modal);
         if raw.tab != 0 {
             ctx.memory_mut(|m| m.stop_text_input());

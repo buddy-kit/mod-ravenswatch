@@ -1069,6 +1069,7 @@ pub struct Index {
     grouped: Option<Vec<Arc<Run>>>,
     aliases: chapters::devices::Aliases,
     all_devices: bool,
+    peer: Option<String>,
 }
 impl Index {
     pub fn new(all_devices: bool) -> Self {
@@ -1076,6 +1077,11 @@ impl Index {
             all_devices,
             ..Default::default()
         }
+    }
+
+    #[cfg(feature = "desktop")]
+    pub fn for_source(src: &super::source::Source) -> Self {
+        Self { peer: src.peer.clone(), ..Self::new(src.all_devices) }
     }
 
     pub fn verified(&self, path: &Path) -> bool {
@@ -1122,7 +1128,10 @@ impl Index {
     }
 
     pub fn scan(&mut self, root: &Path) -> Result<Vec<Arc<Run>>> {
-        let mut paths = super::source::review_files(root, self.all_devices)?;
+        let mut paths = match self.peer.as_deref() {
+            Some(id) => super::source::peer_files(root, id)?,
+            None => super::source::review_files(root, self.all_devices)?,
+        };
         if self.all_devices {
             self.aliases.prune(&mut paths);
         }
