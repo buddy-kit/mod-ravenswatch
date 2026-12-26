@@ -1312,10 +1312,11 @@ impl App {
         ui.add_space(8.);
         if rows > 0 {
             let selected = self.setting == rows;
-            let name = if self.editor.devices {
-                "Hide libraries"
-            } else {
-                "Manage libraries"
+            let name = match (self.editor.devices, cfg!(feature = "buddy-plugin-ui")) {
+                (false, true) => "Device sync & libraries",
+                (true, true) => "Hide device sync & libraries",
+                (false, false) => "Manage libraries",
+                (true, false) => "Hide libraries",
             };
             let button = ui.button(title(name, 17.).color(if selected { GOLD } else { DUST }));
             if selected && (moving || input.back) {
