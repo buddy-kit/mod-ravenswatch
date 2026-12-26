@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- **CLI** — Include paired devices in default replay audits alongside local runs and older caches.
+
 - **Installer** — The SteamOS launcher follows Buddy plugin updates and rollbacks. If the plugin is missing, Steam still opens the game without Buddy.
 
 ## [0.5.0] - 2026-12-27
