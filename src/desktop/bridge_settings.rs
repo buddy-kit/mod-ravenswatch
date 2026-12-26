@@ -45,6 +45,9 @@ pub(super) struct Editor {
     pub task: Option<std::thread::JoinHandle<anyhow::Result<crate::peers::settings::Response>>>,
     #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
     pub screenshots: bool,
+    #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+    pub overlay_controls: bool,
+    pub vulkan: bool,
     pub runtime: Runtime,
     pub checked: Option<web_time::Instant>,
     pub compatibility: Option<&'static str>,
@@ -152,5 +155,17 @@ impl Source {
             status.text = "No active Bridge session".into();
         }
         Ok(status)
+    }
+}
+
+#[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+impl Editor {
+    pub fn remote_rows(&self) -> usize {
+        match (self.screenshots, self.overlay_controls) {
+            (true, true) => 9,
+            (false, true) => 7,
+            (true, false) => 5,
+            (false, false) => 4,
+        }
     }
 }

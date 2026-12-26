@@ -32,7 +32,7 @@ impl App {
             } else {
                 "Waiting for a paired gaming device. Keep Buddy open on both devices."
             }));
-            self.bridge_panel(ui, input, 5);
+            self.bridge_panel(ui, input, 9);
             return;
         }
         let current = self
@@ -47,7 +47,7 @@ impl App {
             .get(id)
             .cloned()
             .unwrap_or_else(|| "New device".into());
-        let rows = if self.editor.screenshots { 5 } else { 4 };
+        let rows = self.editor.remote_rows();
         self.setting = self
             .setting
             .saturating_add_signed(input.row as isize)
@@ -83,6 +83,7 @@ impl App {
             self.editor = Default::default();
             self.editor.remote = target;
             self.editor.screenshots = true;
+            self.editor.overlay_controls = true;
             self.setting = 0;
         }
         if let Some(task) = self.editor.task.take_if(|t| t.is_finished()) {
@@ -96,11 +97,15 @@ impl App {
                     settings,
                     writable,
                     screenshots,
+                    overlay_controls,
+                    vulkan,
                 }) => {
                     self.editor.saved = Some(settings);
                     self.editor.draft = settings;
                     self.editor.read_only = !writable;
                     self.editor.screenshots = screenshots;
+                    self.editor.overlay_controls = overlay_controls;
+                    self.editor.vulkan = vulkan;
                 }
                 Some(Response::Conflict) => {
                     self.editor.error =
@@ -120,7 +125,9 @@ impl App {
         }
         if !self.editor.busy
             && !dirty
-            && (self.editor.saved.is_none() || self.editor.read_only || self.editor.checked.is_none())
+            && (self.editor.saved.is_none()
+                || self.editor.read_only
+                || self.editor.checked.is_none())
             && self
                 .editor
                 .checked
@@ -131,7 +138,7 @@ impl App {
         if self.editor.busy {
             ui.ctx().request_repaint_after(Duration::from_millis(150));
         }
-        let rows = if self.editor.screenshots { 5 } else { 4 };
+        let rows = self.editor.remote_rows();
         self.setting = self.setting.min(rows);
         self.bridge_panel(ui, input, rows);
     }
