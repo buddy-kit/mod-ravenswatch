@@ -12,6 +12,8 @@
 
 ### Changed
 
+- **Desktop** — Open fullscreen in SteamOS Gaming Mode and size the interface for the actual display.
+
 - **Installer** — Keep Steam open during SteamOS setup. Buddy verifies launch options through Steam when available and offers a copyable command otherwise.
 
 - **Desktop** — Buddy opens the last game directly in one window. Return from Settings without losing the selected run, timeline position or search.
