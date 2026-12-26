@@ -7,8 +7,10 @@ import sys
 
 
 def cargo(*args):
-    return subprocess.check_output(["cargo", *args, "--locked", "--offline",
-                                    "--features", os.environ.get("RAVEN_PACKAGE_FEATURES", "desktop")], text=True)
+    manifest = os.environ.get("BUDDY_HOST_MANIFEST")
+    options = (["--manifest-path", manifest] if manifest else
+               ["--features", os.environ.get("RAVEN_PACKAGE_FEATURES", "desktop")])
+    return subprocess.check_output(["cargo", *args, "--locked", "--offline", *options], text=True)
 
 
 def licenses(package):
@@ -27,6 +29,9 @@ def licenses(package):
                 files.extend(Path("packaging/licenses").glob(name + "*.txt"))
         if package["name"] == "dispatch":
             files.append(Path("packaging/licenses/objc2.txt"))
+    # Some dual-licensed crates ship only an SPDX declaration.
+    if not files and package["license"] in ("MIT OR Apache-2.0", "Apache-2.0 OR MIT"):
+        files.append(Path("packaging/licenses/Apache-2.0.txt"))
     if not files:
         raise SystemExit(f"Review missing notices for {package['name']}")
     return sorted(files)
