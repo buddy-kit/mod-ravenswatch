@@ -43,6 +43,8 @@ def build(target: str, stage: Path) -> None:
     subprocess.run([sys.executable, str(ROOT / "packaging/notices.py"), target,
                     str(licenses / "ThirdPartyNotices.txt")], cwd=ROOT, check=True,
                    env={**os.environ, "RAVEN_PACKAGE_FEATURES": meta["cargo"]["features"]})
+    icon = "app-icon-macos.png" if target.endswith("-apple-darwin") else "app-icon.png"
+    shutil.copy2(ROOT / "data" / icon, stage / "buddy-icon.png")
     for name in ("README.md", "CHANGELOG.md", "buddy-window.json"):
         shutil.copy2(ROOT / name, stage / name)
 

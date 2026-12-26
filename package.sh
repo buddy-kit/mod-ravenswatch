@@ -100,6 +100,7 @@ with tarfile.open(out / sys.argv[2], 'w:gz') as archive:
     info.size = len(manifest)
     archive.addfile(info, io.BytesIO(manifest))
     archive.add("buddy-window.json", filter=public)
+    archive.add("data/app-icon.png", arcname="buddy-icon.png", filter=public)
     for notice in ("ThirdPartyNotices.txt", "HostNotices.txt"):
         archive.add(out / notice, arcname="licenses/" + notice, filter=public)
     archive.add('data/germania-one/OFL.txt', arcname='licenses/GermaniaOne-OFL.txt', filter=public)

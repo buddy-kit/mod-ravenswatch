@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Desktop** — Buddy shows the golden raven while Ravenswatch is active, including in the macOS Dock. The window title changes to Buddy · Ravenswatch.
+
 - **Desktop** — Reuse trusted Buddy devices without another pairing code. Enable Ravenswatch sync on both devices. Each game keeps separate sharing and editing permissions. Forget removes the device across participating games on this computer.
 
 - **Desktop** — Choose a device in Run History or Saved Games with either bumper, Page Up or Page Down, or the header menu. Buddy remembers the choice and keeps synced libraries available offline. All Devices still joins chapters across devices.
