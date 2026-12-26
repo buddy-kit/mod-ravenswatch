@@ -1,4 +1,5 @@
 //! Temporary native adapter until the Buddy host exposes recording RPC.
+pub(crate) mod settings;
 pub(crate) mod catalog;
 use crate::plugin;
 use anyhow::{Result, anyhow, bail, ensure};
@@ -10,7 +11,7 @@ use std::path::Path;
 pub(crate) fn replica() -> Result<Replica> {
     let root = plugin::data_root().map_err(|e| anyhow!("{e}"))?;
     Ok(
-        Replica::new(root.join("recording-peers"), library(&root)).with_catalog(
+        Replica::new(root.join("recording-peers"), library(&root)).with_service(&settings::SERVICE).with_catalog(
             buddy_net::replica::Catalog {
                 export: catalog::export,
                 validate: catalog::validate,

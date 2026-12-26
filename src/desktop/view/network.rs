@@ -7,8 +7,9 @@ use std::{collections::BTreeSet, thread::JoinHandle, time::Duration};
 pub(in crate::desktop) struct Network {
     loaded: bool,
     readers: BTreeSet<String>,
-    paired: BTreeSet<String>,
+    pub(super) paired: BTreeSet<String>,
     confirmed: BTreeSet<String>,
+    editors: BTreeSet<String>,
     checked: Option<Instant>,
     editing: bool,
     following: BTreeSet<String>,
@@ -34,6 +35,7 @@ impl Network {
                 self.readers = peer.readers();
                 self.paired = peer.paired();
                 self.confirmed = peer.confirmed_pairs();
+                self.editors = peer.settings_editors();
                 self.following = peer.followed();
             }
             Err(e) => self.message = e.to_string(),
@@ -43,7 +45,7 @@ impl Network {
         5 + self
             .readers
             .union(&self.following)
-            .map(|id| if self.paired.contains(id) { 2 } else { 3 })
+            .map(|id| if self.paired.contains(id) && cfg!(target_os = "macos") { 2 } else { 3 })
             .sum::<usize>()
     }
     fn reset_target(&mut self) {
@@ -226,11 +228,35 @@ impl App {
                     if !net.paired.contains(id) && action(ui, input, selected == idx + 1, "Pair both ways") {
                         upgrade = Some(id.clone());
                     }
+                    let can_manage = !cfg!(target_os = "macos") && net.paired.contains(id);
+                    if can_manage {
+                        let key = format!("edit-{id}");
+                        let confirm_edit = net.confirm.as_ref() == Some(&key);
+                        let enabled = net.editors.contains(id);
+                        let label = if enabled { "Revoke edits" } else if confirm_edit { "Confirm edits" } else { "Allow edits" };
+                        if action(ui, input, selected == idx + 1, label) {
+                            if !net.confirmed.contains(id) {
+                                net.message = "Finish pairing first.".into();
+                            } else if enabled || confirm_edit {
+                                net.confirm = None;
+                                net.message = match crate::peers::replica().and_then(|p| p.allow_settings(id, !enabled)) {
+                                    Ok(()) => {
+                                        if enabled { net.editors.remove(id); } else { net.editors.insert(id.clone()); }
+                                        if enabled { "Remote edits disabled." } else { "Remote edits enabled." }.into()
+                                    }
+                                    Err(e) => e.to_string(),
+                                };
+                            } else {
+                                net.confirm = Some(key);
+                                net.message = format!("Allow {name} to change this device’s overlay, backups and retention limits?");
+                            }
+                        }
+                    }
                     let confirm = net.confirm.as_ref().is_some_and(|key| key == id);
                     if action(
                         ui,
                         input,
-                        selected == idx + 1 + usize::from(!net.paired.contains(id)),
+                        selected == idx + 1 + usize::from(can_manage || !net.paired.contains(id)),
                         if confirm { "Confirm forget" } else { "Forget" },
                     ) {
                         if confirm {
@@ -241,7 +267,7 @@ impl App {
                         }
                     }
                 });
-                idx += if net.paired.contains(id) { 2 } else { 3 };
+                idx += if net.paired.contains(id) && cfg!(target_os = "macos") { 2 } else { 3 };
             }
             if !net.paired.is_subset(&net.confirmed) {
                 ui.label(small("Pending · Enter this device’s code on the other device. Keep Buddy open on both until synced.").color(GOLD));

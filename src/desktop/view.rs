@@ -3,6 +3,8 @@ mod network;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub(super) use network::Network;
 mod bridge;
+#[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+mod remote;
 mod build;
 mod challenges;
 mod commands;
@@ -249,6 +251,8 @@ impl App {
                 self.starred = false;
             }
             self.tab = tab;
+            #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+            if tab == Tab::Options { self.editor.checked = None; }
             if tab == Tab::Options && self.src.configurable() && !self.editor.busy
                 && !self.editor.saved.is_some_and(|p| p != self.editor.draft) {
                 self.editor = Default::default();
@@ -1241,6 +1245,15 @@ impl App {
             Section::Connections => return self.connections(ui, input, true),
             Section::Game => {}
         }
+        #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+        return self.remote_bridge(ui, input);
+
+        #[cfg(not(all(feature = "buddy-plugin-ui", target_os = "macos")))]
+        self.local_bridge(ui, input);
+    }
+
+    #[cfg(not(all(feature = "buddy-plugin-ui", target_os = "macos")))]
+    fn local_bridge(&mut self, ui: &mut Ui, input: &Input) {
         let fields = self.bridge_rows();
         if fields == 0 {
             ui.label(small("Configure the overlay and backups on the gaming device. Choose where to read Ravenswatch runs here."));

@@ -24,6 +24,7 @@ fn change(draft: &mut Preferences, index: usize, step: i32) {
 }
 
 impl App {
+    #[cfg(not(all(feature = "buddy-plugin-ui", target_os = "macos")))]
     pub(super) fn bridge_rows(&self) -> usize {
         if !self.src.configurable() {
             0
@@ -40,13 +41,15 @@ impl App {
             ));
             return;
         }
-        let device = self.local_device_name.clone();
+        let offset = usize::from(self.editor.remote.is_some());
+        let device = self.editor.remote.as_ref()
+            .and_then(|id| self.device_names.get(id)).unwrap_or(&self.local_device_name).clone();
         ui.horizontal(|ui| {
             ui.label(title("Buddy Bridge", 28.));
             if self.editor.busy {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(
-                        small(if self.editor.saved.is_some() {
+                        small(if self.editor.saved.is_some_and(|s| s != self.editor.draft) {
                             "Saving…"
                         } else {
                             "Loading…"
@@ -70,7 +73,7 @@ impl App {
         if let Some(error) = &self.editor.error {
             ui.colored_label(RED, error);
         }
-        let editable = !self.editor.busy && self.editor.saved.is_some();
+        let editable = !self.editor.read_only && !self.editor.busy && self.editor.saved.is_some();
         let retry = !self.editor.busy && self.editor.saved.is_none();
         let order: &[usize] = if rows == 5 {
             &[0, 4, 1, 2, 3]
@@ -100,7 +103,7 @@ impl App {
                         section(ui, name, None);
                         for i in range {
                             let id = order[i];
-                            let selected = self.setting == i;
+                            let selected = self.setting == i + offset;
                             let (response, mouse) = setting_row(
                                 ui,
                                 id,
@@ -115,7 +118,7 @@ impl App {
                                 response.scroll_to_me(None);
                             }
                             let step = if response.clicked() {
-                                self.setting = i;
+                                self.setting = i + offset;
                                 mouse
                             } else if !selected {
                                 0
@@ -139,7 +142,7 @@ impl App {
                 .response
                 .rect
                 .height();
-            let id = focus.unwrap_or(order[self.setting.min(order.len() - 1)]);
+            let id = focus.unwrap_or(order[self.setting.saturating_sub(offset).min(order.len() - 1)]);
             if split {
                 ui.add_space(6.);
                 ui.vertical(|ui| {
@@ -153,6 +156,10 @@ impl App {
                 ui.set_min_width(ui.available_width());
                 ui.label(small(HELP[group.inner].1).color(PAPER));
             });
+        }
+        if self.editor.read_only && self.editor.saved.is_some() {
+            ui.label(small("Read only · Choose Allow edits in Connections on the gaming device."));
+            return;
         }
         let dirty = editable && Some(self.editor.draft) != self.editor.saved;
         let shortcut = self.controls.device.labels()[2];
@@ -198,6 +205,11 @@ impl App {
             },
         );
         if apply {
+            #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+            if self.editor.remote.is_some() {
+                self.fetch_settings(dirty);
+                return;
+            }
             self.request(Request::Bridge(dirty.then_some(self.editor.draft)));
         }
     }
