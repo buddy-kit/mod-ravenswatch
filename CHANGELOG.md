@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- **Desktop** — Distinguish devices with matching names even on narrow screens and keep a single selection when switching between mouse and controller.
+
 - **CLI** — Include paired devices in default replay audits alongside local runs and older caches.
 
 - **Installer** — The SteamOS launcher follows Buddy plugin updates and rollbacks. If the plugin is missing, Steam still opens the game without Buddy.

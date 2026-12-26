@@ -106,7 +106,14 @@ impl App {
                             if (opening || movement != 0) && i == index {
                                 response.scroll_to_me(None);
                             }
-                            if i == index || response.hovered() {
+                            if movement == 0
+                                && pick.is_none()
+                                && response.hovered()
+                                && ui.input(|state| state.pointer.delta() != Vec2::ZERO)
+                            {
+                                index = i;
+                            }
+                            if i == index {
                                 ui.painter().rect_filled(rect, 5., EDGE);
                             }
                             if *active {
@@ -160,6 +167,20 @@ impl App {
 
 #[test]
 fn handheld_picker_keeps_navigation_inside_the_menu() {
+    for (width, height) in [
+        (760., 520.),
+        (1280., 720.),
+        (1280., 800.),
+        (1920., 1080.),
+        (2560., 1440.),
+        (3840., 2160.),
+    ] {
+        check_picker(vec2(width, height));
+    }
+}
+
+#[cfg(test)]
+fn check_picker(size: Vec2) {
     let tmp = crate::library::tests::Temp::new();
     let ctx = Context::default();
     let mut fonts = FontDefinitions::default();
@@ -189,10 +210,16 @@ fn handheld_picker_keeps_navigation_inside_the_menu() {
         !cfg!(target_os = "macos")
     );
     assert_eq!(rows.last().unwrap().1, format!("peer://{id}"));
+    let other = "b".repeat(64);
+    app.device_names.insert(other.clone(), "DINGO".into());
+    app.sources.push(other);
+    let peers = app.libraries();
+    assert!(peers.iter().any(|r| r.0 == "aaaaaaaa · Dingo"));
+    assert!(peers.iter().any(|r| r.0 == "bbbbbbbb · DINGO"));
     let frame = |app: &mut App, mut input: Input| {
         let _ = ctx.run(
             RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(760., 520.))),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                 ..Default::default()
             },
             |ctx| {
