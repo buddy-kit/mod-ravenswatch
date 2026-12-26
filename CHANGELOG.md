@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Desktop** — Pair two devices with one code. Check the requesting device’s name and ID, then accept or decline in Connections. Update both viewers before pairing.
+
 - **Installer** — The offline SteamOS installer now includes Buddy Kit, the Ravenswatch plugin and the in-game overlay. Existing recordings and backups stay in place.
 
 - **Desktop** — Pair devices with five-minute codes, name them and control replay sharing in Settings. On Mac, press ⌘, to open Settings.
