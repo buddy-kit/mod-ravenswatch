@@ -4,7 +4,7 @@
 )]
 
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-mod peers;
+use ravenswatch_buddy::peers;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]

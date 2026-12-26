@@ -1,3 +1,7 @@
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+mod network;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(super) use network::Network;
 mod bridge;
 mod build;
 mod challenges;
@@ -1250,6 +1254,11 @@ impl App {
         } else {
             address + libraries.len()
         };
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        let last = if last > rows {
+            self.network.load();
+            last + self.network.rows(ui.ctx())
+        } else { last };
         let moving = input.step != 0 || input.row != 0;
         // The device list can collapse while a controller direction is held.
         self.setting = self.setting.min(last);
@@ -1263,7 +1272,7 @@ impl App {
         if rows > fields && self.editor.runtime.active {
             self.setting = skip_running_launch(self.setting, fields, input.row);
         }
-        self.bridge_panel(ui, input, fields);
+        if fields > 0 { self.bridge_panel(ui, input, fields); }
         #[cfg(windows)]
         if self.src.local {
             let selected = self.setting == fields;
@@ -1390,6 +1399,8 @@ impl App {
             ui.add(Label::new(small(self.src.root.display().to_string())).truncate()).on_hover_text(self.src.root.display().to_string());
             if self.src.all_devices {ui.label(small("Local and synced recordings. Save profiles stay on this device."));}
         });
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        self.network_settings(ui,input,address+libraries.len()+1);
         if connect {
             match Source::new(Some(self.address.trim())) {
                 Ok(src) => self.switch(src),
@@ -1443,6 +1454,10 @@ impl App {
             ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
         }
         let modal = self.confirm.is_some() || blocked;
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        if self.can_switch() && buddy_plugin_api::window_mode(ctx).is_some() && ctx.input(|i|i.modifiers.command && i.key_pressed(Key::Comma)){
+            self.tab(Tab::Options);
+        }
         let help_button = self.header(ctx, switcher);
         let visible = self.help.update(&help_button, &mut raw, modal);
         if raw.tab != 0 {
