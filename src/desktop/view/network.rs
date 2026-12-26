@@ -325,3 +325,106 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copy_only_a_live_code_on_explicit_activation() {
+        let ctx = Context::default();
+        let mut fonts = FontDefinitions::default();
+        add_fonts(&mut fonts);
+        ctx.set_fonts(fonts);
+        let mut net = Network {
+            invite: Some(Published {
+                code: "ABCD-1234".into(),
+                expires: invites::now() + 300,
+            }),
+            ..Default::default()
+        };
+        let draw = |net: &mut Network, accept| {
+            let frame = ctx.run(Default::default(), |ctx| {
+                CentralPanel::default().show(ctx, |ui| {
+                    net.show_invite(
+                        ui,
+                        &Input {
+                            accept,
+                            ..Default::default()
+                        },
+                        true,
+                    );
+                });
+            });
+            frame
+                .platform_output
+                .commands
+                .into_iter()
+                .find_map(|cmd| match cmd {
+                    OutputCommand::CopyText(text) => Some(text),
+                    _ => None,
+                })
+        };
+        assert_eq!(draw(&mut net, false), None);
+        assert_eq!(draw(&mut net, true).as_deref(), Some("ABCD-1234"));
+        net.invite.as_mut().unwrap().expires = invites::now();
+        assert_eq!(draw(&mut net, false), None);
+        assert!(net.publishing.is_none());
+    }
+
+    #[test]
+    fn editing_a_code_discards_lookup_and_sharing_confirmation() {
+        let tmp = crate::library::tests::Temp::new();
+        let ctx = Context::default();
+        let mut fonts = FontDefinitions::default();
+        add_fonts(&mut fonts);
+        ctx.set_fonts(fonts);
+        let mut app = App::new(
+            &ctx,
+            false,
+            Source {
+                root: tmp.0.clone(),
+                local: true,
+                all_devices: false,
+            },
+            None,
+            Default::default(),
+            Default::default(),
+        );
+        app.setting = 1;
+        app.network.code = "ABCD".into();
+        let draw = |app: &mut App, events, accept| {
+            let _ = ctx.run(
+                RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    CentralPanel::default().show(ctx, |ui| {
+                        app.network_settings(
+                            ui,
+                            &Input {
+                                accept,
+                                ..Default::default()
+                            },
+                            0,
+                        )
+                    });
+                },
+            );
+        };
+        draw(&mut app, vec![], true);
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        app.network.lookup = Some(std::thread::spawn(move || {
+            let _ = rx.recv();
+            Ok("old".into())
+        }));
+        app.network.confirm = Some(("old".into(), true));
+        draw(&mut app, vec![Event::Text("1234".into())], false);
+        drop(tx);
+        assert!(app.network.lookup.is_none());
+        assert!(app.network.confirm.is_none());
+        assert!(app.network.target.is_none());
+        assert!(app.network.readers.is_empty());
+    }
+}
