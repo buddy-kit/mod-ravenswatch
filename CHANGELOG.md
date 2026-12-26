@@ -39,6 +39,8 @@ Buddy follows your own choices more reliably in co-op. Run History now shows tea
 
 ### Fixed
 
+- **Desktop** — Windows now directs players to the current launcher when another overlay is active. Removed obsolete setup instructions.
+
 - **In-game** — Restore advice for co-op rewards, shops, rerolls and dialogues. Recheck cards as they load and keep local choices working when a teammate leaves. [#131](https://github.com/pegasd/mod-ravenswatch-buddy/pull/131) [#132](https://github.com/pegasd/mod-ravenswatch-buddy/pull/132) [#134](https://github.com/pegasd/mod-ravenswatch-buddy/pull/134)
 - **Desktop + In-game** — Recognize more co-op defeats in existing recordings. Name heroes entering Death’s Door or reviving when their health confirms it, and track shared feather use separately. [#132](https://github.com/pegasd/mod-ravenswatch-buddy/pull/132) [#133](https://github.com/pegasd/mod-ravenswatch-buddy/pull/133) [#134](https://github.com/pegasd/mod-ravenswatch-buddy/pull/134)
 - **Desktop + CLI** — Recover verified purchases, talent upgrades and corpse rewards after pauses. Keep unconfirmed starting choices out of the timeline. [#132](https://github.com/pegasd/mod-ravenswatch-buddy/pull/132) [#133](https://github.com/pegasd/mod-ravenswatch-buddy/pull/133)
