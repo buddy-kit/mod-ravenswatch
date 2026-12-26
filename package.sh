@@ -72,6 +72,9 @@ elif [[ $# == 0 ]]; then
     target=x86_64-unknown-linux-gnu
     export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
     host=../Buddy/app/Cargo.toml
+    layer=../Buddy/rust/vulkan-layer/Cargo.toml
+    cargo build --locked --release --manifest-path "$layer" --target "$target"
+    BUDDY_HOST_MANIFEST="$layer" python3 packaging/notices.py "$target" "$CARGO_TARGET_DIR/VulkanNotices.txt"
     cargo build --locked --release --features desktop,buddy-plugin-ui --target "$target"
     cargo build --locked --release --manifest-path "$host" --target "$target"
     RAVEN_PACKAGE_FEATURES=desktop,buddy-plugin-ui python3 packaging/notices.py "$target" "$CARGO_TARGET_DIR/ThirdPartyNotices.txt"
@@ -96,12 +99,14 @@ manifest = json.dumps(meta).encode()
 with tarfile.open(out / sys.argv[2], 'w:gz') as archive:
     for binary in ("buddy", meta["entrypoint"]):
         archive.add(out / target / "release" / binary, arcname=binary, filter=public)
+    archive.add(out / target / "release/libdk2b_vulkan_layer.so", arcname="vulkan/libdk2b_vulkan_layer.so", filter=public)
+    archive.add("../Buddy/rust/vulkan-layer/buddy.json", arcname="vulkan/buddy.json", filter=public)
     info = tarfile.TarInfo("manifest.json")
     info.size = len(manifest)
     archive.addfile(info, io.BytesIO(manifest))
     archive.add("buddy-window.json", filter=public)
     archive.add("data/app-icon.png", arcname="buddy-icon.png", filter=public)
-    for notice in ("ThirdPartyNotices.txt", "HostNotices.txt"):
+    for notice in ("ThirdPartyNotices.txt", "HostNotices.txt", "VulkanNotices.txt"):
         archive.add(out / notice, arcname="licenses/" + notice, filter=public)
     archive.add('data/germania-one/OFL.txt', arcname='licenses/GermaniaOne-OFL.txt', filter=public)
     for path in ['README.md', 'CHANGELOG.md']:
