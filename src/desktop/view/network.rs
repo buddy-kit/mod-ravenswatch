@@ -147,6 +147,12 @@ fn action(ui: &mut Ui, input: &Input, selected: bool, label: &str) -> bool {
     response.clicked() || (selected && input.accept)
 }
 
+fn code_input(raw: &str) -> Option<String> {
+    let code = raw.trim();
+    let valid = code.bytes().enumerate().all(|(i, b)| b.is_ascii_alphanumeric() || (i == 4 && b == b'-'));
+    (valid && code.len() <= 8 + usize::from(code.contains('-'))).then(|| code.to_ascii_uppercase())
+}
+
 fn device_row(ui: &mut Ui, name: &str, mode: &str, actions: impl FnOnce(&mut Ui)) {
     let width = ui.available_width();
     let stacked = width < 670.;
@@ -158,9 +164,12 @@ fn device_row(ui: &mut Ui, name: &str, mode: &str, actions: impl FnOnce(&mut Ui)
     };
     let identity = |ui: &mut Ui| {
         let w = (column - 128.).max(60.);
-        ui.add_sized([w, 34.], Label::new(title(name, 17.).color(PAPER)).halign(Align::Min).truncate())
-            .on_hover_text(name);
-        ui.label(small(mode).color(color));
+        ui.allocate_ui_with_layout(vec2(w, 34.), Layout::left_to_right(Align::Center), |ui| {
+            ui.add(Label::new(title(name, 17.).color(PAPER)).truncate()).on_hover_text(name);
+        });
+        ui.allocate_ui_with_layout(vec2(110., 34.), Layout::left_to_right(Align::Center), |ui| {
+            ui.label(small(mode).color(color));
+        });
     };
     if stacked {
         ui.horizontal(identity);
@@ -262,7 +271,19 @@ impl App {
                 .color(GOLD),
             );
             let mut field = |ui: &mut Ui, index: usize, text: &mut String, hint: &str, width: f32| {
-                let r = ui.add_sized([width, 30.], TextEdit::singleline(text).hint_text(hint).char_limit(48));
+                let code = index == idx && !net.editing;
+                let old = code.then(|| text.clone());
+                let mut edit = TextEdit::singleline(text)
+                    .hint_text(hint)
+                    .vertical_align(Align::Center)
+                    .margin(Margin::symmetric(7, 2));
+                if !code {
+                    edit = edit.char_limit(48);
+                }
+                let r = ui.add_sized([width, 34.], edit);
+                if r.changed() && let Some(old) = old {
+                    *text = code_input(text).unwrap_or(old);
+                }
                 if begin_edit && index == idx {
                     r.scroll_to_me(None);
                     r.request_focus();
@@ -315,15 +336,22 @@ impl App {
                     self.setting = start;
                 }
             } else {
-                ui.horizontal(|ui| {
-                    let w = ui.available_width() * 0.46;
-                    if field(ui, idx, &mut net.code, "Other device’s code", w) {
+                let mut submit = false;
+                ui.horizontal_wrapped(|ui| {
+                    let w = (ui.available_width() - 318.).clamp(170., 320.);
+                    if field(ui, idx, &mut net.code, "Pairing code", 138.) {
                         net.target = None;
                         net.lookup = None;
                         net.message.clear();
                         net.confirm = None;
                     }
                     field(ui, idx + 1, &mut net.name, "Nickname (optional)", w);
+                    if net.lookup.is_some() {
+                        ui.label(small("Looking up device…"));
+                    } else {
+                        let label = if net.target.is_some() { "Confirm pairing" } else { "Pair device" };
+                        submit = action(ui, input, selected == idx + 2, label);
+                    }
                 });
                 if let Some(id) = net.target.clone() {
                     let label = self.device_names.get(&id).map(String::as_str).unwrap_or_else(|| {
@@ -336,12 +364,10 @@ impl App {
                     ui.label(small(format!(
                         "Sync live runs, history and saved chapter summaries with {label}? Profiles stay local."
                     )));
-                    if action(ui, input, selected == idx + 2, "Confirm pairing") {
+                    if submit {
                         change = Some((id, Access::Pair));
                     }
-                } else if net.lookup.is_some() {
-                    ui.label(small("Looking up device…"));
-                } else if action(ui, input, selected == idx + 2, "Pair device") {
+                } else if submit {
                     match invites::normalize(&net.code) {
                         Ok(code) if net.invite.as_ref().is_some_and(|v| v.code == code) => {
                             net.message = "Enter the other device’s code.".into()
@@ -394,6 +420,16 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_edits_keep_the_optional_separator_without_truncating_pastes() {
+        for s in ["", "ABCD-", "abcd1234", "abcd-1234", " abcd-1234 "] {
+            assert_eq!(code_input(s).unwrap(), s.trim().to_ascii_uppercase());
+        }
+        for s in ["ABCD12345", "ABCD-12345", "ABC-D1234", "ABCD--", "ABCD_123"] {
+            assert!(code_input(s).is_none());
+        }
+    }
 
     #[test]
     fn approval_waits_for_a_verified_exchange() {
