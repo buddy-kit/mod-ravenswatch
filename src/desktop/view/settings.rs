@@ -36,20 +36,8 @@ impl App {
         let device = self.controls.device;
         let mut area = Rect::from_center_size(bar.center(), vec2(width, 40.));
         if device.pad() {
-            let (left, right) = device.bumpers().split_once(" / ").unwrap();
-            for (p, hint) in [
-                (area.left_center() + vec2(20., 0.), left),
-                (area.right_center() - vec2(20., 0.), right),
-            ] {
-                ui.painter().text(
-                    p,
-                    Align2::CENTER_CENTER,
-                    hint,
-                    FontId::proportional(14.),
-                    GOLD,
-                );
-            }
-            area = area.shrink2(vec2(40., 0.));
+            let texture = self.texture(ui, "", device.sheet());
+            area = commands::section_keys(ui, area, device, texture);
         }
         let w = area.width() / 3.;
         for (i, (tab, name)) in tabs.into_iter().enumerate() {
