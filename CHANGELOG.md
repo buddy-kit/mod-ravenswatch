@@ -4,9 +4,13 @@
 
 ### Added
 
+- **Desktop** — Exchange device IDs, name devices and control replay sharing in Settings. On Mac, press ⌘, to open Settings.
+
 - **Desktop + In-game** — Buddy Kit can open the Ravenswatch plugin and follow live and completed recordings from a trusted gaming device.
 
 ### Changed
+
+- **Desktop** — Buddy opens the last game directly in one window. Return from Settings without losing the selected run, timeline position or search.
 
 - **Desktop** — All Devices reads paired recordings and existing offline caches. New transfers use Buddy networking. Manage saves and Bridge settings on the gaming device.
 

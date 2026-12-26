@@ -1,3 +1,7 @@
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+mod network;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(super) use network::Network;
 mod bridge;
 mod build;
 mod challenges;
@@ -102,6 +106,11 @@ fn diamond(p: &Painter, c: Pos2, r: f32, fill: Color32, border: Color32) {
 }
 fn crest(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(48., 42.), Sense::hover());
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    if buddy_plugin_api::window_mode(ui.ctx()) == Some(true)
+        && ui.interact(rect,ui.id().with("choose_game"),Sense::click()).on_hover_text("Switch game").clicked(){
+        buddy_plugin_api::open_games(ui.ctx());
+    }
     let p = ui.painter();
     let c = rect.center();
     for sign in [-1., 1.] {
@@ -228,10 +237,16 @@ fn outcome(r: &Run) -> &str {
 impl App {
     fn tab(&mut self, tab: Tab) {
         if self.tab != tab {
+            if tab == Tab::Options {
+                self.previous_page = self.tab;
+                #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+                { self.network = Default::default(); }
+            } else if self.tab != Tab::Options || self.previous_page != tab {
+                self.selected = None;
+                self.search.clear();
+                self.starred = false;
+            }
             self.tab = tab;
-            self.selected = None;
-            self.search.clear();
-            self.starred = false;
             self.setting = 0;
             if tab == Tab::Options && self.src.configurable() && !self.editor.busy {
                 self.editor = Default::default();
@@ -1245,6 +1260,11 @@ impl App {
         } else {
             address + libraries.len()
         };
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        let last = if last > rows {
+            self.network.load();
+            last + self.network.rows(ui.ctx())
+        } else { last };
         let moving = input.step != 0 || input.row != 0;
         // The device list can collapse while a controller direction is held.
         self.setting = self.setting.min(last);
@@ -1258,7 +1278,7 @@ impl App {
         if rows > fields && self.editor.runtime.active {
             self.setting = skip_running_launch(self.setting, fields, input.row);
         }
-        self.bridge_panel(ui, input, fields);
+        if fields > 0 { self.bridge_panel(ui, input, fields); }
         #[cfg(windows)]
         if self.src.local {
             let selected = self.setting == fields;
@@ -1375,7 +1395,10 @@ impl App {
                 for (idx, (label, value, active)) in libraries.into_iter().enumerate() {
                     let selected = self.setting == address + idx + 1;
                     let row = ui.add_sized([144.,32.], Button::new(label).selected(active));
-                    if selected && moving { row.scroll_to_me(None); row.request_focus(); }
+                    if selected {
+                        if moving { row.scroll_to_me(None); }
+                        ui.painter().rect_stroke(row.rect, 3., Stroke::new(1.0_f32, GOLD), StrokeKind::Outside);
+                    }
                     if row.clicked() || (selected && input.accept) {
                         self.address = value.into();
                         connect = true;
@@ -1385,6 +1408,8 @@ impl App {
             ui.add(Label::new(small(self.src.root.display().to_string())).truncate()).on_hover_text(self.src.root.display().to_string());
             if self.src.all_devices {ui.label(small("Local and synced recordings. Save profiles stay on this device."));}
         });
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        self.network_settings(ui,input,address+libraries.len()+1);
         if connect {
             match Source::new(Some(self.address.trim())) {
                 Ok(src) => self.switch(src),
@@ -1438,6 +1463,12 @@ impl App {
             ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
         }
         let modal = self.confirm.is_some() || blocked;
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        if self.can_switch() && buddy_plugin_api::window_mode(ctx).is_some() && ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
+            key: Key::Comma, pressed: true, repeat: false, modifiers, ..
+        } if modifiers.command))){
+            self.tab(Tab::Options);
+        }
         let help_button = self.header(ctx, switcher);
         let visible = self.help.update(&help_button, &mut raw, modal);
         if raw.tab != 0 {
@@ -1456,7 +1487,7 @@ impl App {
                 self.editor.devices = false;
                 self.setting = self.bridge_rows() + usize::from(cfg!(windows) && self.src.local);
             } else {
-                self.tab(Tab::Runs);
+                self.tab(if self.tab == Tab::Options { self.previous_page } else { Tab::Runs });
             }
         }
 

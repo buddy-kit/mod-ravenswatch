@@ -290,6 +290,7 @@ pub struct App {
     settings: Favorites,
     ready: bool,
     tab: Tab,
+    previous_page: Tab,
     selected: Option<(String, u64)>,
     challenge_focus: Option<Instant>,
     cursor: u64,
@@ -300,6 +301,8 @@ pub struct App {
     starred: bool,
     scroll: bool,
     follow: bool,
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    network: view::Network,
     setting: usize,
     editor: bridge_settings::Editor,
     confirm: Option<Arc<Run>>,
@@ -346,16 +349,22 @@ impl App {
             settings: Favorites::default(),
             ready: false,
             tab: Tab::Runs,
+            previous_page: Tab::Runs,
             selected: None,
             challenge_focus: None,
             cursor: 0,
             player: None,
             search: String::new(),
             local_device_name: "Local".into(),
+            #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+            device_names: crate::peers::labels(),
+            #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
             device_names: Default::default(),
             starred: false,
             scroll: false,
             follow: true,
+            #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+            network: Default::default(),
             setting: 0,
             editor: Default::default(),
             confirm: None,
@@ -576,7 +585,11 @@ impl App {
         }
         // The Buddy host owns the root viewport scale. Keep the existing fit
         // only for our standalone viewer, including standalone Gamescope.
-        if switcher.is_none() {
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        let embedded = buddy_plugin_api::window_mode(ctx).is_some();
+        #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
+        let embedded = false;
+        if switcher.is_none() && !embedded {
             apply_viewer_zoom(ctx, self.game_mode);
         }
         self.refresh();

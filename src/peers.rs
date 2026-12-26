@@ -1,12 +1,12 @@
 //! Temporary native adapter until the Buddy host exposes recording RPC.
+use crate::plugin;
 use anyhow::{Result, anyhow, bail, ensure};
 use buddy_net::{
     recordings::{Library, Live},
     replica::{Access, Replica},
 };
-use ravenswatch_buddy::plugin;
 use std::path::Path;
-fn replica() -> Result<Replica> {
+pub(crate) fn replica() -> Result<Replica> {
     let root = plugin::data_root().map_err(|e| anyhow!("{e}"))?;
     Ok(Replica::new(root.join("recording-peers"), library(&root)))
 }
@@ -56,13 +56,22 @@ pub fn background() {
     if !peer.configured() {
         return;
     }
-    let _ = std::thread::Builder::new()
+    static WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+        std::sync::Mutex::new(None);
+    let Ok(mut worker) = WORKER.lock() else {
+        return;
+    };
+    if worker.as_ref().is_some_and(|job| !job.is_finished()) {
+        return;
+    }
+    *worker = std::thread::Builder::new()
         .name("buddy-sync".into())
         .spawn(move || {
             if let Err(e) = runtime().and_then(|rt| rt.block_on(peer.serve())) {
                 eprintln!("Buddy sync: {e}");
             }
-        });
+        })
+        .ok();
 }
 #[cfg(test)]
 mod tests {
@@ -78,4 +87,12 @@ mod tests {
         ));
         assert_eq!(lib.originals, Path::new("root/library/recordings"));
     }
+}
+
+pub(crate) fn labels() -> std::collections::BTreeMap<String, String> {
+    plugin::data_root()
+        .ok()
+        .and_then(|r| std::fs::read(r.join("peer-labels.json")).ok())
+        .and_then(|data| serde_json::from_slice(&data).ok())
+        .unwrap_or_default()
 }

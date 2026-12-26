@@ -99,3 +99,67 @@ fn original_view_emits_frames_for_an_imported_recording() -> Result<(), Box<dyn 
     }
     result
 }
+
+#[test]
+fn window_settings_and_clipboard_work_without_hover() -> Result<(), Box<dyn std::error::Error>> {
+    let home = tempfile::tempdir()?;
+    let exe = env!("CARGO_BIN_EXE_ravenswatch-buddy");
+    let mut child = Command::new(exe)
+        .env("RW_BUDDY_HOME", home.path())
+        .arg("--buddy-plugin-ui")
+        .arg("--library")
+        .arg(home.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut send = child.stdin.take().unwrap();
+    let mut recv = child.stdout.take().unwrap();
+    let mut copied = None;
+    let mut closed = false;
+    for n in 0..15 {
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1260., 864.),
+            )),
+            time: Some(n as f64 / 30.),
+            ..Default::default()
+        };
+        let key = match n {
+            2 | 3 => Some(egui::Key::Comma),
+            4 | 5 | 6 | 7 | 8 | 9 => Some(egui::Key::ArrowDown),
+            10 | 11 => Some(egui::Key::Enter),
+            _ => None,
+        };
+        if let Some(key) = key {
+            let mut modifiers = input.modifiers;
+            modifiers.command = key == egui::Key::Comma;
+            input.events.push(egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: n % 2 == 0,
+                repeat: false,
+                modifiers,
+            });
+        }
+        api::request(
+            &mut send,
+            &Request::Window {
+                protocol: api::PROTOCOL,
+                input,
+                closing: n == 14,
+                multiple: false,
+            },
+        )?;
+        let reply = api::receive_window(&mut recv)?;
+        if reply.clipboard.is_some() {
+            copied = reply.clipboard
+        }
+        closed = reply.close_allowed;
+    }
+    api::request(&mut send, &Request::Exit)?;
+    assert!(child.wait()?.success());
+    assert!(closed);
+    assert_eq!(copied.as_deref().map(str::len), Some(64));
+    Ok(())
+}
