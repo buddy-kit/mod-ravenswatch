@@ -535,7 +535,7 @@ fn controller_cycles_all_bridge_values_without_applying() {
     let mut p = Preferences::default();
     change(&mut p, 0, 1);
     change(&mut p, 1, 1);
-    assert!(p.hide_overlay && p.backup_saves);
+    assert!(p.hide_overlay && !p.backup_saves);
     for n in [5, 20, 50, 0] {
         change(&mut p, 2, 1);
         assert_eq!(p.keep_runs, n);

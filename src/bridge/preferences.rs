@@ -4,7 +4,7 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Preferences {
     pub backup_saves: bool,
@@ -16,6 +16,18 @@ pub(crate) struct Preferences {
     pub screenshots: Option<bool>,
 }
 
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            backup_saves: true,
+            keep_runs: 0,
+            keep_saves: 0,
+            hide_overlay: false,
+            screenshots: None,
+        }
+    }
+}
+
 impl Preferences {
     #[cfg(any(windows, target_os = "linux"))]
     pub fn launch() -> Self {
@@ -25,7 +37,10 @@ impl Preferences {
                 eprintln!(
                     "Bridge settings unavailable, keeping all recordings and disabling backups. {e}"
                 );
-                Self::default()
+                Self {
+                    backup_saves: false,
+                    ..Self::default()
+                }
             })
     }
     pub fn decode(bytes: &[u8]) -> Result<Self> {
@@ -90,4 +105,18 @@ fn limits_and_backup_require_valid_policy_and_solo() {
     settings.attach(&mut row);
     assert_eq!(row["backup_enabled"], false);
     assert!(Preferences::decode(br#"{"backup_saves":true,"keep_runs":1,"keep_saves":5}"#).is_err());
+}
+
+#[test]
+fn fresh_profiles_back_up_solo_saves_and_respect_opt_out() {
+    let tmp = crate::library::tests::Temp::new();
+    let mut prefs = Preferences::read(&tmp.0).unwrap();
+    assert!(prefs.backup_saves);
+    prefs.backup_saves = false;
+    std::fs::write(
+        tmp.0.join("bridge.json"),
+        serde_json::to_vec(&prefs).unwrap(),
+    )
+    .unwrap();
+    assert!(!Preferences::read(&tmp.0).unwrap().backup_saves);
 }

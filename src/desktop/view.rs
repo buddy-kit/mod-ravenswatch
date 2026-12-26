@@ -1208,7 +1208,7 @@ fn screenshot_copies_require_explicit_device_apply() {
     assert_eq!(app.setting, app.bridge_rows() - 1);
     assert!(app.textures.contains_key("@settings/overlay"));
     assert_eq!(settings.screenshots, Some(false));
-    assert!(!settings.backup_saves);
+    assert!(settings.backup_saves);
     assert!(requests.try_recv().is_err());
 }
 
