@@ -173,6 +173,20 @@ impl App {
                                 self.set_section(ctx, Section::Connections);
                             }
                         }
+                        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+                        if ui.available_width() >= 95. {
+                            let peers=self.device_names.values().cloned().collect::<Vec<_>>().join(", ");
+                            let text=if self.src.all_devices {
+                                if peers.is_empty() {"All Devices".into()} else {format!("All Devices · {peers}")}
+                            } else if self.src.local {self.local_device_name.clone()} else {"Local folder".into()};
+                            let b=Button::new(RichText::new(&text).color(PAPER).size(15.))
+                                .truncate().fill(PANEL).stroke(Stroke::new(1_f32,EDGE)).corner_radius(17);
+                            let width=ui.available_width().min(250.);
+                            if ui.add_sized([width,34.],b).on_hover_text(format!("{text} · Connections")).clicked(){
+                                self.tab(Tab::Options);
+                                self.set_section(ctx,Section::Connections);
+                            }
+                        }
                         help
                     })
                     .inner

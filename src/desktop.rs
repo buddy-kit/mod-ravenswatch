@@ -141,6 +141,8 @@ enum Request {
     Restore(PathBuf, String),
 }
 enum Reply {
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    Names(String,std::collections::BTreeMap<String,String>),
     Status(bridge_settings::Runtime),
     Bridge(
         bool,
@@ -239,6 +241,8 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
                         ));
                     }
                 }
+                #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+                let _ = reply.send(Reply::Names(crate::peers::local_name(),crate::peers::names()));
                 let records = index.scan(&src.root)?;
                 let settings = Favorites::read(&preferences)?;
                 let ready = src.can_restore()
@@ -470,6 +474,11 @@ impl App {
                         }
                         Err(e) => self.editor.error = Some(e),
                     }
+                }
+                #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+                Reply::Names(local,names) => {
+                    self.local_device_name=local;
+                    self.device_names=names;
                 }
                 Reply::Library(records, settings, ready, warning) => {
                     self.records = records;

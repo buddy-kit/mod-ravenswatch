@@ -677,6 +677,9 @@ impl App {
         if compact {
             ui.add(Label::new(small(&stamp)).truncate());
         }
+        if saved && self.src.all_devices {
+            ui.label(small("Read-only · Restore from the local library on the original device."));
+        }
         if restore {
             self.confirm = Some(r.clone());
         }
@@ -1382,7 +1385,7 @@ impl App {
                 }
             });
             ui.add(Label::new(small(self.src.root.display().to_string())).truncate()).on_hover_text(self.src.root.display().to_string());
-            if self.src.all_devices {ui.label(small("Local and synced recordings. Save profiles stay on this device."));}
+            if self.src.all_devices {ui.label(small("Runs and saved chapters from paired devices. Restore on the original device."));}
         });
         if connect {
             match Source::new(Some(self.address.trim())) {
@@ -1516,8 +1519,8 @@ impl App {
                             ("No matches", "Clear the search or favorites filter.")
                         } else if self.tab == Tab::Saves && self.src.all_devices {
                             (
-                                "Choose a device",
-                                "Open a device in Settings to view its saved chapters.",
+                                "No saved chapters",
+                                "Pair both devices in Settings → Connections to see saved chapters.",
                             )
                         } else if self.tab == Tab::Saves {
                             (
