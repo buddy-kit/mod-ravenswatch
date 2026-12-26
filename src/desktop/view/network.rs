@@ -8,6 +8,8 @@ pub(in crate::desktop) struct Network {
     loaded: bool,
     readers: BTreeSet<String>,
     paired: BTreeSet<String>,
+    confirmed: BTreeSet<String>,
+    checked: Option<Instant>,
     editing: bool,
     following: BTreeSet<String>,
     code: String,
@@ -31,6 +33,7 @@ impl Network {
             Ok(peer) => {
                 self.readers = peer.readers();
                 self.paired = peer.paired();
+                self.confirmed = peer.confirmed_pairs();
                 self.following = peer.followed();
             }
             Err(e) => self.message = e.to_string(),
@@ -52,7 +55,28 @@ impl Network {
         self.message.clear();
     }
 
+    fn mode(&self, id: &str) -> &'static str {
+        if self.paired.contains(id) {
+            return if self.confirmed.contains(id) { "Paired" } else { "Pending" };
+        }
+        match (self.following.contains(id), self.readers.contains(id)) {
+            (true, true) => "Recordings only",
+            (true, _) => "Following",
+            _ => "Sharing",
+        }
+    }
+
     fn poll(&mut self, ctx: &Context) {
+        if !self.paired.is_subset(&self.confirmed) {
+            let interval = Duration::from_secs(2);
+            if self.checked.is_none_or(|t| t.elapsed() >= interval) {
+                if let Ok(peer) = crate::peers::replica() {
+                    self.confirmed = peer.confirmed_pairs();
+                }
+                self.checked = Some(Instant::now());
+            }
+            ctx.request_repaint_after(interval);
+        }
         if let Some(task) = self.publishing.take_if(|job| job.is_finished()) {
             self.invite = task.join().ok().and_then(Result::ok).filter(Published::valid);
             self.invite_error = self.invite.is_none();
@@ -60,7 +84,7 @@ impl Network {
         if let Some(task) = self.lookup.take_if(|job| job.is_finished()) {
             self.target = task.join().ok().and_then(Result::ok);
             self.message = if self.target.is_some() {
-                "Device found. Confirm on both devices to sync."
+                "Device found. Confirm here, then enter this device’s code on the other one."
             } else {
                 "Couldn’t verify code. Check your connection or request a new code."
             }
@@ -93,7 +117,7 @@ impl Network {
             } else if self.invite.is_some() {
                 "Code expired. Create a new one."
             } else {
-                "Exchange codes on both devices. Codes last 5 minutes."
+                "Enter each code on the opposite device within 5 minutes."
             }));
         }
     }
@@ -158,13 +182,7 @@ impl App {
                     .get(id)
                     .cloned()
                     .unwrap_or_else(|| format!("Device · {}", &id[..8]));
-                let mode = match (net.following.contains(id), net.readers.contains(id)) {
-                    (true, true) if net.paired.contains(id) => "Paired",
-                    (true, true) => "Recordings only",
-                    (true, _) => "Following",
-                    _ => "Sharing",
-                };
-
+                let mode = net.mode(id);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(title(&name, 17.).color(PAPER));
                     ui.label(small(mode).color(MINT));
@@ -190,6 +208,9 @@ impl App {
                     }
                 });
                 idx += if net.paired.contains(id) { 2 } else { 3 };
+            }
+            if !net.paired.is_subset(&net.confirmed) {
+                ui.label(small("Pending · Enter this device’s code on the other device. Keep Buddy open on both until synced.").color(GOLD));
             }
             if let Some(id) = upgrade {
                 net.reset_target();
@@ -334,7 +355,7 @@ impl App {
             })();
             net.message = match result {
                 Ok(()) => match access {
-                    Access::Pair => "Pairing enabled. Confirm on the other device and open All Devices.",
+                    Access::Pair => "",
                     Access::Follow => "Following device · Open All Devices for synced runs.",
                     Access::Share => "Recording access granted.",
                     Access::Forget => "Device forgotten.",
@@ -350,6 +371,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approval_waits_for_a_verified_exchange() {
+        let mut net = Network::default();
+        net.following.insert("peer".into());
+        assert_eq!(net.mode("peer"), "Following");
+        net.readers.insert("peer".into());
+        assert_eq!(net.mode("peer"), "Recordings only");
+        net.paired.insert("peer".into());
+        assert_eq!(net.mode("peer"), "Pending");
+        net.confirmed.insert("peer".into());
+        assert_eq!(net.mode("peer"), "Paired");
+    }
 
     #[test]
     fn copy_only_a_live_code_on_explicit_activation() {
