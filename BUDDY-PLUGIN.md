@@ -57,6 +57,8 @@ Open **Settings → Connections** on both devices.
 
 **Rename** beside this device changes the name other paired computers see. Rename a peer to give it a local nickname. Clear the nickname to use its shared name again. Neither action changes the operating system hostname or pairing ID.
 
+**Pending** means this device has granted access and is waiting for its first verified exchange. No incoming approval dialog appears. Show a code here and enter it on the other device too. Existing connections may show Pending after updating until both devices reconnect. **Paired** records a successful exchange and can appear while a device is offline.
+
 Both devices must run Buddy or Bridge to sync. Each pair exchanges its own recordings and saved chapter summaries. Pair each trusted device directly. Cached data stays available offline and is never forwarded. Save profiles stay on the gaming device. To restore a save, select its local library there.
 
 Codes accept eight letters or digits, with or without the middle hyphen. Creating a code publishes a temporary signed lookup record on the public Mainline DHT. Lookup requires internet access. Neither step grants access on its own. If lookup is unavailable, use the command line below.
