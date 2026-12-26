@@ -54,7 +54,7 @@ fn check(path: &Path, config: Option<&Path>, expected: &str) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(all(windows, feature = "desktop"))]
 pub(crate) fn verified(path: &Path) -> io::Result<bool> {
     Ok(fingerprint(path)? == GAME_BUILD)
 }

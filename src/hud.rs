@@ -13,6 +13,7 @@ pub(crate) mod control;
 pub(crate) mod damage;
 pub(crate) mod icons;
 #[cfg(any(windows, target_os = "linux", feature = "desktop", test))]
+#[cfg_attr(not(any(windows, target_os = "linux", test)), allow(dead_code))]
 pub(crate) mod layout;
 mod parchment;
 mod placement;

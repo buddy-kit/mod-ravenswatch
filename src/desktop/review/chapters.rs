@@ -3,6 +3,7 @@ use super::*;
 use crate::{combat, library::continuity};
 
 impl Run {
+    #[cfg(any(feature = "desktop", test))]
     pub fn favorite(&self, settings: &library::Favorites) -> bool {
         self.parts.iter().any(|id| settings.favorites.contains(id))
     }

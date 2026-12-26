@@ -163,7 +163,7 @@ impl Paths {
     pub fn library(&self) -> PathBuf {
         self.data.join("library")
     }
-    #[cfg(any(feature = "desktop", feature = "report-index"))]
+    #[cfg(any(feature = "desktop", all(test, feature = "report-index")))]
     pub fn resolve_import(&self, path: PathBuf) -> PathBuf {
         if path == self.legacy {
             self.library()

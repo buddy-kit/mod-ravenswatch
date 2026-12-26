@@ -4,8 +4,10 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
 };
+#[cfg(any(feature = "desktop", test))]
 pub const ALL_DEVICES: &str = "all://";
 const SYNC_INDEX: &str = ".synced-files";
+#[cfg(any(feature = "desktop", test))]
 #[derive(Clone, Debug)]
 pub struct Source {
     pub root: PathBuf,
@@ -48,6 +50,7 @@ fn valid_path(path: &str) -> bool {
 }
 
 // Normalize only explicit folder picks. Never search for other libraries.
+#[cfg(any(feature = "desktop", test))]
 fn selected_library(root: PathBuf) -> PathBuf {
     if root.ends_with("recordings")
         && root.is_dir()
@@ -89,6 +92,7 @@ fn explicit_folder_accepts_portable_data_and_recordings() {
     assert_eq!(selected_library(tmp.0.clone()), tmp.0);
 }
 
+#[cfg(any(feature = "desktop", test))]
 impl Source {
     pub fn can_restore(&self) -> bool {
         self.local && cfg!(target_os = "linux")

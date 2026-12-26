@@ -65,6 +65,7 @@ impl Run {
         self.devices_named("Local", &BTreeMap::new())
     }
 
+    #[cfg(any(feature = "desktop", test))]
     pub fn devices_named(&self, local: &str, labels: &BTreeMap<String, String>) -> String {
         let mut names = Vec::new();
         let mut previous = None;

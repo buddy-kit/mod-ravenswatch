@@ -2,6 +2,7 @@ mod chapters;
 mod legacy;
 mod pages;
 mod party;
+#[cfg(any(feature = "desktop", test))]
 pub(super) use party::Member;
 mod pickups;
 mod recovery;
@@ -171,6 +172,7 @@ impl Run {
     pub fn end(&self) -> u64 {
         self.frames.last().map_or(0, |f| f.ms)
     }
+    #[cfg(any(feature = "desktop", test))]
     pub fn at(&self, ms: u64) -> std::borrow::Cow<'_, Frame> {
         self.frames[self
             .frames
@@ -618,37 +620,6 @@ fn read_recording_line(
     }
     *remaining -= read;
     Ok(read != 0)
-}
-
-// Validate before publishing a completed transfer. Live JSONL can end mid-row.
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn validate_archive(bytes: &[u8], raw: &Path) -> Result<()> {
-    let mut decoder = zstd::Decoder::new(bytes)?;
-    decoder.window_log_max(26)?;
-    let mut input = std::io::BufReader::new(decoder);
-    let mut line = String::new();
-    let mut remaining = MAX_RECORDING_BYTES;
-    let mut last = 0;
-    while read_recording_line(
-        &mut input,
-        &mut line,
-        &mut remaining,
-        MAX_RECORDING_LINE_BYTES,
-    )? {
-        if !line.ends_with('\n') {
-            return Err("Incomplete recording line".into());
-        }
-        last = Event::parse(&line, last)?.elapsed_ms;
-    }
-    let decoded = MAX_RECORDING_BYTES - remaining;
-    if decoded == 0
-        || raw
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() > decoded)
-    {
-        return Err("Missing recording data".into());
-    }
-    Ok(())
 }
 
 #[cfg(test)]
