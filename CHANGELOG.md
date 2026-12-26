@@ -20,6 +20,8 @@
 
 ### Changed
 
+- **Desktop** — Controls uses the game's Page Up and Page Down icons for tabs and devices. About no longer repeats shortcuts.
+
 - **Installer** — SteamOS installs Buddy in `~/Applications/buddy` and keeps Ravenswatch in the versioned plugin library. When upgrading an earlier preview, uninstall the old preview and update Steam’s launch command.
 
 - **Desktop** — Default device names omit network suffixes such as `.lan`. Custom names and nicknames stay unchanged.
