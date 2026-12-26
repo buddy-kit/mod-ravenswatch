@@ -25,7 +25,7 @@ ENTRY = DATA / "applications/buddy.desktop"
 STATE = APP / ".buddy-install.json"
 PENDING = APP / ".steam-requested"
 PLUGIN = DATA / "buddy/platform-v1/plugins/ravenswatch"
-GAME_FILES = ("manifest.json", "buddy-window.json", "buddy-icon.png", "ravenswatch-buddy",
+GAME_FILES = ("manifest.json", "buddy-window.json", "buddy-icon.png", "buddy-theme.css", "buddy-heading.ttf", "ravenswatch-buddy",
               "vulkan/buddy.json", "vulkan/libdk2b_vulkan_layer.so")
 FILES = (
     "buddy", "licenses/HostNotices.txt", "licenses/VulkanNotices.txt", "viewer.sh", "steam.sh",
