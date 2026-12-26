@@ -53,7 +53,9 @@ Open **Settings → Connections** on both devices.
 
 1. On one device choose **Show pairing code**. Keep Connections open. The code lasts five minutes.
 2. On the other device enter the code and choose **Pair device**, then **Confirm pairing**. Check that the short ID on both screens matches. Choose **Accept** on the first device. Decline any unexpected request.
-3. Choose **All Devices** under Connections. Run History and Saved Games show the source device even when only one peer is configured.
+3. In Run History or Saved Games, open the device menu with either bumper, Page Up, Page Down or a click. Use the D-pad or arrows to move, confirm to select, or Back to cancel.
+
+Choose **All Devices** to join chapters played on different machines. Choose one device to see only its runs and saved chapters. Paired libraries appear after the first recording or saved chapter arrives and remain available offline. Buddy remembers your selection across launches and renames. The Mac acts as a viewer and has no local game entry. **Manage devices…** opens Connections.
 
 **Rename** beside this device changes the name other paired computers see. Rename a peer to give it a local nickname. Clear the nickname to use its shared name again. Neither action changes the operating system hostname or pairing ID.
 

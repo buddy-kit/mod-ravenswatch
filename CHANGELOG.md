@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Desktop** — Choose a device in Run History or Saved Games with either bumper, Page Up or Page Down, or the header menu. Buddy remembers the choice and keeps synced libraries available offline. All Devices still joins chapters across devices.
+
 - **Desktop** — Pair two devices with one code. Check the requesting device’s name and ID, then accept or decline in Connections. Update both viewers before pairing.
 
 - **Installer** — The offline SteamOS installer now includes Buddy Kit, the Ravenswatch plugin and the in-game overlay. Existing recordings and backups stay in place.
