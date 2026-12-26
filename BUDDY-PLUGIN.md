@@ -41,7 +41,7 @@ The native package includes `buddy-window.json`. With the pinned SDK the last in
 
 ## Recording sync preview
 
-Open **Settings → Device sync** on both devices. Expand **Device sync & libraries** if needed.
+Open **Settings → Device sync** on both devices. Expand **Manage libraries** if needed.
 
 1. Choose **Show pairing code** on each device. Exchange the codes privately. Each lasts five minutes.
 2. On the gaming device, enter the viewer’s code and select **Pair device**. Choose **Share** and confirm to allow access to live and recorded runs.
