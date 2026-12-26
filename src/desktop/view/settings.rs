@@ -145,12 +145,6 @@ impl App {
         paper(ui.ctx()).show(ui, |ui| {
             section(ui, "About", None);
             ui.label(format!("Ravenswatch Buddy   {}", env!("CARGO_PKG_VERSION")));
-            let device = self.controls.device;
-            ui.label(small(format!(
-                "{}   Pages      {}   Settings tabs",
-                device.labels()[4],
-                device.bumpers()
-            )));
         });
     }
 }
