@@ -46,6 +46,8 @@ class Setup(unittest.TestCase):
             f'"path" "{home}/SD Card"\n')
         self.bin = home / "bin"
         self.bin.mkdir()
+        # Isolate tests from any system dialog installed on the test runner.
+        script(self.bin / "zenity", "exit 2")
         self.env = dict(HOME=str(home), PATH=f"{self.bin}:{Path(sys.executable).parent}:/usr/bin:/bin",
                         LC_ALL="C.UTF-8")
 
@@ -54,6 +56,34 @@ class Setup(unittest.TestCase):
                                 text=True, capture_output=True, timeout=20)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout + result.stderr
+
+    def test_checkbox_selection(self):
+        script(self.bin / "zenity", """
+printf '%s\\n' "$@" > "$HOME/arguments"
+echo 'desktop|overlay'
+""")
+        script(self.bin / "kdialog", """
+case "$*" in
+    *--checklist*) exit 99 ;;
+    *) exit 0 ;;
+esac
+""")
+        self.command()
+        argv = (self.home / "arguments").read_text().splitlines()
+        self.assertIn("--checklist", argv)
+        self.assertIn("--hide-column=2", argv)
+        self.assertIn("--print-column=2", argv)
+        self.assertEqual(argv.count("TRUE"), 4)
+        state = json.loads((self.app / ".buddy-install.json").read_text())
+        self.assertTrue(state["desktop"] and state["independent"])
+        self.assertNotIn("steam", state)
+
+    def test_checkbox_cancel_leaves_home_untouched(self):
+        script(self.bin / "zenity", "exit 1")
+        script(self.bin / "kdialog", "exit 99")
+        self.command()
+        self.assertFalse(self.app.exists())
+        self.assertFalse(self.desktop.exists())
 
     def test_graphical_setup_and_upgrade(self):
         script(self.bin / "kdialog", '''
