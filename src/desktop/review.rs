@@ -667,6 +667,20 @@ fn load_file(
         marks: vec![],
         save: None,
     };
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    if name=="catalog.bin" {
+        let catalog=crate::peers::catalog::read(path).map_err(|e|e.to_string())?;
+        return Ok(catalog.saves.into_iter().map(|card|{
+            let mut run=base(0);
+            run.id=format!("chapter-{}",card.key);
+            run.parts[0].clone_from(&run.id);
+            run.when=card.when.into();
+            run.result=if card.recovery{"Recovery"}else{"Saved"}.into();
+            run.save=Some(card.key);
+            run.frames.push(snapshot(card.row,0,&mut Default::default()));
+            Arc::new(run)
+        }).collect());
+    }
     if saved {
         let mut run = base(0);
         let Some(row) = vault::describe(path)? else {

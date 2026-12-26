@@ -200,6 +200,14 @@ pub fn review_files(root: &Path, all_devices: bool) -> Result<Vec<PathBuf>> {
                     })
                 {
                     collect_library(&entry.path(), &mut files)?;
+                    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+                    {
+                        let folder=entry.path().join("recordings");
+                        let catalog=folder.join("catalog.bin");
+                        if !folder.is_symlink() && catalog.symlink_metadata().is_ok_and(|m|m.is_file()) {
+                            files.push(catalog);
+                        }
+                    }
                 }
             }
         }

@@ -63,7 +63,7 @@ fn save(root: &Path, source: &Path, data: &[u8], summary: &Row, prefix: &str) ->
     Ok(parent.join(id).join(name))
 }
 
-fn profile_filename(name: &str) -> bool {
+pub(crate) fn profile_filename(name: &str) -> bool {
     name.strip_prefix("Profile_")
         .and_then(|id| id.strip_suffix(".ob"))
         .is_some_and(|id| id.parse::<u32>().is_ok())
