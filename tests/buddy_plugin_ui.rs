@@ -313,3 +313,77 @@ fn upgrade_preserves_pairing_without_restoring_forgotten_devices() -> anyhow::Re
     assert!(!upgraded.settings_editors().contains(&other));
     Ok(())
 }
+
+#[test]
+fn shared_settings_roundtrip_with_game_manager() -> anyhow::Result<()> {
+    use egui::Key;
+    let home = tempfile::tempdir()?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
+        .env("RW_BUDDY_HOME", home.path())
+        .args(["--buddy-plugin-ui", "--library"])
+        .arg(home.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut send = child.stdin.take().unwrap();
+    let mut recv = child.stdout.take().unwrap();
+    let mut general = api::General {
+        scale_step: 4,
+        prerelease: false,
+    };
+    let mut changes = vec![];
+    let mut opened = 0;
+    let mut keys = vec![Key::Comma, Key::PageUp];
+    if !cfg!(target_os = "macos") {
+        keys.push(Key::PageUp);
+    }
+    keys.extend([
+        Key::ArrowRight,
+        Key::ArrowLeft,
+        Key::ArrowDown,
+        Key::ArrowRight,
+        Key::ArrowDown,
+        Key::Enter,
+    ]);
+    for (n, key) in keys.into_iter().enumerate() {
+        for pressed in [true, false] {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280., 800.),
+                )),
+                time: Some((2 * n + usize::from(!pressed)) as f64 / 30.),
+                ..Default::default()
+            };
+            input.modifiers.command = key == Key::Comma;
+            input.events.push(egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers: input.modifiers,
+            });
+            api::request(
+                &mut send,
+                &Request::SettingsWindow {
+                    protocol: api::PROTOCOL,
+                    input,
+                    closing: false,
+                    multiple: true,
+                    general,
+                },
+            )?;
+            let (reply, change) = api::receive_settings(&mut recv)?;
+            if let Some(new) = change {
+                changes.push((new.scale_step, new.prerelease));
+                general = new;
+            }
+            opened += usize::from(reply.open_games);
+        }
+    }
+    api::request(&mut send, &Request::Exit)?;
+    assert!(child.wait()?.success());
+    assert_eq!(changes, [(3, false), (3, true)]);
+    assert_eq!(opened, 1);
+    Ok(())
+}
