@@ -8,7 +8,21 @@ pub(super) fn observe(row: &Row, seen: &mut BTreeSet<&'static str>) {
     {
         seen.insert("native_marker_scan");
     }
+    if row
+        .get("marker_hero_xyz")
+        .and_then(super::markers::coordinates)
+        .is_some()
+    {
+        seen.insert("native_hero_position");
+    }
     if let Some(scan) = row.get("marker_scan") {
+        if scan["pass_bytes"]
+            .as_u64()
+            .is_some_and(|n| n > 0 && scan["pass_attempted"].as_u64() == Some(n))
+            || scan["passes_started"].as_u64().is_some_and(|n| n > 1)
+        {
+            seen.insert("native_scan_pass_attempted");
+        }
         for (field, label) in [
             ("inspected", "native_entities_inspected"),
             ("candidates", "native_marker_candidates"),
@@ -159,5 +173,23 @@ impl InventoryGap {
             transformed: row.contains_key("transformed_hero")
                 || row.get("wukong_form").is_some_and(|v| v == true),
         }
+    }
+}
+
+#[test]
+fn scan_progress_and_hero_positions_require_valid_samples() {
+    for (attempted, xyz, expected) in [
+        (0, serde_json::json!([1, 2]), false),
+        (70, serde_json::json!([1, 2, 1_000_001]), false),
+        (100, serde_json::json!([-78, 4, -16]), true),
+    ] {
+        let row = serde_json::json!({
+            "marker_scan":{"pass_bytes":100, "pass_attempted":attempted},
+            "marker_hero_xyz":xyz
+        });
+        let mut seen = BTreeSet::new();
+        observe(row.as_object().unwrap(), &mut seen);
+        assert_eq!(seen.contains("native_hero_position"), expected);
+        assert_eq!(seen.contains("native_scan_pass_attempted"), expected);
     }
 }

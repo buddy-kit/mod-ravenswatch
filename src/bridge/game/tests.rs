@@ -1437,3 +1437,129 @@ fn marker_rejections_distinguish_assets_owners_and_bad_positions() {
         }
     }
 }
+
+#[test]
+fn unfamiliar_map_resources_require_real_marker_components() {
+    for (asset, component, accepted) in [
+        ("Unclassified_Harp", "Minimap Small Marker", true),
+        ("Unclassified_Harp", "Interaction", false),
+        ("Some_Idol", "State Hero Presence Detected", false),
+        ("Nightmare_Key_Variant", "Minimap Big Marker", true),
+        ("Player_Ability", "Minimap Big Marker", false),
+    ] {
+        let g = map_fixture(asset, component);
+        let mut probe = markers::Probe::default();
+        let start = std::time::Instant::now();
+        let found = (0..10).find_map(|tick| {
+            let mut row = crate::coach::Row::new();
+            probe.observe(
+                &g,
+                LOCAL,
+                &mut row,
+                start + std::time::Duration::from_millis(tick * 150),
+            );
+            row.remove("marker_probe")
+        });
+        assert_eq!(found.is_some(), accepted, "{asset} {component}");
+        if let Some(found) = found {
+            assert!(found["sample"]["kind"].is_null());
+            assert_eq!(found["sample"]["asset"], asset);
+        }
+    }
+}
+
+#[test]
+fn dense_map_pages_resume_after_the_inspection_budget_and_revalidate_matches() {
+    for stale in [false, true] {
+        let mut g = map_fixture("Refugee_Camp_Controller", "Minimap Big Marker");
+        // More type matches than both a single tick and the old 256-entry queue.
+        for i in 0..300 {
+            g.q(0x18000 + i * 0x40, g.base() + ENTITY);
+        }
+        let mut probe = markers::Probe::default();
+        let start = std::time::Instant::now();
+        let mut tick = |g: &Fixture, step| {
+            let mut row = crate::coach::Row::new();
+            probe.observe(
+                g,
+                LOCAL,
+                &mut row,
+                start + std::time::Duration::from_millis(step * 150u64),
+            );
+            row
+        };
+        let row = tick(&g, 0u64);
+        let scan = &row["marker_scan"];
+        assert_eq!(scan["pass_attempted"], scan["pass_bytes"]);
+        assert!(scan["inspected"].as_u64().unwrap() <= 48);
+        assert!(!row.contains_key("marker_probe"));
+        if stale {
+            g.q(0x21000, 0);
+        }
+        let row = (1u64..100).find_map(|step| tick(&g, step).remove("marker_probe"));
+        assert_eq!(row.is_some(), !stale);
+    }
+}
+
+#[test]
+fn sparse_map_sweep_limits_reads_and_respects_cooldown() {
+    let mut g = Fixture::new();
+    g.0.resize(0x10000 + 12 * 256 * 1024, 0);
+    let mut probe = markers::Probe::default();
+    let start = std::time::Instant::now();
+    for step in 0..=100 {
+        let mut row = crate::coach::Row::new();
+        probe.observe(
+            &g,
+            LOCAL,
+            &mut row,
+            start + std::time::Duration::from_millis(step * 150),
+        );
+        if step == 0 {
+            let scan = &row["marker_scan"];
+            assert!(scan["pass_attempted"].as_u64().unwrap() <= 6 * 256 * 1024);
+        } else if step == 100 {
+            let scan = &row["marker_scan"];
+            assert_eq!(scan["pass_bytes"], 12 * 256 * 1024);
+            assert_eq!(scan["pass_attempted"], scan["pass_bytes"]);
+            assert_eq!(scan["bytes"], 12 * 256 * 1024);
+            assert_eq!(scan["passes_started"], 1);
+        }
+    }
+}
+
+#[test]
+fn hero_map_samples_follow_motion_and_marker_edges_only_for_a_valid_local_owner() {
+    let mut g = map_fixture("Leprechaun_Cauldron_Minimap_Marker", "Minimap Big Marker");
+    let mut probe = markers::Probe::default();
+    let start = std::time::Instant::now();
+    let mut tick = |g: &Fixture, ms| {
+        let mut row = crate::coach::Row::new();
+        probe.observe(
+            g,
+            LOCAL,
+            &mut row,
+            start + std::time::Duration::from_millis(ms),
+        );
+        row.remove("marker_hero_xyz")
+    };
+    g.f(BODY + 0x2e0, -77.7);
+    g.f(BODY + 0x2e4, 4.);
+    g.f(BODY + 0x2e8, -16.3);
+    assert_eq!(tick(&g, 0), Some(json!([-78, 4, -16])));
+    // Initial marker confirmation includes the current hero position even at rest.
+    let confirmed = (1..=6).find_map(|step| tick(&g, step * 150));
+    assert_eq!(confirmed, Some(json!([-78, 4, -16])));
+    assert_eq!(tick(&g, 1950), None);
+    g.f(BODY + 0x2e0, 9.);
+    assert_eq!(tick(&g, 2100), None);
+    assert_eq!(tick(&g, 3000), Some(json!([9, 4, -16])));
+    g.f(BODY + 0x2e8, f32::INFINITY);
+    assert_eq!(tick(&g, 4100), None);
+    g.f(BODY + 0x2e8, -66.);
+    g.q(LOCAL + 0x1dc8, 0);
+    assert_eq!(tick(&g, 4500), None);
+    g.q(LOCAL + 0x1dc8, 1);
+    g.q(CC + 8, 0x21000);
+    assert_eq!(tick(&g, 5600), None);
+}

@@ -38,6 +38,9 @@ pub(super) fn kind(asset: &str) -> Option<&'static str> {
         "Thieves_Stashes_Combat_Room_Minimap_Marker" => "combat_room",
         "Thieves_Stashes_Cursed_Room_Minimap_Marker" => "cursed_room",
         "Stairs_Location_Minimap_Marker_Left" | "Stairs_Location_Minimap_Marker_Right" => "stairs",
+        "Leprechaun_Cauldron_Minimap_Marker" => "leprechaun_cauldron",
+        "Orchard_Minimap_Marker" => "orchard",
+        "Round_Table_Room_Entrance_Minimap_Marker" => "round_table_entrance",
         "Rare_Chest" => "chest",
         "Health_Fountain" => "health_fountain",
         "Blood_Fountain_DarkHills" => "blood_fountain",
@@ -51,6 +54,55 @@ pub(super) fn kind(asset: &str) -> Option<&'static str> {
         "DreamCrystal_Big" => "dream_crystal",
         _ => return None,
     })
+}
+
+// Only widen the search for marker components. A name hint alone never
+// grants a location-only watch or assigns a family.
+pub(super) fn may_have_marker(asset: &str) -> bool {
+    let name = asset.to_ascii_lowercase();
+    if name.ends_with("_fx") {
+        return false;
+    }
+    name.contains("minimap_marker")
+        || name.split('_').any(|token| {
+            matches!(
+                token,
+                "harp"
+                    | "idol"
+                    | "fountain"
+                    | "tumor"
+                    | "cauldron"
+                    | "dreamcrystal"
+                    | "watchtower"
+                    | "grimoire"
+                    | "teleporter"
+                    | "astrolab"
+                    | "altar"
+                    | "well"
+                    | "key"
+                    | "chest"
+                    | "quest"
+                    | "refugee"
+            )
+        })
+        || name.contains("baba_yaga_eye")
+        || name.contains("dream_crystal")
+}
+
+#[test]
+fn recorded_landmarks_match_only_the_exact_resource() {
+    for (asset, family) in [
+        ("Leprechaun_Cauldron_Minimap_Marker", "leprechaun_cauldron"),
+        ("Orchard_Minimap_Marker", "orchard"),
+        (
+            "Round_Table_Room_Entrance_Minimap_Marker",
+            "round_table_entrance",
+        ),
+    ] {
+        assert_eq!(kind(asset), Some(family));
+        assert_eq!(kind(&format!("{asset}_FX")), None);
+    }
+    assert!(!may_have_marker("Keyframe_Harpoon_Shield"));
 }
 
 #[test]

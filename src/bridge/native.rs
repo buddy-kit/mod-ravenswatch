@@ -151,7 +151,10 @@ impl Collector {
             row.insert("random_seed".into(), seed.into());
         }
         self.reader.enrich(game, &mut row);
-        if row.contains_key("marker_probe") || row.contains_key("marker_scan") {
+        if row.contains_key("marker_probe")
+            || row.contains_key("marker_scan")
+            || row.contains_key("marker_hero_xyz")
+        {
             row.insert("marker_generation".into(), self.generation.into());
         }
         // Wait for the scene before assigning a session to a solo checkpoint.
