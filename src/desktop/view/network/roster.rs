@@ -1,165 +1,431 @@
 use super::*;
-use friends::{Feed,Perspective};
+use friends::{Feed, Perspective};
 
-#[derive(Default,Clone,PartialEq)]
-pub(super) enum Entry{
-    #[default] Local,Device(String),AddDevice,Friend(String),AddFriend,
+#[derive(Default, Clone, PartialEq)]
+pub(super) enum Entry {
+    #[default]
+    Local,
+    Device(String),
+    AddDevice,
+    Friend(String),
+    AddFriend,
 }
-impl App{
-    fn roster_entries(&self)->Vec<(Entry,String)>{
-        let mut rows=vec![(Entry::Local,self.local_device_name.clone())];
-        for id in self.network.devices(){
-            let name=self.device_names.get(id).cloned().unwrap_or_else(||"New device".into());
-            rows.push((Entry::Device(id.clone()),name));
+impl App {
+    fn roster_entries(&self) -> Vec<(Entry, String)> {
+        let mut rows = vec![(Entry::Local, self.local_device_name.clone())];
+        for id in self.network.devices() {
+            let name = self
+                .device_names
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| "New device".into());
+            rows.push((Entry::Device(id.clone()), name));
         }
-        rows.push((Entry::AddDevice,"+ Add device".into()));
-        for (id,c) in &self.friends.contacts{rows.push((Entry::Friend(id.clone()),c.name.clone()));}
-        rows.push((Entry::AddFriend,"+ Add friend".into()));
+        rows.push((Entry::AddDevice, "+ Add device".into()));
+        for (id, c) in &self.friends.contacts {
+            rows.push((Entry::Friend(id.clone()), c.name.clone()));
+        }
+        rows.push((Entry::AddFriend, "+ Add friend".into()));
         rows
     }
-    pub(in crate::desktop::view) fn roster_len(&self)->usize{
-        if self.network.incoming.is_some(){2}else{self.roster_entries().len()+self.network.rows()}
+    pub(in crate::desktop::view) fn roster_len(&self) -> usize {
+        if self.network.incoming.is_some() {
+            2
+        } else {
+            self.roster_entries().len() + self.network.rows()
+        }
     }
-    fn choose(&mut self,entry:Entry){
-        if self.network.entry!=entry{
+    fn choose(&mut self, entry: Entry) {
+        if self.network.entry != entry {
             self.network.reset_target();
             self.network.name.clear();
-            self.network.entry=entry;
+            self.network.entry = entry;
             self.friends.message.clear();
         }
     }
-    pub(in crate::desktop::view) fn roster_back(&mut self)->bool{
-        if self.network.incoming.is_some(){return false}
-        let entries=self.roster_entries();
-        if self.setting<entries.len(){return false}
-        self.setting=entries.iter().position(|(e,_)|e==&self.network.entry).unwrap_or(0);
-        self.network.confirm=None;
-        self.network.editing=false;
+    pub(in crate::desktop::view) fn roster_back(&mut self) -> bool {
+        if self.network.incoming.is_some() {
+            return false;
+        }
+        let entries = self.roster_entries();
+        if self.setting < entries.len() {
+            return false;
+        }
+        self.setting = entries
+            .iter()
+            .position(|(e, _)| e == &self.network.entry)
+            .unwrap_or(0);
+        self.network.confirm = None;
+        self.network.editing = false;
         true
     }
-    pub(in crate::desktop::view) fn roster(&mut self,ui:&mut Ui,input:&Input){
-        if self.network.incoming.is_some() || self.network.invite.as_ref().is_some_and(|v|v.valid()) &&
-            crate::peers::replica().ok().and_then(|r|r.incoming_pair()).is_some(){
-            self.network_settings(ui,input,0);return;
+    pub(in crate::desktop::view) fn roster(&mut self, ui: &mut Ui, input: &Input) {
+        if self.network.incoming.is_some()
+            || self.network.invite.as_ref().is_some_and(|v| v.valid())
+                && crate::peers::replica()
+                    .ok()
+                    .and_then(|r| r.incoming_pair())
+                    .is_some()
+        {
+            self.network_settings(ui, input, 0);
+            return;
         }
-        if let Some(id)=self.friends.selected.take(){self.choose(Entry::Friend(id));self.roster_back();}
-        let entries=self.roster_entries();
-        let start=entries.len();
-        if !entries.iter().any(|(e,_)|*e==self.network.entry){self.choose(Entry::Local);self.setting=0;}
-        let width=ui.available_width();
-        let wide=width>=690.;
-        let left=if wide{(width*0.31).min(300.)}else{width};
-        let mut clicked=None;
-        let mut list=|ui:&mut Ui|{
+        if let Some(id) = self.friends.selected.take() {
+            self.choose(Entry::Friend(id));
+            self.setting = self
+                .roster_entries()
+                .iter()
+                .position(|(e, _)| e == &self.network.entry)
+                .unwrap_or(0);
+        }
+        let entries = self.roster_entries();
+        let start = entries.len();
+        if !entries.iter().any(|(e, _)| *e == self.network.entry) {
+            self.choose(Entry::Local);
+            self.setting = 0;
+        }
+        let width = ui.available_width();
+        let wide = width >= 690.;
+        let left = if wide {
+            (width * 0.31).min(300.)
+        } else {
+            width
+        };
+        let mut clicked = None;
+        let mut list = |ui: &mut Ui| {
             ui.set_width(left);
-            paper(ui.ctx()).show(ui,|ui|{
-                section(ui,"My devices",None);
-                let mut people=false;
-                for (i,(entry,name)) in entries.iter().enumerate(){
-                    if !people && matches!(entry,Entry::Friend(_)|Entry::AddFriend){
-                        ui.add_space(10.);section(ui,"Friends",None);people=true;
+            paper(ui.ctx()).show(ui, |ui| {
+                section(ui, "My devices", None);
+                let mut people = false;
+                for (i, (entry, name)) in entries.iter().enumerate() {
+                    if !people && matches!(entry, Entry::Friend(_) | Entry::AddFriend) {
+                        ui.add_space(10.);
+                        section(ui, "Friends", None);
+                        people = true;
                     }
-                    let focus=self.setting==i;
-                    if focus && (input.row!=0||input.step!=0){self.choose(entry.clone());}
-                    let active=self.network.entry==*entry;
-                    let response=ui.add_sized([ui.available_width(),36.],Button::new(title(name,17.).color(if active{GOLD}else{PAPER})).truncate().fill(if active{EDGE}else{INK}).stroke(Stroke::new(1.0_f32,if focus{GOLD}else{EDGE}))).on_hover_text(name);
-                    if focus && (input.row!=0||input.step!=0){response.scroll_to_me(None);}
-                    if response.clicked()||focus&&input.accept{clicked=Some(entry.clone());}
+                    let focus = self.setting == i;
+                    if focus && (input.row != 0 || input.step != 0) {
+                        self.choose(entry.clone());
+                    }
+                    let active = self.network.entry == *entry;
+                    let response = ui
+                        .add_sized(
+                            [ui.available_width(), 36.],
+                            Button::new(title(name, 17.).color(if active { GOLD } else { PAPER }))
+                                .truncate()
+                                .fill(if active { EDGE } else { INK })
+                                .stroke(Stroke::new(1.0_f32, if focus { GOLD } else { EDGE })),
+                        )
+                        .on_hover_text(name);
+                    if focus && (input.row != 0 || input.step != 0) {
+                        response.scroll_to_me(None);
+                    }
+                    if response.clicked() || focus && input.accept {
+                        clicked = Some(entry.clone());
+                    }
                 }
             });
         };
-        let mut body=|ui:&mut Ui|{
-            ui.vertical(|ui| list(ui));
+
+        let origin = ui.next_widget_position();
+        let rect = ui.vertical(|ui| list(ui)).response.rect;
+        let activated = clicked.is_some();
+        if let Some(entry) = clicked {
+            self.choose(entry);
+            self.setting = start;
+        }
+        let area = if wide {
+            Rect::from_min_size(
+                origin + vec2(left + 12., 0.),
+                vec2(width - left - 12., rect.height()),
+            )
+        } else {
+            ui.available_rect_before_wrap()
         };
-        let origin=ui.next_widget_position();
-        let rect=ui.scope(|ui|body(ui)).response.rect;
-        let activated=clicked.is_some();
-        if let Some(entry)=clicked{self.choose(entry);self.setting=start;}
-        let area=if wide{Rect::from_min_size(origin+vec2(left+12.,0.),vec2(width-left-12.,rect.height()))}else{ui.available_rect_before_wrap()};
-        ui.scope_builder(UiBuilder::new().max_rect(area),|ui|{
+        ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
             ui.set_width(area.width());
-            let input=if activated{&Input::default()}else{input};
-            match self.network.entry.clone(){
-                Entry::Friend(id)=>self.friend_card(ui,input,start,Some(id)),
-                Entry::AddFriend=>self.friend_card(ui,input,start,None),
-                _=>self.network_settings(ui,input,start),
+            let input = if activated { &Input::default() } else { input };
+            match self.network.entry.clone() {
+                Entry::Friend(id) => self.friend_card(ui, input, start, Some(id)),
+                Entry::AddFriend => self.friend_card(ui, input, start, None),
+                _ => self.network_settings(ui, input, start),
             }
         });
     }
-    fn friend_card(&mut self,ui:&mut Ui,input:&Input,start:usize,id:Option<String>){
-        let run=self.records.iter().find(|r|self.matches(r)&&r.save.is_none()).cloned();
-        let f=&mut self.friends;
-        let pick=self.setting;
+    fn friend_card(&mut self, ui: &mut Ui, input: &Input, start: usize, id: Option<String>) {
+        let run = self
+            .records
+            .iter()
+            .find(|r| self.matches(r) && r.save.is_none())
+            .cloned();
+        let f = &mut self.friends;
+        let pick = self.setting;
         ui.add_space(10.);
-        paper(ui.ctx()).show(ui,|ui|{
-            if let Some(id)=id{
-                let Some(c)=f.contacts.get(&id).cloned()else{return};
-                section(ui,&c.name,None);
-                ui.label(small(format!("Friend · {} · No device access",&id[..id.len().min(8)])));
-                if let Some(r)=&run{
-                    ui.label(title(format!("{} · {} · {}",hero(r.last()),r.when.format("%d %b %H:%M"),clock(r.end())),18.).color(GOLD));
-                }else{ui.label(small("Select a co-op run in Run History."));}
-                ui.label(small("Only share the selected run with someone who played it with you."));
-                let live=f.publishing.contains_key(&id);
-                let replay=f.offers.contains_key(&id);
-                for (i,(feed,on,yes,no)) in [
-                    (Feed::Live,live,"Stop live sharing","Share live stats"),
-                    (Feed::Replay,replay,"Stop replay sharing","Share replay summary · 30 min"),
-                ].into_iter().enumerate(){
-                    if action(ui,input,pick==start+i,if on{yes}else{no}){
-                        if on{f.stop(&id,feed);}
-                        else if let Some(r)=&run{f.share(&id,feed,r);}
+        paper(ui.ctx()).show(ui, |ui| {
+            if let Some(id) = id {
+                let Some(c) = f.contacts.get(&id).cloned() else {
+                    return;
+                };
+                section(ui, &c.name, None);
+                ui.label(small(format!(
+                    "Friend · {} · No device access",
+                    &id[..id.len().min(8)]
+                )));
+                if let Some(r) = &run {
+                    ui.label(
+                        title(
+                            format!(
+                                "{} · {} · {}",
+                                hero(r.last()),
+                                r.when.format("%d %b %H:%M"),
+                                clock(r.end())
+                            ),
+                            18.,
+                        )
+                        .color(GOLD),
+                    );
+                } else {
+                    ui.label(small("Select a co-op run in Run History."));
+                }
+                ui.label(small(
+                    "Only share the selected run with someone who played it with you.",
+                ));
+                let live = f.publishing.contains_key(&id);
+                let replay = f.offers.contains_key(&id) || f.at_finish.contains_key(&id);
+                if input.row != 0 || input.step != 0 {
+                    self.network.confirm = None;
+                }
+                for (i, (feed, on, yes, no)) in [
+                    (Feed::Live, live, "Stop live sharing", "Share live stats"),
+                    (
+                        Feed::Replay,
+                        replay,
+                        "Stop replay sharing",
+                        if run.as_ref().is_some_and(|r| !r.archived) {
+                            "Share summary at finish"
+                        } else {
+                            "Share replay summary · 30 min"
+                        },
+                    ),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let key = run
+                        .as_ref()
+                        .map(|r| format!("{id}-{feed:?}-{}-{}-{:?}", r.id, r.offset, r.file));
+                    let confirm = key.is_some() && self.network.confirm == key;
+                    if action(
+                        ui,
+                        input,
+                        pick == start + i,
+                        if on {
+                            yes
+                        } else if confirm {
+                            "Confirm sharing"
+                        } else {
+                            no
+                        },
+                    ) {
+                        if on {
+                            f.stop(&id, feed);
+                            self.network.confirm = None;
+                        } else if let Some(r) = &run {
+                            if feed == Feed::Live && r.archived {
+                                f.message = "Select an active co-op run.".into();
+                            } else if confirm {
+                                f.share(&id, feed, r);
+                                self.network.confirm = None;
+                            } else {
+                                self.network.confirm = key;
+                            }
+                        } else {
+                            f.message = "Select a co-op run first.".into();
+                        }
                     }
                 }
-                for (i,(label,on)) in [("Receive live stats",c.receive_live),("Keep latest replay summary",c.receive_replay)].into_iter().enumerate(){
-                    if action(ui,input,pick==start+2+i,&format!("{label}  ·  {}",if on{"On"}else{"Off"})){
-                        let contact=f.contacts.get_mut(&id).unwrap();
-                        if i==0{contact.receive_live=!on;contact.live=None;}else{contact.receive_replay=!on;}
+                for (i, (label, on)) in [
+                    ("Receive live stats", c.receive_live),
+                    ("Keep latest replay summary", c.receive_replay),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if action(
+                        ui,
+                        input,
+                        pick == start + 2 + i,
+                        &format!("{label}  ·  {}", if on { "On" } else { "Off" }),
+                    ) {
+                        self.network.confirm = None;
+                        let contact = f.contacts.get_mut(&id).unwrap();
+                        if i == 0 {
+                            contact.receive_live = !on;
+                            contact.live = None;
+                        } else {
+                            contact.receive_replay = !on;
+                        }
                         f.save();
                     }
                 }
-                let confirm=self.network.confirm.as_deref()==Some(&id);
-                if action(ui,input,pick==start+4,if confirm{"Confirm removal"}else{"Remove friend"}){
-                    if confirm{
-                        for feed in [Feed::Live,Feed::Replay]{f.stop(&id,feed);}
-                        f.contacts.remove(&id);f.save();self.network.confirm=None;self.setting=0;
-                    }else{self.network.confirm=Some(id.clone());}
+                let confirm = self.network.confirm.as_deref() == Some(&id);
+                if action(
+                    ui,
+                    input,
+                    pick == start + 4,
+                    if confirm {
+                        "Confirm removal"
+                    } else {
+                        "Remove friend"
+                    },
+                ) {
+                    if confirm {
+                        for feed in [Feed::Live, Feed::Replay] {
+                            f.stop(&id, feed);
+                        }
+                        f.contacts.remove(&id);
+                        f.save();
+                        self.network.confirm = None;
+                        self.setting = 0;
+                    } else {
+                        self.network.confirm = Some(id.clone());
+                    }
                 }
-                if let Some((_,p))=&c.live{compare(ui,"Live stats",p,run.as_deref());}
-                if let Some(p)=&c.replay{compare(ui,"Last shared replay",p,run.as_deref());}
-            }else{
-                section(ui,"Add friend",None);
-                ui.label(small("Exchange friend codes on both sides. Sharing starts off."));
-                let code=f.code.as_ref().filter(|v|v.valid()).map(|v|v.code.clone());
-                if action(ui,input,pick==start,if code.is_some(){"Copy friend code"}else{"Show friend code"}){
-                    if let Some(code)=&code{ui.ctx().copy_text(code.clone());}else{f.invite(true);}
+                if f.at_finish.contains_key(&id) {
+                    ui.label(small("Summary queued · Keep Buddy open."));
                 }
-                if let Some(code)=code{ui.label(title(code,22.).color(GOLD));}
-                for (i,(s,hint,w)) in [(&mut f.input,"Friend code",150.),(&mut f.name,"Nickname",240.)].into_iter().enumerate(){
-                    let r=ui.add_enabled(!f.pending,TextEdit::singleline(s).desired_width(w).hint_text(hint).char_limit(if i==0{9}else{32}).vertical_align(Align::Center).margin(Margin::symmetric(8,7)));
-                    if r.clicked(){self.setting=start+1+i;}
-                    if pick==start+1+i{
-                        ui.painter().rect_stroke(r.rect,3.,Stroke::new(1.0_f32,GOLD),StrokeKind::Outside);
-                        if input.accept{r.request_focus();}
-                        if input.row!=0{r.scroll_to_me(None);}
-                    }else if !r.clicked(){r.surrender_focus();}
+                if let Some((_, p)) = &c.live {
+                    compare(ui, "Live stats", p, run.as_deref());
                 }
-                if action(ui,input,pick==start+3,"Add friend"){f.invite(false);}
+                if let Some(p) = &c.replay {
+                    compare(ui, "Last shared replay", p, run.as_deref());
+                }
+            } else {
+                section(ui, "Add friend", None);
+                ui.label(small(
+                    "Exchange friend codes on both sides. Sharing starts off.",
+                ));
+                let code = f
+                    .code
+                    .as_ref()
+                    .filter(|v| v.valid())
+                    .map(|v| v.code.clone());
+                if action(
+                    ui,
+                    input,
+                    pick == start,
+                    if code.is_some() {
+                        "Copy friend code"
+                    } else {
+                        "Show friend code"
+                    },
+                ) {
+                    if let Some(code) = &code {
+                        ui.ctx().copy_text(code.clone());
+                    } else {
+                        f.invite(true);
+                    }
+                }
+                if let Some(code) = code {
+                    ui.label(title(code, 22.).color(GOLD));
+                }
+                for (i, (s, hint, w)) in [
+                    (&mut f.input, "Friend code", 150.),
+                    (&mut f.name, "Nickname", 240.),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let r = ui.add_enabled(
+                        !f.pending,
+                        TextEdit::singleline(s)
+                            .desired_width(w)
+                            .hint_text(hint)
+                            .char_limit(if i == 0 { 9 } else { 32 })
+                            .vertical_align(Align::Center)
+                            .margin(Margin::symmetric(8, 7)),
+                    );
+                    if r.clicked() {
+                        self.setting = start + 1 + i;
+                    }
+                    if pick == start + 1 + i {
+                        ui.painter().rect_stroke(
+                            r.rect,
+                            3.,
+                            Stroke::new(1.0_f32, GOLD),
+                            StrokeKind::Outside,
+                        );
+                        if input.accept {
+                            r.request_focus();
+                        }
+                        if input.row != 0 {
+                            r.scroll_to_me(None);
+                        }
+                    } else if !r.clicked() {
+                        r.surrender_focus();
+                    }
+                }
+                if action(ui, input, pick == start + 3, "Add friend") {
+                    f.invite(false);
+                }
             }
-            if !f.message.is_empty(){ui.label(small(&f.message).color(GOLD));}
+            if !f.message.is_empty() {
+                ui.label(small(&f.message).color(GOLD));
+            }
         });
     }
 }
-fn compare(ui:&mut Ui,label:&str,p:&Perspective,run:Option<&Run>){
-    let Some(s)=p.samples.last()else{return};
-    ui.add_space(8.);
-    ui.label(title(format!("{label} · {} · {}",p.hero,clock(s.ms)),17.).color(MINT));
-    let metric=|v:Option<u64>|v.map(|n|n.to_string()).unwrap_or_else(||"—".into());
-    ui.label(small(format!("Level {}   HP {}   Damage {}",metric(s.level),metric(s.hp),metric(s.damage))));
-    if let Some(run)=run.filter(|r|!r.frames.is_empty()){
-        let frame=run.at(s.ms.min(run.end()));
-        if let Some(row)=frame.row(0){ui.label(small(format!("Selected · {} at {}   Damage {}",hero(row),clock(frame.ms),metric(num(row,"damage")))));}
+fn compare(ui: &mut Ui, label: &str, p: &Perspective, run: Option<&Run>) {
+    let Some(s) = p.samples.last() else { return };
+    if p.samples.len() > 1 {
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.), Sense::hover());
+        let points = p
+            .samples
+            .iter()
+            .filter_map(|s| s.damage.map(|v| (s.ms, v)))
+            .collect::<Vec<_>>();
+        let peak = points.iter().map(|(_, n)| *n).max().unwrap_or(0).max(1);
+        for pair in points.windows(2) {
+            let xy = |(ms, n): (u64, u64)| {
+                pos2(
+                    rect.left() + rect.width() * (ms as f32 / s.ms.max(1) as f32),
+                    rect.bottom() - rect.height() * (n as f32 / peak as f32),
+                )
+            };
+            ui.painter()
+                .line_segment([xy(pair[0]), xy(pair[1])], Stroke::new(1.5_f32, MINT));
+        }
     }
-    if !p.talents.is_empty(){ui.label(small(p.talents.join(" · ")));}
-    if !p.objects.is_empty(){ui.label(small(p.objects.iter().map(|(name,n)|format!("{name} ×{n}")).collect::<Vec<_>>().join(" · ")));}
+    ui.add_space(8.);
+    ui.label(title(format!("{label} · {} · {}", p.hero, clock(s.ms)), 17.).color(MINT));
+    let metric = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "—".into());
+    ui.label(small(format!(
+        "Level {}   HP {}   Damage {}",
+        metric(s.level),
+        metric(s.hp),
+        metric(s.damage)
+    )));
+    if let Some(run) = run.filter(|r| !r.frames.is_empty()) {
+        let frame = run.at(s.ms.min(run.end()));
+        if let Some(row) = frame.row(0) {
+            ui.label(small(format!(
+                "Selected · {} at {}   Damage {}",
+                hero(row),
+                clock(frame.ms),
+                metric(num(row, "damage"))
+            )));
+        }
+    }
+    if !p.talents.is_empty() {
+        ui.label(small(p.talents.join(" · ")));
+    }
+    if !p.objects.is_empty() {
+        ui.label(small(
+            p.objects
+                .iter()
+                .map(|(name, n)| format!("{name} ×{n}"))
+                .collect::<Vec<_>>()
+                .join(" · "),
+        ));
+    }
 }
