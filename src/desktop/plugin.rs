@@ -114,8 +114,26 @@ pub fn theme(ctx: &egui::Context) {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn icon() -> egui::IconData {
-    eframe::icon_data::from_png_bytes(include_bytes!("../../data/app-icon.png"))
-        .expect("bundled Ravenswatch icon")
+    #[cfg(target_os = "macos")]
+    let bytes = include_bytes!("../../data/app-icon-macos.png");
+    #[cfg(not(target_os = "macos"))]
+    let bytes = include_bytes!("../../data/app-icon.png");
+    eframe::icon_data::from_png_bytes(bytes).expect("bundled Ravenswatch icon")
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn mac_switcher_icon_keeps_a_transparent_margin() {
+    let image = icon();
+    let w = image.width as usize;
+    let h = image.height as usize;
+    assert!(image.rgba.chunks_exact(4).any(|p| p[3] == 255));
+    for (i, p) in image.rgba.chunks_exact(4).enumerate() {
+        if p[3] > 16 {
+            assert!((w / 16..w - w / 16).contains(&(i % w)));
+            assert!((h / 16..h - h / 16).contains(&(i / w)));
+        }
+    }
 }
 
 impl Desktop {
