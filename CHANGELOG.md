@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- **In-game** — Keep shortened hints centered and use the bundled font when system fonts are unavailable.
 - **Desktop** — Avoid redundant Buddy preference updates at minimum and maximum interface scale.
 
 ## [0.5.1] - 2026-12-27

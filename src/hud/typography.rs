@@ -24,14 +24,7 @@ fn read(path: &Path) -> Result<Font> {
 impl Fonts {
     #[cfg(feature = "desktop")]
     pub fn preview() -> Result<Self> {
-        Self::load(None).or_else(|_| {
-            let heading = Self::heading_font()?;
-            Ok(Self {
-                fallback: heading.clone(),
-                heading,
-                body: None,
-            })
-        })
+        Self::load(None)
     }
 
     fn heading_font() -> Result<Font> {
@@ -68,10 +61,12 @@ impl Fonts {
                     .ok()
             })
         };
-        let fallback = match system.as_deref() {
-            Some(p) => read(p)?,
-            None => body.take().ok_or("Install DejaVu Sans or specify --font")?,
-        };
+        // A minimal game runtime may expose no desktop fonts.
+        let fallback = system
+            .as_deref()
+            .and_then(|path| read(path).ok())
+            .or_else(|| body.take())
+            .unwrap_or_else(|| heading.clone());
         Ok(Self {
             heading,
             body,
@@ -155,15 +150,9 @@ impl Face<'_> {
         color: Color,
         text: &str,
     ) {
-        let width = (self.measure(text, size).ceil() as u32).min(limit);
-        self.text(
-            img,
-            (center.0.saturating_sub(width / 2), center.1),
-            width,
-            size,
-            color,
-            text,
-        );
+        let (size, visible) = self.fit(text, limit, size);
+        let x = self.px(center.0) as f32 - self.measure(&visible, size) / 2.;
+        self.paint(img, (x.max(0.), center.1), size, color, &visible);
     }
 
     pub(super) fn text(
@@ -175,6 +164,17 @@ impl Face<'_> {
         color: Color,
         text: &str,
     ) {
+        let (size, visible) = self.fit(text, width, size);
+        self.paint(
+            canvas,
+            (self.px(origin.0) as f32, origin.1),
+            size,
+            color,
+            &visible,
+        );
+    }
+
+    fn fit<'a>(&self, text: &'a str, width: u32, size: f32) -> (f32, std::borrow::Cow<'a, str>) {
         let max = self.px(width) as f32;
         let desired = size * self.scale;
         let total = self.measure(text, desired);
@@ -183,13 +183,32 @@ impl Face<'_> {
         } else {
             desired
         };
-        let mut x = self.px(origin.0) as f32;
-        let end = x + max;
-        let ellipsis = self.font('…').metrics('…', size).advance_width;
-        let clip = total * size / desired > max + 0.1;
+        if total * size / desired <= max + 0.1 {
+            return (size, text.into());
+        }
+        let mut used = self.font('…').metrics('…', size).advance_width;
+        if used > max {
+            return (size, "".into());
+        }
+        for (i, c) in text.char_indices() {
+            used += self.font(c).metrics(c, size).advance_width;
+            if used > max {
+                return (size, format!("{}…", text[..i].trim_end()).into());
+            }
+        }
+        (size, text.into())
+    }
+
+    fn paint(
+        &self,
+        canvas: &mut RgbaImage,
+        origin: (f32, u32),
+        size: f32,
+        color: Color,
+        text: &str,
+    ) {
+        let mut x = origin.0;
         for c in text.chars() {
-            let cut = clip && x + self.font(c).metrics(c, size).advance_width + ellipsis > end;
-            let c = if cut { '…' } else { c };
             let (m, alpha) = self.font(c).rasterize(c, size);
             let top = self.px(origin.1) as i32 - m.height as i32 - m.ymin;
             for (i, &a) in alpha.iter().enumerate() {
@@ -202,9 +221,6 @@ impl Face<'_> {
                     let [r, g, b] = color;
                     image::Pixel::blend(p, &image::Rgba([r, g, b, a]));
                 }
-            }
-            if cut {
-                break;
             }
             x += m.advance_width;
         }

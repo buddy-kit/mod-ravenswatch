@@ -496,8 +496,7 @@ mod tests {
             assert_eq!(d.sources[0].tenths, 750);
             assert_eq!(d.sources[7].tenths, 0);
             for width in [1280, 1920, 3840] {
-                let font = std::path::Path::new("data/germania-one/GermaniaOne-Regular.ttf");
-                let mut renderer = Renderer::new(width, Some(font)).unwrap();
+                let mut renderer = Renderer::new(width, None).unwrap();
                 let img = renderer.draw(&p);
                 assert!(img.height() <= renderer.px(super::super::cards::MAX_SIZE.1));
                 assert_eq!(img.height(), renderer.px(p.info_height()));

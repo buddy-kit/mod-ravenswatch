@@ -705,9 +705,8 @@ mod tests {
 
     #[test]
     fn single_hints_grow_upward_without_moving_the_bottom_edge() {
-        let font = Path::new("data/germania-one/GermaniaOne-Regular.ttf");
         for (width, height) in [(1280, 800), (1920, 1080), (3840, 2160)] {
-            let mut r = Renderer::new(width, Some(font)).unwrap();
+            let mut r = Renderer::new(width, None).unwrap();
             let mut layout = r.layout(width, height);
             let mut panel = Panel {
                 kind: AdviceKind::Info,
@@ -739,9 +738,8 @@ mod tests {
 
     #[test]
     fn iconless_suggestions_center_name_and_each_wrapped_line() {
-        let font = Path::new("data/germania-one/GermaniaOne-Regular.ttf");
         for width in [1280, 1920, 3840] {
-            let mut r = Renderer::new(width, Some(font)).unwrap();
+            let mut r = Renderer::new(width, None).unwrap();
             let panel = Panel {
                 kind: AdviceKind::Suggested,
                 title: "Virtuoso".into(),
@@ -752,12 +750,17 @@ mod tests {
             };
             let img = r.draw(&panel);
             let y = panel.info_height() + cards::HEADER;
-            // Sample the body of each line, clear of adjacent descenders.
+            let blank = r.frame(&panel, 192 + 2 * cards::INSET, 56 + cards::HEADER + 16);
+            assert_eq!(img.dimensions(), blank.dimensions());
+            // Include antialiased glyphs but exclude the frame.
             for (top, bottom) in [(10, 23), (34, 44), (50, 60)] {
                 let rows = r.px(y + top)..r.px(y + bottom);
                 let xs = img
                     .enumerate_pixels()
-                    .filter(|(_, row, p)| rows.contains(row) && p.0[0] > 190 && p.0[2] > 140)
+                    .filter(|(x, row, p)| {
+                        rows.contains(row)
+                            && p.0[0].saturating_sub(blank.get_pixel(*x, *row).0[0]) > 16
+                    })
                     .map(|(x, _, _)| x);
                 let left = xs.clone().min().unwrap();
                 let right = xs.max().unwrap();
@@ -772,8 +775,6 @@ mod tests {
 
     #[test]
     fn rerolls_keep_their_action_color_and_fallback_card_without_art() {
-        let font =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("data/germania-one/GermaniaOne-Regular.ttf");
         for (tag, expected) in [("Reroll", "REROLL"), ("Reroll if free", "REROLL IF FREE")] {
             let panel = Panel {
                 kind: AdviceKind::Reroll,
@@ -785,7 +786,7 @@ mod tests {
             assert_eq!(wording.heading, expected);
             assert_eq!(wording.accent, RARE);
             assert_eq!(icons::icon_name(wording.name), "Stick Twirl");
-            let mut r = Renderer::new(1920, Some(&font)).unwrap();
+            let mut r = Renderer::new(1920, None).unwrap();
             let img = r.draw(&panel);
             assert!(img.pixels().any(|pixel| pixel.0[..3] == RARE));
         }
@@ -801,10 +802,8 @@ mod tests {
             coach::Card::new("Airbender", "Power talent"),
             coach::Card::new("Ringing Beads", "Attack talent"),
         ]);
-        let font =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("data/germania-one/GermaniaOne-Regular.ttf");
         for width in [1280, 1920, 3840] {
-            let mut r = Renderer::new(width, Some(&font)).unwrap();
+            let mut r = Renderer::new(width, None).unwrap();
             let img = r.draw(&panel);
             assert!(img.width() < r.px(cards::MAX_SIZE.0));
             let inset = r.px(cards::INSET);
@@ -968,9 +967,7 @@ mod tests {
                 }
             );
             assert_eq!(text.name, name);
-            let font = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("data/germania-one/GermaniaOne-Regular.ttf");
-            let mut renderer = Renderer::new(1280, Some(&font)).unwrap();
+            let mut renderer = Renderer::new(1280, None).unwrap();
             assert!(renderer.cards(&panel, &text).is_none());
             assert!(renderer.draw(&panel).width() <= renderer.dimensions().0);
         }

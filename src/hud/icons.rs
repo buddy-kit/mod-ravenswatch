@@ -339,9 +339,8 @@ mod tests {
                 ("Joker Card", "Epic")
             ]
         );
-        let font = Path::new("data/germania-one/GermaniaOne-Regular.ttf");
         for width in [1280, 1920, 3840] {
-            let mut renderer = Renderer::new(width, Some(font)).unwrap();
+            let mut renderer = Renderer::new(width, None).unwrap();
             for &(name, _) in &panel.rarities {
                 assert!(catalog().contains_key(name));
                 assert!(renderer.cards(&panel, &panel.wording()).is_none());
