@@ -2,7 +2,7 @@
 
 An unofficial in-game overlay and desktop run viewer for Ravenswatch. Get suggestions during choices, track damage, and revisit your build at any point in a recorded run.
 
-## Install the 0.5.0 plugin
+## Install the 0.5.1 plugin
 
 Install [Buddy 0.2.0](https://github.com/buddy-kit/buddy/releases/tag/v0.2.0) for your platform. After the plugin is published, open **Your games → Refresh**, then install and open **Ravenswatch**. Buddy remembers your last game. Press both sticks to switch games, or use the bottom menu.
 

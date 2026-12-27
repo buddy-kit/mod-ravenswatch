@@ -2,19 +2,22 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-27
+
+Reroll suggestions now stay hidden until replacement choices arrive. SteamOS players can switch plugin versions without changing Steam launch options after updating the combined launcher.
+
 ### Added
 
-- **CLI** — Replay audits distinguish Gold, Combat, Cursed and Mirror room reveals in recordings with map marker events.
+- **CLI** — Distinguish Gold, Combat, Cursed and Mirror room reveals in recordings with map marker events. [#33](https://github.com/buddy-kit/mod-ravenswatch/pull/33)
 
 ### Fixed
 
-- **In-game** — Keep old choices hidden after spending a Star even if the balance disappears or briefly reverts during the reroll.
+- **In-game** — Keep old choices hidden when the Star balance disappears or briefly reverts during a reroll. [#33](https://github.com/buddy-kit/mod-ravenswatch/pull/33)
+- **Desktop** — Distinguish similarly named devices on narrow screens and keep one selection when switching between mouse and controller. [#32](https://github.com/buddy-kit/mod-ravenswatch/pull/32)
+- **CLI** — Include paired devices in default replay audits. [#31](https://github.com/buddy-kit/mod-ravenswatch/pull/31)
+- **Installer** — The updated SteamOS launcher follows plugin upgrades and rollbacks. Steam still opens the game if the plugin is missing. **Older version-specific launchers need a one-time combined installer update.** Installing the plugin ZIP alone does not replace the launcher. [#30](https://github.com/buddy-kit/mod-ravenswatch/pull/30)
 
-- **Desktop** — Distinguish devices with matching names even on narrow screens and keep a single selection when switching between mouse and controller.
-
-- **CLI** — Include paired devices in default replay audits alongside local runs and older caches.
-
-- **Installer** — The SteamOS launcher follows Buddy plugin updates and rollbacks. If the plugin is missing, Steam still opens the game without Buddy.
+[Full comparison](https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.0...v0.5.1)
 
 ## [0.5.0] - 2026-12-27
 
@@ -237,7 +240,8 @@ Windows x64 support debuts in this release with an experimental installer and a 
 - **Installer** — Drag-to-install disk image for Apple silicon Macs.
 - **Desktop + In-game** — Opt-in chapter backups, local whole-profile recovery, and separate retention settings for runs and saves.
 
-[Unreleased]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/buddy-kit/mod-ravenswatch/compare/ddb1f0f1ee5f151d3e5338ab3d0ef5d2a63fcd49...v0.5.0
 [0.4.2]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.0...v0.4.1
