@@ -14,9 +14,19 @@ impl Markers {
         // Native samples describe component activity, separate from historical reveal events.
         if let Some(probe) = row.get("marker_probe")
             && let Some(sample) = probe.get("sample")
-            && (sample["big"].is_boolean() || sample["small"].is_boolean())
         {
+            let marker = sample["big"].is_boolean() || sample["small"].is_boolean();
+            let location = sample["kind"].is_string()
+                && sample["asset"].is_string()
+                && sample["xyz"].as_array().is_some_and(|xyz| {
+                    xyz.len() == 3
+                        && xyz
+                            .iter()
+                            .all(|v| v.as_i64().is_some_and(|n| n.unsigned_abs() <= 1_000_000))
+                });
             let key = match probe["change"].as_str() {
+                _ if !marker && !location => None,
+                Some("initial") if !marker => Some("native_poi_location"),
                 Some("initial") => Some("native_initial"),
                 Some("display_on") if sample["display"] == true => Some("native_display_on"),
                 Some("display_off") if sample["display"] == false => Some("native_display_off"),
@@ -197,4 +207,21 @@ fn native_display_activity_never_counts_as_a_reveal() {
         counts,
         BTreeMap::from([("native_initial", 1), ("native_display_on", 1)])
     );
+}
+
+#[test]
+fn location_only_samples_never_count_as_map_reveals() {
+    let mut state = Markers::default();
+    let mut counts = BTreeMap::new();
+    for xyz in [
+        serde_json::json!([8, 0, -4]),
+        serde_json::json!([8, null, 3]),
+    ] {
+        let row = serde_json::json!({"marker_probe": {
+            "change":"initial",
+            "sample":{"kind":"well","asset":"Wishing_Well_Avalon_T2","xyz":xyz}
+        }});
+        state.observe(row.as_object().unwrap(), &mut counts);
+    }
+    assert_eq!(counts, BTreeMap::from([("native_poi_location", 1)]));
 }

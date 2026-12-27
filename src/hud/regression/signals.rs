@@ -8,6 +8,18 @@ pub(super) fn observe(row: &Row, seen: &mut BTreeSet<&'static str>) {
     {
         seen.insert("native_marker_scan");
     }
+    if let Some(scan) = row.get("marker_scan") {
+        for (field, label) in [
+            ("inspected", "native_entities_inspected"),
+            ("candidates", "native_marker_candidates"),
+            ("lost", "native_marker_watch_lost"),
+            ("failed_pages", "native_marker_read_failures"),
+        ] {
+            if scan[field].as_u64().is_some_and(|n| n > 0) {
+                seen.insert(label);
+            }
+        }
+    }
     let n = |k| number(row, k).unwrap_or_default();
     let positive = |k: &str| row.get(k).and_then(|v| v.as_f64()).is_some_and(|x| x > 0.);
     for key in [
