@@ -138,45 +138,6 @@ impl Desktop {
         let tr = |en, rus| if ru { rus } else { en };
         #[cfg(windows)]
         self.integration.controls(ui, true, ru);
-        ui.add_space(3.);
-        ui.separator();
-        ui.strong(tr("Library", "Библиотека"));
-        let mut pick = None;
-        ui.horizontal_wrapped(|ui| {
-            if !cfg!(target_os = "macos") && ui
-                .selectable_label(self.src.local, tr("This device", "Это устройство"))
-                .clicked()
-            {
-                pick = Some(String::new());
-            }
-            if ui
-                .selectable_label(self.src.combined(), tr("All devices", "Все устройства"))
-                .clicked()
-            {
-                pick = Some(source::ALL_DEVICES.into());
-            }
-        });
-        ui.horizontal(|ui| {
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut self.address)
-                    .desired_width((ui.available_width() - 84.).max(40.))
-                    .hint_text(tr("Local folder", "Локальная папка")),
-            );
-            if ui.button(tr("Open", "Открыть")).clicked()
-                || (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-            {
-                pick = Some(self.address.trim().to_owned());
-            }
-        });
-        if let Some(path) = pick {
-            match Source::new(Some(&path)) {
-                Ok(src) => self.switch(src),
-                Err(e) => self.tell(e.to_string()),
-            }
-        }
-        let path = self.src.root.display().to_string();
-        ui.add(egui::Label::new(egui::RichText::new(&path).small().weak()).truncate())
-            .on_hover_text(path);
         if let Some(warning) = &self.library_warning {
             ui.colored_label(egui::Color32::GOLD, warning);
         }

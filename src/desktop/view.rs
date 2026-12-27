@@ -1222,7 +1222,7 @@ fn screenshot_copies_require_explicit_device_apply() {
 }
 
 #[test]
-fn settings_move_between_the_address_and_all_libraries() {
+fn settings_navigation_clamps_rows_and_wraps_horizontal_steps() {
     let down = Input {
         row: 1,
         ..Default::default()
@@ -1256,7 +1256,7 @@ impl App {
     fn settings_content(&mut self, ui: &mut Ui, input: &Input) {
         match self.section {
             Section::General => return self.general_settings(ui, input),
-            Section::Connections => return self.connections(ui, input, true),
+            Section::Connections => return self.connections(ui, input),
             Section::Game => {}
         }
         #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
@@ -1270,8 +1270,8 @@ impl App {
     fn local_bridge(&mut self, ui: &mut Ui, input: &Input) {
         let fields = self.bridge_rows();
         if fields == 0 {
-            ui.label(small("Configure the overlay and backups on the gaming device. Choose where to read Ravenswatch runs here."));
-            return self.connections(ui, input, false);
+            ui.label(small("Configure the overlay and backups on the gaming device."));
+            return;
         }
         #[cfg(windows)]
         let moving = input.step != 0 || input.row != 0;
@@ -1341,105 +1341,22 @@ impl App {
         rows
     }
 
-    fn connections(&mut self, ui: &mut Ui, input: &Input, pairing: bool) {
-        let libraries = self.libraries();
-        let moving = input.step != 0 || input.row != 0;
+    fn connections(&mut self, ui: &mut Ui, _input: &Input) {
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-        let address = if pairing {
+        {
             self.network.load();
-            self.roster_len()
-        } else { 0 };
-        #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
-        let address = { let _ = pairing; 0 };
-        let last = address + libraries.len();
-        self.setting = setting_index(self.setting.min(last), last, input);
-        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-        if pairing {
-            self.roster(ui,input);
-            ui.add_space(10.);
+            let last = self.roster_len().saturating_sub(1);
+            self.setting = setting_index(self.setting.min(last), last, _input);
+            self.roster(ui, _input);
         }
-        if self.library_notice() {
+        #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
+        ui.label(small("Open the Buddy app to manage connections."));
+        if let Some(warning) = &self.library_warning {
+            ui.add_space(10.);
             paper(ui.ctx()).show(ui, |ui| {
                 section(ui, "Library details", None);
-                if let Some(warning) = &self.library_warning {
-                    ui.add(Label::new(warning).wrap().selectable(true));
-                }
+                ui.add(Label::new(warning).wrap().selectable(true));
             });
-            ui.add_space(10.);
-        }
-        let mut connect = false;
-        paper(ui.ctx()).show(ui, |ui| {
-            section(ui, "Data source", None);
-            let device = self.controls.device;
-            if device.pad() {
-                let accept = device.labels()[0];
-                if self.setting == address && ui.ctx().wants_keyboard_input() {
-                    ui.label(format!("Enter a local folder and press {accept} to open it."));
-                } else {
-                    ui.label(format!(
-                        "Use the D-pad or left stick to choose a source. Press {accept} to select it or edit the folder."
-                    ));
-                }
-            } else {
-                ui.label(
-                    "Open a local archive folder or choose a library below.",
-                );
-            }
-            ui.horizontal(|ui| {
-                ui.set_min_height(32.);
-                let r = input_box(ui, &mut self.address, "Local folder", 114.);
-                if r.clicked() {
-                    self.setting = address;
-                }
-                let selected = self.setting == address;
-                let edit = selected && input.accept && !r.has_focus();
-                if edit {
-                    r.scroll_to_me(Some(Align::Center));
-                    r.request_focus();
-                } else if !selected {
-                    r.surrender_focus();
-                }
-                if selected && moving {
-                    r.scroll_to_me(Some(Align::Center));
-                }
-                if selected && device.pad() {
-                    ui.painter().rect_stroke(
-                        r.rect.expand(2.),
-                        3.,
-                        Stroke::new(1.5_f32, GOLD),
-                        StrokeKind::Outside,
-                    );
-                }
-                let label = title("Open", 17.).color(if selected { GOLD } else { PAPER });
-                connect = ui.button(label).clicked()
-                    || (selected && input.accept && !edit)
-                    || (r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)));
-            });
-            ui.add_space(8.);
-            ui.horizontal_wrapped(|ui| {
-                for (idx, (label, value, active)) in libraries.into_iter().enumerate() {
-                    let selected = self.setting == address + idx + 1;
-                    let row = ui.add_sized([144.,32.], Button::new(label.clone()).truncate().selected(active)).on_hover_text(label);
-                    if selected {
-                        if moving { row.scroll_to_me(None); }
-                        ui.painter().rect_stroke(row.rect, 3., Stroke::new(1.0_f32, GOLD), StrokeKind::Outside);
-                    }
-                    if row.clicked() || (selected && input.accept) {
-                        self.address = value;
-                        connect = true;
-                    }
-                }
-            });
-            if !self.src.all_devices {
-                ui.add(Label::new(small(self.src.root.display().to_string())).truncate()).on_hover_text(self.src.root.display().to_string());
-            }
-            if self.src.all_devices {ui.label(small("Runs and saved chapters from paired devices. Restore on the original device."));}
-        });
-        if connect {
-            match Source::new(Some(self.address.trim())) {
-                Ok(src) => self.switch(src),
-                Err(e) => self.tell(e.to_string()),
-            }
         }
     }
 
