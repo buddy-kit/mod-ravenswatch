@@ -270,7 +270,9 @@ impl App {
                     .unwrap_or_else(|| "New device".into());
                 let mode = net.mode(id);
                 ui.label(title(&name,22.).color(PAPER));
-                ui.label(small(mode).color(if mode=="Pending"{GOLD}else{MINT}));
+                let state = roster::Presence::remote(net.paired.contains(id), net.confirmed.contains(id), self.friends.online(true,id));
+                let status = if mode == "Pending" { state.label().to_string() } else { format!("{} · {mode}",state.label()) };
+                ui.label(small(status));
                 if net.confirmed.contains(id) {
                     ui.label(small("Run history and saved chapter summaries enabled"));
                     if !cfg!(target_os="macos"){

@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Desktop** — Compare a shared co-op replay with the selected run on one damage chart. Manage friends separately from personal devices. The header is now the only library selector.
+- **Desktop** — Compare a shared co-op replay with the selected run on one damage chart. See which friends and paired devices are online. The header is now the only library selector.
 
 - **Desktop** — Group likely shard thefts in the Chronicle. Select the entry for hit count and duration, including in existing recordings.
 - **Desktop** — Browse devices and friends separately in Connections. Exchange friend codes to share live co-op stats or a selected replay summary without giving access to private libraries.

@@ -10,6 +10,66 @@ pub(super) enum Entry {
     Friend(String),
     AddFriend,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Presence {
+    Unpaired,
+    Pending,
+    Checking,
+    Online,
+    Offline,
+    Local,
+}
+
+impl Presence {
+    pub(super) fn remote(paired: bool, confirmed: bool, reply: Option<bool>) -> Self {
+        if !paired {
+            return Self::Unpaired;
+        }
+        if !confirmed {
+            return Self::Pending;
+        }
+        match reply {
+            Some(true) => Self::Online,
+            Some(false) => Self::Offline,
+            None => Self::Checking,
+        }
+    }
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Unpaired => "Not paired",
+            Self::Pending => "Pairing…",
+            Self::Checking => "Checking…",
+            Self::Online => "Online",
+            Self::Offline => "Offline",
+            Self::Local => "This device",
+        }
+    }
+    fn paint(self, p: &Painter, c: Pos2) {
+        let color = match self {
+            Self::Online | Self::Local => MINT,
+            Self::Pending | Self::Checking => GOLD,
+            _ => DUST,
+        };
+        p.circle_stroke(c, 5., Stroke::new(1.4_f32, color));
+        match self {
+            Self::Unpaired => {}
+            Self::Online | Self::Local => {
+                p.circle_filled(c, 3., color);
+            }
+            Self::Offline => {
+                p.line_segment(
+                    [c - vec2(2.5, 0.), c + vec2(2.5, 0.)],
+                    Stroke::new(1.5_f32, color),
+                );
+            }
+            Self::Checking | Self::Pending => {
+                for x in [-2., 2.] {
+                    p.circle_filled(c + vec2(x, 0.), 1., color);
+                }
+            }
+        }
+    }
+}
 impl App {
     fn roster_entries(&self) -> Vec<(Entry, String)> {
         let mut rows = vec![(Entry::Local, self.local_device_name.clone())];
@@ -79,6 +139,7 @@ impl App {
                 .unwrap_or(0);
         }
         let entries = self.roster_entries();
+        self.friends.check(&self.network.confirmed, ui.ctx());
         let start = entries.len();
         if !entries.iter().any(|(e, _)| *e == self.network.entry) {
             self.choose(Entry::Local);
@@ -109,6 +170,22 @@ impl App {
                                 self.choose(entry.clone());
                             }
                             let active = self.network.entry == *entry;
+                            let status = match entry {
+                                Entry::Local => Some(Presence::Local),
+                                Entry::Device(id) => Some(Presence::remote(
+                                    self.network.paired.contains(id),
+                                    self.network.confirmed.contains(id),
+                                    self.friends.online(true, id),
+                                )),
+                                Entry::Friend(id) => Some(Presence::remote(
+                                    true,
+                                    true,
+                                    self.friends.online(false, id),
+                                )),
+                                _ => None,
+                            };
+                            let padding = ui.spacing().button_padding.x;
+                            ui.spacing_mut().button_padding.x = 22.;
                             let response = ui
                                 .add_sized(
                                     [ui.available_width(), 36.],
@@ -121,7 +198,17 @@ impl App {
                                     .fill(if active { EDGE } else { INK })
                                     .stroke(Stroke::new(1.0_f32, if focus { GOLD } else { EDGE })),
                                 )
-                                .on_hover_text(name);
+                                .on_hover_text(status.map_or_else(
+                                    || name.clone(),
+                                    |state| format!("{name} · {}", state.label()),
+                                ));
+                            ui.spacing_mut().button_padding.x = padding;
+                            if let Some(state) = status {
+                                state.paint(
+                                    ui.painter(),
+                                    response.rect.left_center() + vec2(12., 0.),
+                                );
+                            }
                             if focus && (input.row != 0 || input.step != 0) {
                                 response.scroll_to_me(None);
                             }
@@ -169,7 +256,7 @@ impl App {
                 section(ui, &c.name, None);
                 ui.label(small(format!(
                     "Friend · {} · No device access",
-                    &id[..id.len().min(8)]
+                    Presence::remote(true, true, f.online(false, &id)).label()
                 )));
                 if let Some(r) = &run {
                     ui.label(
@@ -470,6 +557,16 @@ fn compare(ui: &mut Ui, label: &str, p: &Perspective, run: Option<&Run>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn presence_never_confuses_permissions_with_reachability() {
+        use Presence::*;
+        assert_eq!(Presence::remote(false, false, Some(true)), Unpaired);
+        assert_eq!(Presence::remote(true, false, Some(false)), Pending);
+        assert_eq!(Presence::remote(true, true, None), Checking);
+        assert_eq!(Presence::remote(true, true, Some(false)), Offline);
+        assert_eq!(Presence::remote(true, true, Some(true)), Online);
+    }
+
     #[test]
     fn controller_enters_and_leaves_friend_without_inviting_or_sharing() {
         let temp = crate::library::tests::Temp::new();
