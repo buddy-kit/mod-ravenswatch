@@ -175,3 +175,21 @@ impl InventoryGap {
         }
     }
 }
+
+#[test]
+fn scan_progress_and_hero_positions_require_valid_samples() {
+    for (attempted, xyz, expected) in [
+        (0, serde_json::json!([1, 2]), false),
+        (70, serde_json::json!([1, 2, 1_000_001]), false),
+        (100, serde_json::json!([-78, 4, -16]), true),
+    ] {
+        let row = serde_json::json!({
+            "marker_scan":{"pass_bytes":100, "pass_attempted":attempted},
+            "marker_hero_xyz":xyz
+        });
+        let mut seen = BTreeSet::new();
+        observe(row.as_object().unwrap(), &mut seen);
+        assert_eq!(seen.contains("native_hero_position"), expected);
+        assert_eq!(seen.contains("native_scan_pass_attempted"), expected);
+    }
+}
