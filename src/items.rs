@@ -539,11 +539,11 @@ impl<'a> Build<'a> {
             ),
             "Curse_Increase_Power_Damage_And_Cooldown" => (
                 if self.power_damage { 83 } else { 36 },
-                "+100% Power damage, +50% cooldown",
+                "+100% Power damage · +50% cooldown",
             ),
             "Curse_Increase_Special_Damage_And_Cooldown" => (
                 if self.special_damage { 83 } else { 36 },
-                "+100% Special damage, +50% cooldown",
+                "+100% Special damage · +50% cooldown",
             ),
             "Charge_To_Damage" => (
                 if self.extra_charges { 78 } else { 32 },

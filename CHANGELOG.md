@@ -10,6 +10,8 @@
 
 ### Fixed
 
+- **In-game** — Keep Sandman prices and balances together and show the full damage and cooldown tradeoff for cursed Power and Special items.
+
 - **In-game** — Keep shortened hints centered and use the bundled font when system fonts are unavailable.
 - **Desktop** — Avoid redundant Buddy preference updates at minimum and maximum interface scale.
 

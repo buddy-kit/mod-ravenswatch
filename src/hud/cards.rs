@@ -119,6 +119,9 @@ impl Renderer {
     }
 
     fn reason_lines<'a>(&self, text: &'a str) -> Vec<&'a str> {
+        if let Some(lines) = self.body().shop_lines(text, TEXT_LIMIT) {
+            return lines;
+        }
         if text.trim().is_empty() {
             return Vec::new();
         }
@@ -321,6 +324,31 @@ impl Renderer {
 #[cfg(test)]
 mod chapter_tests {
     use super::*;
+
+    #[test]
+    fn nightmare_ichor_keeps_cost_bonus_and_penalty_intact() {
+        let detail = "~284 shards · 305 left · +100% Special damage · +50% cooldown";
+        let expected = [
+            "~284 shards · 305 left",
+            "+100% Special damage",
+            "+50% cooldown",
+        ];
+        for width in [1280, 1920, 3840] {
+            let mut r = Renderer::new(width, None).unwrap();
+            assert_eq!(r.reason_lines(detail), expected);
+            assert_eq!(r.body().hint_lines(detail, 192), expected);
+            let panel = Panel {
+                title: "Sandman · Nightmare Ichor".into(),
+                detail: detail.into(),
+                highlight: true,
+                kind: crate::coach::AdviceKind::Suggested,
+                ..Default::default()
+            };
+            let (image, lift) = r.draw_with_lift(&panel);
+            assert!(image.height() <= r.dimensions().1);
+            assert!(u32::from(lift).abs_diff(r.px(32)) <= 1);
+        }
+    }
 
     #[test]
     fn chapter_titles_fit_the_idle_overlay() {
