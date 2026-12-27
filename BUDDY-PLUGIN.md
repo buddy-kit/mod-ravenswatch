@@ -97,3 +97,14 @@ metadata remain readable in existing caches. Fresh sync skips those formats.
 Original recorder/viewer upstream: [pegasd/mod-ravenswatch-buddy](https://github.com/pegasd/mod-ravenswatch-buddy). The new plugin homepage is [buddy-kit/mod-ravenswatch](https://github.com/buddy-kit/mod-ravenswatch).
 
 The existing CI verifies Rust builds and tests independently and does not publish the old standalone installer on new plugin-version tags.
+
+## Marker diagnostics
+
+Bridge samples the verified game build during ordinary play. It skips menu frames, examines at most one 256 KiB region slice per 100 ms and rotates through up to 64 watches. Each candidate must belong to a typed entity with a named marker resource and matching component ownership. A second matching observation confirms the state. Chapter loads reset the watches.
+
+- `marker_scan` reports cumulative bytes examined, candidate count and current watches. A scan without matches does not prove a room is absent.
+- `marker_generation` and `marker_probe.id` identify a watch within one recording generation. IDs are local counters. No process addresses are serialized.
+- `marker_probe.sample` records the resource leaf, rounded world coordinates and nullable activity flags. Missing flags are unknown. `change` distinguishes initial observations, display transitions and other activity. World coordinates are not minimap pixels.
+- `regression --summary` separates native observations from historical reveal events. To calibrate, compare screenshots before and after a watchtower, entering a room and exhausting a well. Check the same marker and generation. An active component does not establish visibility, discovery or completion. No routes or recommendations use this evidence.
+
+The independent reader uses the component layout documented by [the SDK entity reader](https://github.com/Ravenswatch-Modding/RavenswatchModManager/blob/v6.2.2/src/loader/lua/rsmm/entity.lua), the [component flag convention](https://github.com/Ravenswatch-Modding/RavenswatchModManager/blob/v6.2.2/src/loader/src/hook_ui_state.cpp) and Buddy’s archived marker role definitions. No external loader is required.
