@@ -1,6 +1,7 @@
 //! Read-only marker diagnostics for the verified image. Component activity
 //! alone does not establish that the player can see or use a POI.
 mod poi;
+mod sweep;
 use super::{Image, Region, menus, resource, valid};
 use crate::coach::Row;
 use std::{
@@ -127,7 +128,7 @@ struct Watch {
 pub(super) struct Probe {
     last: Option<Instant>,
     restart: Option<Instant>,
-    pages: Vec<Region>,
+    pages: sweep::Sweep,
     buffer: Vec<u8>,
     candidates: VecDeque<u64>,
     watches: VecDeque<Watch>,
@@ -148,18 +149,14 @@ impl Probe {
                 return;
             }
             self.passes += 1;
-            self.pages = menus::search_order(g.regions(), Some(hero));
+            self.pages = sweep::Sweep::new(menus::search_order(g.regions(), Some(hero)));
             self.restart = Some(now + Duration::from_secs(30));
         }
-        let Some(page) = self.pages.last_mut() else {
+        let Some(page) = self.pages.next_slice() else {
             return;
         };
         let start = page.start;
-        let n = (page.end - start).min(256 * 1024) as usize;
-        page.start += n as u64;
-        if page.is_empty() {
-            self.pages.pop();
-        }
+        let n = (page.end - start) as usize;
         self.buffer.resize(n, 0);
         if !g.copy(start, &mut self.buffer) {
             self.failed_pages += 1;

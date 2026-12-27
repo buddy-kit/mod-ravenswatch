@@ -104,7 +104,7 @@ The existing CI verifies Rust builds and tests independently and does not publis
 
 ## Marker diagnostics
 
-Bridge samples the verified game build during ordinary play. It skips menu frames, examines at most one 256 KiB region slice per 100 ms and rotates through up to 64 watches. A candidate needs a typed entity, a recognized POI or marker resource, finite coordinates and matching component ownership. Location-only objects stop taking slots when 48 watches are active to leave room for changing markers. A second matching observation confirms the state. Chapter loads reset the watches.
+Bridge samples the verified game build during ordinary play. It skips menu frames, examines at most one 256 KiB region slice per 100 ms and rotates through up to 64 watches. The scanner alternates among up to 16 parts of the search area so distant allocations get sampled early. A candidate needs a typed entity, a recognized POI or marker resource, finite coordinates and matching component ownership. Location-only objects stop taking slots when 48 watches are active to leave room for changing markers. A second matching observation confirms the state. Chapter loads reset the watches.
 
 - `marker_scan` reports bytes examined, scan passes started, failed pages, inspected entities, accepted candidates, rejection counts by reason, current watches and lost watches. Counts are cumulative within a chapter except for the current watch count. A scan without matches does not prove a room is absent.
 - `marker_generation` and `marker_probe.id` identify a watch within one recording generation. IDs are local counters. No process addresses are serialized.

@@ -37,6 +37,7 @@ pub(super) fn kind(asset: &str) -> Option<&'static str> {
         "Thieves_Stashes_Gold_Room_Minimap_Marker" => "gold_room",
         "Thieves_Stashes_Combat_Room_Minimap_Marker" => "combat_room",
         "Thieves_Stashes_Cursed_Room_Minimap_Marker" => "cursed_room",
+        "Stairs_Location_Minimap_Marker_Left" | "Stairs_Location_Minimap_Marker_Right" => "stairs",
         "Rare_Chest" => "chest",
         "Health_Fountain" => "health_fountain",
         "Blood_Fountain_DarkHills" => "blood_fountain",
@@ -99,5 +100,15 @@ fn archived_reveal_names_preserve_their_resource_families() {
         "Chest_Key_Lock",
     ] {
         assert_eq!(kind(name), None, "{name}");
+    }
+}
+
+#[test]
+fn avalon_staircases_are_not_room_entrances() {
+    for side in ["Left", "Right"] {
+        assert_eq!(
+            kind(&format!("Stairs_Location_Minimap_Marker_{side}")),
+            Some("stairs")
+        );
     }
 }
