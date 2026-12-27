@@ -668,6 +668,52 @@ impl Friends {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn header_checks_only_confirmed_devices_and_shares_results_with_connections() {
+        let tmp = crate::library::tests::Temp::new();
+        let ctx = Context::default();
+        let (tx, commands) = mpsc::sync_channel(4);
+        let (events, rx) = mpsc::sync_channel(4);
+        let mut f = Friends {
+            worker: Some(Worker {
+                tx,
+                rx,
+                shares: Default::default(),
+            }),
+            root: Some(tmp.0.clone()),
+            ..Default::default()
+        };
+        let mut network = Network {
+            loaded: true,
+            ..Default::default()
+        };
+        network
+            .paired
+            .extend(["deck".to_owned(), "pending".to_owned()]);
+        network.confirmed.insert("deck".to_owned());
+        network.checked = Some(Instant::now());
+        network.refresh_presence(&mut f, &ctx);
+        network.refresh_presence(&mut f, &ctx);
+        assert!(matches!(commands.try_recv(), Ok(Command::CheckDevice(id, 0)) if id == "deck"));
+        assert!(commands.try_recv().is_err());
+        assert_eq!(network.presence(&f, "deck"), Presence::Checking);
+        assert_eq!(network.presence(&f, "pending"), Presence::Pending);
+        for (profile, expected) in [
+            (Some(Profile::default()), Presence::Online),
+            (None, Presence::Offline),
+        ] {
+            events
+                .try_send(Event::Checked("deck".into(), true, 0, profile))
+                .unwrap();
+            f.tick(&ctx, &[]);
+            assert_eq!(network.presence(&f, "deck"), expected);
+        }
+        f.disabled = true;
+        f.checked = None;
+        network.refresh_presence(&mut f, &ctx);
+        assert!(commands.try_recv().is_err());
+    }
+
     fn run(n: usize) -> Run {
         let dir = crate::library::tests::Temp::new();
         let data=(0..150).map(|i|serde_json::json!({"version":1,"elapsed_ms":i*1000,"snapshot":{"status":"fresh","data":{"hero_name":"Scarlet","party_1_label":"secret","game_session_size":n,"level":3,"chapter":0,"hp":70,"damage":10+i}}}).to_string()).collect::<Vec<_>>().join("\n");

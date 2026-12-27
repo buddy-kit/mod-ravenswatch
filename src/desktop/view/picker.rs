@@ -241,6 +241,15 @@ fn check_picker(size: Vec2) {
     let id = "a".repeat(64);
     app.device_names.insert(id.clone(), "Dingo".into());
     app.sources.push(id.clone());
+    assert_eq!(app.picker_status(ALL_DEVICES, false), None);
+    assert_eq!(app.picker_status(MANAGE, false), None);
+    assert_eq!(app.picker_status("", false), Some(Presence::Local));
+    let key = format!("peer://{id}");
+    assert_eq!(app.picker_status(&key, true), Some(Presence::Disabled));
+    assert_eq!(app.picker_status(&key, false), Some(Presence::Unpaired));
+    app.network.paired.insert(id.clone());
+    app.network.confirmed.insert(id.clone());
+    assert_eq!(app.picker_status(&key, false), Some(Presence::Checking));
     let rows = app.libraries();
     assert_eq!(
         rows.iter().any(|r| r.0 == "Local"),

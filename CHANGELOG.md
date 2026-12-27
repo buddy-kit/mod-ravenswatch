@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- **Desktop** — See device connection status in the header and device menu. A separate checkmark identifies the selected library.
 - **Desktop + In-game** — Choose background sync, sync while Buddy is open or offline use in General. Paired devices can follow runs with the gaming device’s viewer closed. Local recording and existing pairings survive mode changes.
 
 - **Desktop** — Identify paired devices by their hardware and OS, see online status alongside names, and focus Rename and Forget icons with a controller. Remote editing permissions appear in device details.
@@ -17,6 +18,7 @@
 - **Desktop** — Manage Save & Quit backups and remote editing permissions in Connections under Device details. Rename, Forget and Remove friend now show both icons and labels.
 
 ### Fixed
+- **Desktop** — Keep the Ravenswatch icon inside the standard macOS margins in the Dock and app switcher.
 
 - **In-game** — Keep Sandman prices and balances together and show the full damage and cooldown tradeoff for cursed Power and Special items.
 
