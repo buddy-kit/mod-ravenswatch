@@ -25,7 +25,7 @@ Supported targets:
 
 The shared Buddy release wrapper generates root `manifest.json`, a uniform `buddy-plugin-ravenswatch-<version>-<target>.zip` for every platform, checksums, and `plugin-release.json`. The host can install from those archives without depending on Ravenswatch-specific package formats. Use the exact immutable Buddy commit or tag; no source checkout is needed at runtime.
 
-Both workflows pin Buddy v0.2.0 for plugin API 1. The host can read the packaged buddy-theme.css and buddy-heading.ttf when Ravenswatch is active.
+Both workflows pin the same Buddy source revision for plugin API 1. The host can read the packaged buddy-theme.css and buddy-heading.ttf when Ravenswatch is active.
 Keep the reusable release workflow separate from that source pin. Review both
 before tagging. Migration builds have no published version of their own.
 
@@ -43,9 +43,9 @@ The native package includes `buddy-window.json` and `buddy-icon.png`. Buddy uses
 
 Use the triggers (L2/R2) or Tab and Shift+Tab to switch main pages. In Settings, use the bumpers (L1/R1) or Page Up and Page Down to move between tabs. Each tab remembers its selected row.
 
-- **General** controls interface scale, beta versions and game management in Buddy Kit. Changes save immediately. Scale is limited by the available window size.
-- **Connections** pairs devices, controls sharing and selects a library.
-- **Ravenswatch** controls the local overlay, screenshot copies on Linux, backups and retention. Use Apply before restarting the game. When viewing a synced or archived library, configure Bridge on the gaming device.
+- **General** controls interface scale, beta versions, networking and game management in Buddy Kit. Changes save immediately. Scale is limited by the available window size.
+- **Connections** pairs devices and controls sharing, remote edits and automatic backups. Select a library in the header.
+- **Ravenswatch** controls the local overlay, screenshot copies on Linux and retention. Use Apply before restarting the game. When viewing a synced or archived library, configure Bridge on the gaming device.
 
 ## Recording sync preview
 
@@ -57,7 +57,7 @@ Open **Settings → Connections** on both devices.
 
 If a device already appears as **Trusted**, choose **Enable sync** and **Confirm sync** on both machines instead of exchanging codes. This shares Ravenswatch data only. Other games must enable their own sync and editing permissions. **Forget** removes trust and access across participating Buddy games on this computer. Downloaded runs stay on disk.
 
-The viewer and Bridge use the same per-user Buddy device registry. The first launch imports the existing Ravenswatch identity and grants once. A conflicting identity stops migration so neither key is overwritten. Portable installations and custom `RW_BUDDY_HOME` folders keep their own registry. Each game still runs its own sync worker. Only one game can use the shared identity at a time.
+The viewer and Bridge use the same per-user Buddy device registry. The first launch imports the existing Ravenswatch identity and grants once. A conflicting identity stops migration so neither key is overwritten. Portable installations and custom `RW_BUDDY_HOME` folders keep their own registry. Buddy supervises the active game’s private sync adapter. One adapter can use the shared identity at a time.
 
 Choose **All Devices** to join chapters played on different machines. Choose one device to see only its runs and saved chapters. Paired libraries appear after the first recording or saved chapter arrives and remain available offline. Buddy remembers your selection across launches and renames. The Mac acts as a viewer and has no local game entry. **Manage devices…** opens Connections.
 
@@ -65,7 +65,7 @@ Choose **All Devices** to join chapters played on different machines. Choose one
 
 **Pending** means the first verified sync has yet to complete. Keep both viewers open. If you have an older one-sided pairing, forget it and request a fresh code with both viewers updated. **Paired** records a successful exchange and can appear while a device is offline.
 
-Both devices must run Buddy or Bridge to sync. Each pair exchanges its own recordings and saved chapter summaries. Pair each trusted device directly. Cached data stays available offline and is never forwarded. Save profiles stay on the gaming device. To restore a save, select its local library there.
+On each device, choose **Always available** to sync after sign-in with the viewer closed, or keep the desktop open with **While Buddy is open**. Bridge records locally in all modes. Friend sharing requires the viewer. Each pair exchanges its own recordings and saved chapter summaries. Pair each trusted device directly. Cached data stays available offline and is never forwarded. Save profiles stay on the gaming device. To restore a save, select its local library there.
 
 On Mac, choose **Settings → Ravenswatch** and select a paired gaming device. Keep Buddy open on both devices. The five SteamOS preferences are read-only by default. To allow changes from a specific Mac, select **Allow edits** and **Confirm edits** beside its name in Connections on the gaming device. This permission includes backup and recording retention limits. Use **Revoke edits** to remove access. Forgetting the device removes the grant. Press **Apply** on the Mac and restart the game to use the new values. The plugin checks the previous settings before writing. Friends and one-way recording connections cannot access this service.
 

@@ -181,6 +181,9 @@ def install_plugin(state):
 
 
 def remove_files(state):
+    mode = DATA / "buddy/platform-v1/network-v1.json"
+    if mode.is_file() and (APP / "buddy").is_file() and json.loads(mode.read_text()) == "standalone":
+        subprocess.run([str(APP / "buddy"), "--shutdown"], timeout=20, check=True)
     unregister(state.get("plugin"))
     bridge = APP / "ravenswatch-buddy"
     if owns_launcher(bridge, state):

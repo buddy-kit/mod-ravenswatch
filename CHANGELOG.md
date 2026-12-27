@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- **Desktop + In-game** — Choose background sync, sync while Buddy is open or offline use in General. Paired devices can follow runs with the gaming device’s viewer closed. Local recording and existing pairings survive mode changes.
 
 - **Desktop** — Identify paired devices by their hardware and OS, see online status alongside names, and focus Rename and Forget icons with a controller. Remote editing permissions appear in device details.
 - **Desktop + In-game** — Bookmark moments with M, both stick clicks or a SteamOS screenshot. Edit notes in the Chronicle and sync them with paired devices.
