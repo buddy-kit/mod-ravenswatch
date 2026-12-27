@@ -97,14 +97,10 @@ pub fn open(value: Option<String>, check: bool) -> Result<()> {
         }
         return Ok(());
     }
-    #[cfg(target_os = "macos")]
-    let icon = include_bytes!("../data/app-icon-macos.png");
-    #[cfg(not(target_os = "macos"))]
-    let icon = include_bytes!("../data/app-icon.png");
     let game_mode = plugin::gamescope_mode();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_icon(eframe::icon_data::from_png_bytes(icon)?)
+            .with_icon(plugin::icon())
             .with_inner_size(INITIAL_SIZE)
             .with_min_inner_size(MIN_WINDOW)
             .with_fullscreen(game_mode),

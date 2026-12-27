@@ -56,6 +56,11 @@ def build(target: str, stage: Path) -> None:
         subprocess.run([sys.executable, str(ROOT / "packaging/notices.py"), target,
                         str(licenses / "VulkanNotices.txt")], cwd=ROOT, check=True,
                        env={**os.environ, "BUDDY_HOST_MANIFEST": manifest})
+    stage_visuals(target, stage)
+
+
+def stage_visuals(target: str, stage: Path) -> None:
+    """Share target-specific artwork between catalog builds and local previews."""
     icon = "app-icon-macos.png" if target.endswith("-apple-darwin") else "app-icon.png"
     shutil.copy2(ROOT / "data" / icon, stage / "buddy-icon.png")
     shutil.copy2(ROOT / "buddy-theme.css", stage)

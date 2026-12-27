@@ -12,12 +12,13 @@ pub(super) enum Entry {
     AddFriend,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Presence {
+pub(in crate::desktop::view) enum Presence {
     Unpaired,
     Pending,
     Checking,
     Online,
     Offline,
+    Disabled,
     Local,
 }
 
@@ -35,17 +36,18 @@ impl Presence {
             None => Self::Checking,
         }
     }
-    pub(super) fn label(self) -> &'static str {
+    pub(in crate::desktop::view) fn label(self) -> &'static str {
         match self {
             Self::Unpaired => "Not paired",
             Self::Pending => "Pairing…",
             Self::Checking => "Checking…",
             Self::Online => "Online",
             Self::Offline => "Offline",
+            Self::Disabled => "Networking disabled",
             Self::Local => "This device",
         }
     }
-    fn paint(self, p: &Painter, c: Pos2) {
+    pub(in crate::desktop::view) fn paint(self, p: &Painter, c: Pos2) {
         let color = match self {
             Self::Online | Self::Local => MINT,
             Self::Pending | Self::Checking => GOLD,
@@ -57,7 +59,7 @@ impl Presence {
             p.circle_filled(
                 c,
                 5.,
-                if self == Self::Offline {
+                if matches!(self, Self::Offline | Self::Disabled) {
                     Color32::from_rgb(139, 131, 132)
                 } else {
                     color
@@ -210,7 +212,7 @@ impl App {
                 .unwrap_or(0);
         }
         let entries = self.roster_entries();
-        self.friends.check(&self.network.confirmed, ui.ctx());
+        self.friends.check_friends(ui.ctx());
         let start = entries.len();
         if !entries.iter().any(|(e, _)| *e == self.network.entry) {
             self.choose(Entry::Local);
@@ -243,11 +245,7 @@ impl App {
                             let active = self.network.entry == *entry;
                             let status = match entry {
                                 Entry::Local => Some(Presence::Local),
-                                Entry::Device(id) => Some(Presence::remote(
-                                    self.network.paired.contains(id),
-                                    self.network.confirmed.contains(id),
-                                    self.friends.online(true, id),
-                                )),
+                                Entry::Device(id) => Some(self.network.presence(&self.friends, id)),
                                 Entry::Friend(id) => Some(Presence::remote(
                                     true,
                                     true,

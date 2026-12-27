@@ -1429,7 +1429,10 @@ impl App {
         #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
         self.poll_backup(ctx);
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-        self.friends.tick(ctx,&self.records);
+        {
+            self.friends.tick(ctx, &self.records);
+            self.network.refresh_presence(&mut self.friends, ctx);
+        }
         let blocked = self.note.is_none() && self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
         let mut raw = if blocked {
             Input::default()

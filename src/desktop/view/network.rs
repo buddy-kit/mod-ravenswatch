@@ -2,6 +2,7 @@ pub(super) mod friends;
 mod roster;
 mod backup;
 use roster::Entry;
+pub(super) use roster::Presence;
 use super::*;
 use buddy_net::invites::{self, Published};
 use buddy_net::replica::Access;
@@ -105,17 +106,36 @@ impl Network {
         }
     }
 
-    pub(super) fn poll(&mut self, ctx: &Context) {
+    pub(super) fn refresh_presence(&mut self, friends: &mut friends::Friends, ctx: &Context) {
+        if buddy_plugin_api::network_mode(ctx) == Some(buddy_plugin_api::NetworkMode::Disabled) {
+            return;
+        }
+        self.load();
+        self.check_confirmation(ctx);
+        friends.check_devices(&self.confirmed, ctx);
+    }
+
+    pub(super) fn presence(&self, friends: &friends::Friends, id: &str) -> Presence {
+        Presence::remote(self.paired.contains(id), self.confirmed.contains(id), friends.online(true, id))
+    }
+
+    fn check_confirmation(&mut self, ctx: &Context) {
         if !self.paired.is_subset(&self.confirmed) {
             let interval = Duration::from_millis(750);
             if self.checked.is_none_or(|t| t.elapsed() >= interval) {
                 if let Ok(peer) = crate::peers::replica() {
-                    self.confirmed = peer.confirmed_pairs();
+                    let confirmed = peer.confirmed_pairs();
+                    self.names_changed |= confirmed != self.confirmed;
+                    self.confirmed = confirmed;
                 }
                 self.checked = Some(Instant::now());
             }
             ctx.request_repaint_after(interval);
         }
+    }
+
+    pub(super) fn poll(&mut self, ctx: &Context) {
+        self.check_confirmation(ctx);
         if let Some(task) = self.publishing.take_if(|job| job.is_finished()) {
             self.invite = task.join().ok().and_then(Result::ok).filter(Published::valid);
             self.invite_error = self.invite.is_none();
@@ -250,9 +270,8 @@ impl App {
         paper(ui.ctx()).show(ui, |ui| {
             section(ui, if net.incoming.is_some() {"Pairing request"} else if net.entry==Entry::AddDevice {"Add device"} else {"Device details"}, None);
             ui.add_space(4.);
-            let pending = !net.paired.is_subset(&net.confirmed);
             net.poll(ui.ctx());
-            if std::mem::take(&mut net.names_changed) || (pending && net.paired.is_subset(&net.confirmed)) {
+            if std::mem::take(&mut net.names_changed) {
                 self.device_names = crate::peers::names();
             }
             let mut request=None;
@@ -327,7 +346,7 @@ impl App {
                     .unwrap_or_else(|| "New device".into());
                 let mode = net.mode(id);
                 ui.label(title(&name,22.).color(PAPER));
-                let state = roster::Presence::remote(net.paired.contains(id), net.confirmed.contains(id), self.friends.online(true,id));
+                let state = net.presence(&self.friends, id);
                 let status = if mode == "Pending" { state.label().to_string() } else { format!("{} · {mode}",state.label()) };
                 ui.label(small(status));
                 if net.confirmed.contains(id) {
