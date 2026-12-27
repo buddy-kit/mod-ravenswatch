@@ -1,4 +1,6 @@
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(super) use network::friends::Friends as NetworkFriends;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod network;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub(super) use network::Network;
@@ -1338,7 +1340,7 @@ impl App {
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         let address = if pairing {
             self.network.load();
-            self.network.rows()
+            self.roster_len()
         } else { 0 };
         #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
         let address = { let _ = pairing; 0 };
@@ -1346,7 +1348,7 @@ impl App {
         self.setting = setting_index(self.setting.min(last), last, input);
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         if pairing {
-            self.network_settings(ui,input,0);
+            self.roster(ui,input);
             ui.add_space(10.);
         }
         if self.library_notice() {
@@ -1469,6 +1471,8 @@ impl App {
         }
     }
     pub(super) fn show(&mut self, ctx: &Context, switcher: Option<&mut dyn FnMut(&mut Ui)>) {
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        self.friends.tick(ctx,&self.records);
         let blocked = self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
         let mut raw = if blocked {
             Input::default()
@@ -1499,7 +1503,11 @@ impl App {
         // Do not carry a simultaneous bumper or action into the next page.
         let input = if input.tab != 0 { &Input::default() } else { input };
         if input.back && self.tab != Tab::Runs {
-            if self.tab == Tab::Options && ctx.wants_keyboard_input() {
+            #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+            let returned=self.tab==Tab::Options && self.section==Section::Connections && !ctx.wants_keyboard_input() && self.roster_back();
+            #[cfg(not(all(feature="buddy-plugin-ui",not(target_arch="wasm32"))))]
+            let returned=false;
+            if returned {ctx.request_repaint();}else if self.tab == Tab::Options && ctx.wants_keyboard_input() {
                 ctx.memory_mut(|m| m.stop_text_input());
             } else {
                 self.tab(if self.tab == Tab::Options { self.previous_page } else { Tab::Runs });

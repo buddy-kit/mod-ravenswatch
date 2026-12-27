@@ -1,3 +1,6 @@
+pub(super) mod friends;
+mod roster;
+use roster::Entry;
 use super::*;
 use buddy_net::invites::{self, Published};
 use buddy_net::replica::Access;
@@ -5,6 +8,7 @@ use std::{collections::BTreeSet, thread::JoinHandle, time::Duration};
 
 #[derive(Default)]
 pub(in crate::desktop) struct Network {
+    entry:Entry,
     loaded: bool,
     trusted: BTreeSet<String>,
     readers: BTreeSet<String>,
@@ -53,10 +57,14 @@ impl Network {
         if self.incoming.is_some() {
             return 2;
         }
-        let controls = if self.sending.is_some() && !self.editing { 2 } else { 5 };
-        controls + self.devices().into_iter()
-            .map(|id| if self.paired.contains(id) && cfg!(target_os = "macos") { 2 } else { 3 })
-            .sum::<usize>()
+        let actions=match &self.entry{
+            Entry::Local=>1,
+            Entry::Device(id)=>if self.paired.contains(id)&&cfg!(target_os="macos"){2}else{3},
+            Entry::AddDevice=>return if self.sending.is_some(){1}else{4},
+            Entry::AddFriend=>return 4,
+            Entry::Friend(_)=>return 5,
+        };
+        actions+if self.editing {3}else{0}
     }
     fn reset_target(&mut self) {
         self.editing = false;
@@ -183,37 +191,6 @@ fn code_input(raw: &str) -> Option<String> {
     (valid && code.len() <= 8 + usize::from(code.contains('-'))).then(|| code.to_ascii_uppercase())
 }
 
-fn device_row(ui: &mut Ui, name: &str, mode: &str, actions: impl FnOnce(&mut Ui)) {
-    let width = ui.available_width();
-    let stacked = width < 670.;
-    let column = if stacked { width } else { (width * 0.44).min(width - 390.) };
-    let color = match mode {
-        "Pending" => GOLD,
-        "This device" => DUST,
-        _ => MINT,
-    };
-    let identity = |ui: &mut Ui| {
-        let w = (column - 128.).max(60.);
-        ui.allocate_ui_with_layout(vec2(w, 34.), Layout::left_to_right(Align::Center), |ui| {
-            ui.set_width(w);
-            ui.add(Label::new(title(name, 17.).color(PAPER)).truncate()).on_hover_text(name);
-        });
-        ui.allocate_ui_with_layout(vec2(110., 34.), Layout::left_to_right(Align::Center), |ui| {
-            ui.set_width(110.);
-            ui.label(small(mode).color(color));
-        });
-    };
-    if stacked {
-        ui.horizontal(identity);
-        ui.horizontal_wrapped(actions);
-    } else {
-        ui.horizontal(|ui| {
-            ui.allocate_ui_with_layout(vec2(column, 34.), Layout::left_to_right(Align::Center), identity);
-            actions(ui);
-        });
-    }
-}
-
 impl App {
     pub(super) fn network_settings(&mut self, ui: &mut Ui, input: &Input, start: usize) {
         let selected = self.setting;
@@ -226,7 +203,7 @@ impl App {
         }
         ui.add_space(10.);
         paper(ui.ctx()).show(ui, |ui| {
-            section(ui, "Device sync", None);
+            section(ui, if net.incoming.is_some() {"Pairing request"} else if net.entry==Entry::AddDevice {"Add device"} else {"Device details"}, None);
             ui.add_space(4.);
             let pending = !net.paired.is_subset(&net.confirmed);
             net.poll(ui.ctx());
@@ -273,27 +250,36 @@ impl App {
                 return;
             }
             if fresh { self.setting = start; return; }
-            ui.horizontal_wrapped(|ui| {
-                net.show_invite(ui, input, selected == start);
-            });
+            if net.entry==Entry::AddDevice{
+                ui.horizontal_wrapped(|ui| net.show_invite(ui,input,selected==start));
+            }
             let mut edit = None;
             ui.add_space(6.);
-            device_row(ui, &self.local_device_name, "This device", |ui| {
-                if action(ui, input, selected == start + 1, "Rename") {
-                    edit = Some((None, self.local_device_name.clone()));
-                }
-            });
-            let ids: Vec<_> = net.devices().into_iter().cloned().collect();
-            let mut idx = start + 2;
+            let mut idx=start;
+            if net.entry==Entry::Local {
+                ui.label(title(&self.local_device_name,22.).color(PAPER));
+                ui.label(small("This device"));
+                if action(ui,input,selected==idx,"Rename"){edit=Some((None,self.local_device_name.clone()));}
+                idx+=1;
+            }else if net.entry==Entry::AddDevice {idx+=1;}
             let mut upgrade = None;
-            for id in &ids {
+            if let Entry::Device(ref id)=net.entry.clone() {
                 let name = self
                     .device_names
                     .get(id)
                     .cloned()
                     .unwrap_or_else(|| "New device".into());
                 let mode = net.mode(id);
-                device_row(ui, &name, mode, |ui| {
+                ui.label(title(&name,22.).color(PAPER));
+                ui.label(small(mode).color(if mode=="Pending"{GOLD}else{MINT}));
+                if net.confirmed.contains(id) {
+                    ui.label(small("Run history and saved chapter summaries enabled"));
+                    if !cfg!(target_os="macos"){
+                        ui.label(small(if net.editors.contains(id){"Remote edits allowed"}else{"Remote edits off"}));
+                    }
+                }
+                ui.add_space(10.);
+                ui.horizontal_wrapped(|ui| {
                     if action(ui, input, selected == idx, "Rename") {
                         edit = Some((Some(id.clone()), name.clone()));
                     }
@@ -352,7 +338,9 @@ impl App {
                 net.reset_target();
                 net.target = Some(id);
                 net.name.clear();
-                self.setting = idx + 2;
+                net.entry=Entry::AddDevice;
+                self.setting=start+3;
+                return;
             }
             let begin_edit = edit.is_some();
             if let Some((id, name)) = edit {
@@ -361,6 +349,10 @@ impl App {
                 net.target = id;
                 net.name = name;
                 self.setting = idx;
+            }
+            if !net.editing && net.entry!=Entry::AddDevice {
+                if !net.message.is_empty(){ui.label(small(&net.message).color(GOLD));}
+                return;
             }
             ui.add_space(6.);
             ui.label(
@@ -564,14 +556,16 @@ mod tests {
     #[test]
     fn waiting_has_no_phantom_code_fields_and_decline_grants_nothing() {
         let mut net = Network::default();
-        assert_eq!(net.rows(), 5);
+        net.entry=Entry::AddDevice;
+        assert_eq!(net.rows(), 4);
         let task = std::thread::spawn(|| Ok(false));
         while !task.is_finished() { std::thread::yield_now(); }
         net.sending = Some(task);
-        assert_eq!(net.rows(), 2);
+        assert_eq!(net.rows(), 1);
         net.poll(&Context::default());
         assert_eq!(net.message, "Pairing declined.");
-        assert_eq!(net.rows(), 5);
+        net.entry=Entry::AddDevice;
+        assert_eq!(net.rows(), 4);
         assert!(net.paired.is_empty());
     }
 
@@ -580,10 +574,12 @@ mod tests {
         let mut net = Network::default();
         net.trusted.insert("shared".into());
         assert_eq!(net.mode("shared"), "Trusted");
-        assert_eq!(net.rows(), 8);
+        net.entry=Entry::Device("shared".into());
+        assert_eq!(net.rows(),3);
         assert!(net.paired.is_empty() && net.editors.is_empty());
         net.following.insert("shared".into());
-        assert_eq!(net.rows(), 8);
+        net.entry=Entry::Device("shared".into());
+        assert_eq!(net.rows(),3);
         assert_eq!(net.mode("shared"), "Following");
     }
 
@@ -658,7 +654,8 @@ mod tests {
             Default::default(),
             Default::default(),
         );
-        app.setting = 2;
+        app.network.entry=Entry::AddDevice;
+        app.setting = 1;
         app.network.code = "ABCD".into();
         let draw = |app: &mut App, events, accept| {
             let _ = ctx.run(
