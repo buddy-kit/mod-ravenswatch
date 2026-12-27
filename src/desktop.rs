@@ -296,7 +296,6 @@ pub struct App {
     integration: windows::Integration,
     game_mode: bool,
     src: Source,
-    address: String,
     section: view::Section,
     section_focus: [usize; 3],
     pending: usize,
@@ -318,6 +317,7 @@ pub struct App {
     search: String,
     local_device_name: String,
     device_names: std::collections::BTreeMap<String, String>,
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
     sources: Vec<String>,
     #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
     picker: Option<String>,
@@ -354,14 +354,11 @@ impl App {
         let _ = send.send(Request::Scan);
         Self::with_channels(game_mode, src, value, controls, stop, send, receive)
     }
-    fn with_channels(game_mode: bool, src: Source, value: Option<String>, controls: input::Controls, stop: Arc<AtomicBool>, send: mpsc::Sender<Request>, receive: mpsc::Receiver<Reply>) -> Self {
+    fn with_channels(game_mode: bool, src: Source, _value: Option<String>, controls: input::Controls, stop: Arc<AtomicBool>, send: mpsc::Sender<Request>, receive: mpsc::Receiver<Reply>) -> Self {
         Self {
             #[cfg(windows)]
             integration: windows::Integration::new(),
             game_mode,
-            address: value
-                .filter(|s| s != source::ALL_DEVICES && !s.starts_with("peer://"))
-                .unwrap_or_default(),
             section: if cfg!(target_os = "macos") { view::Section::Connections } else { view::Section::Game },
             section_focus: [0; 3],
             src,
@@ -387,6 +384,7 @@ impl App {
             device_names: crate::peers::labels(),
             #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
             device_names: Default::default(),
+            #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
             sources: Vec::new(),
             #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
             picker: None,
@@ -428,11 +426,6 @@ impl App {
         self.player = None;
         self.follow = true;
         self.cursor = 0;
-        self.address = if src.local || src.all_devices {
-            String::new()
-        } else {
-            src.root.display().to_string()
-        };
         self.pending = 0;
         self.src = src;
         self.editor = Default::default();

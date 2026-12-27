@@ -139,3 +139,9 @@ fn edits_require_permission_and_current_values() -> Result<()> {
     ));
     Ok(())
 }
+
+
+pub(crate) async fn reachable(id: &str) -> bool {
+    let Ok(replica) = replica() else { return false };
+    SERVICE.request(&replica, id, br#""Read""#).await.is_ok()
+}
