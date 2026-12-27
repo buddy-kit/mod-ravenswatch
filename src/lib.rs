@@ -1,6 +1,7 @@
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub mod peers;
 mod advisor;
+mod bookmarks;
 mod audit;
 mod bridge;
 mod choices;

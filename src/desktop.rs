@@ -1,7 +1,7 @@
 mod bridge_settings;
 use crate::bridge::preferences::Preferences;
 pub(crate) mod challenges;
-mod input;
+pub(crate) mod input;
 pub mod plugin;
 mod review;
 #[cfg(not(target_arch = "wasm32"))]
@@ -253,7 +253,8 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
                     let sources = names.keys().filter(|id| source::has_history(&paths.data, id)).cloned().collect();
                     let _ = reply.send(Reply::Names(crate::peers::local_name(), names, sources));
                 }
-                let records = index.scan(&src.root)?;
+                let mut records = index.scan(&src.root)?;
+                view::notes::attach(&mut records, &crate::bookmarks::read(&paths.library()));
                 let settings = Favorites::read(&preferences)?;
                 let ready = src.can_restore()
                     && state
@@ -325,6 +326,7 @@ pub struct App {
     friends: view::NetworkFriends,
     setting: usize,
     editor: bridge_settings::Editor,
+    note: Option<crate::bookmarks::Note>,
     confirm: Option<Arc<Run>>,
     toast: Option<(String, Instant)>,
     controls: input::Controls,
@@ -393,6 +395,7 @@ impl App {
             friends: Default::default(),
             setting: 0,
             editor: Default::default(),
+            note: None,
             confirm: None,
             toast: None,
             controls,

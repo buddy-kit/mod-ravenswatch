@@ -159,6 +159,7 @@ fn run_display(
     let mut control = super::control::Control::live().unwrap_or_default();
     let mut interactive = control.mouse || std::env::var("RW_BUDDY_DRAG").as_deref() == Ok("1");
     let mut last_layer = false;
+    let mut marked = false;
     let mut layer_origin = None;
     let mut anchor = placement.load();
     let mut pos = anchor;
@@ -419,7 +420,8 @@ fn run_display(
             retire_native = None;
         }
         let mut redraw = false;
-        if panel != previous || before != control || last_layer != layer {
+        let notice_changed = std::mem::replace(&mut marked, crate::bookmarks::recent()) != marked;
+        if notice_changed || panel != previous || before != control || last_layer != layer {
             last_layer = layer;
             if let Some(p) = &panel {
                 if interactive && gamescope && pointer.is_none() {

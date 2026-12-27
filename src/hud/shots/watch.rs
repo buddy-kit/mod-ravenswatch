@@ -127,6 +127,9 @@ impl Watcher {
             } else {
                 self.pending.remove(&source)
             };
+            if frame.is_some() {
+                crate::bookmarks::SHOT.store(true,std::sync::atomic::Ordering::Relaxed);
+            }
             if let Some(frame) = frame
                 && self
                     .queue

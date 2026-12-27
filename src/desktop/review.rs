@@ -111,6 +111,8 @@ pub fn stacks(r: &Row) -> BTreeMap<String, u64> {
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Frame {
+    #[serde(skip)]
+    pub(crate) anchor: Option<(Arc<str>,u64)>,
     pub ms: u64,
     pub party: Arc<[Row]>,
     #[serde(skip)]
@@ -127,6 +129,7 @@ impl Frame {
 
 #[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
+    Bookmark,
     Chapter,
     Talent,
     Item,
@@ -139,6 +142,8 @@ pub enum Kind {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Mark {
+    #[serde(skip)]
+    pub(crate) note: Option<crate::bookmarks::Note>,
     pub ms: u64,
     pub kind: Kind,
     pub label: String,
@@ -169,6 +174,7 @@ impl Run {
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn portable(&self) -> Result<Value> {
         let mut copy = self.clone();
+        copy.marks.retain(|m| m.note.is_none() && m.kind != Kind::Bookmark);
         copy.frames = self.frames.iter().map(|f| f.expanded().into_owned()).collect();
         Ok(serde_json::to_value(copy)?)
     }
@@ -194,7 +200,7 @@ impl Run {
     }
 
     fn mark(&mut self, ms: u64, kind: Kind, label: String) {
-        self.marks.push(Mark { ms, kind, label, theft: None });
+        self.marks.push(Mark { note:None, ms, kind, label, theft: None });
     }
     fn new_offers(&self, frame: &Frame) -> bool {
         if frame.offers.is_empty() {
@@ -251,7 +257,7 @@ impl Run {
             let label = format!("Shards stolen · {total}");
             let theft = Some([hits, span]);
             if hits == 1 {
-                self.marks.push(Mark { ms, kind: Kind::Loss, label, theft });
+                self.marks.push(Mark { note:None, ms, kind: Kind::Loss, label, theft });
             } else if let Some(mark) = self.marks.iter_mut().rev().find(|m| m.theft.is_some()) {
                 mark.label = label;
                 mark.theft = theft;
@@ -607,6 +613,7 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
         party::observations(&mut party);
     }
     Frame {
+        anchor:None,
         ms,
         party: party.into(),
         page: None,
@@ -820,6 +827,7 @@ impl Progress {
                 && !last.gap
             {
                 run.observe(Frame {
+                    anchor:None,
                     ms: self.end - run.offset,
                     party: last.party.clone(),
                     page: None,
@@ -948,6 +956,7 @@ impl Progress {
         let duration = self.fight.observe(&row);
         let stolen = self.theft.observe(self.end - run.offset, &row);
         let mut frame = snapshot(row, self.end - run.offset, &mut self.recovery);
+        frame.anchor=Some((run.frames.last().and_then(|f| f.anchor.as_ref()).map(|a| a.0.clone()).unwrap_or_else(||Arc::from(run.id.as_str())),self.end));
         if let Some(group) = stolen {
             Arc::make_mut(&mut frame.party)[0].insert("review_theft".into(), serde_json::json!(group));
         }

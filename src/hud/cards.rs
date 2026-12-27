@@ -76,13 +76,13 @@ impl Renderer {
 
     pub(super) fn info(&self, img: &mut RgbaImage, panel: &Panel, width: u32) {
         if let Some(chapter) = panel.chapter {
-            self.heading().centered(
-                img,
-                (width / 2, 21 + CHAPTER_PAD),
-                21.,
-                GOLD,
-                &chapter_title(chapter),
-            );
+            let label = if crate::bookmarks::recent() {
+                "Bookmarked".to_owned()
+            } else {
+                chapter_title(chapter)
+            };
+            self.heading()
+                .centered(img, (width / 2, 21 + CHAPTER_PAD), 21., GOLD, &label);
         }
         let mut y = panel.chapter_height();
         let hero = self.heading();
