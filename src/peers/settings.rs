@@ -113,7 +113,7 @@ pub(crate) fn fetch(id: &str, change: Option<(Preferences, Preferences)>) -> Res
     let bytes = runtime()?.block_on(async {
         tokio::time::timeout(
             std::time::Duration::from_secs(8),
-            SERVICE.request(&replica, id, &body),
+            host::request(&replica, id, &body),
         )
         .await?
     })?;
@@ -182,7 +182,7 @@ pub(crate) struct Profile {
 
 pub(crate) async fn profile(id: &str) -> Option<Profile> {
     let peer = replica().ok()?;
-    let bytes = SERVICE.request(&peer, id, br#""Read""#).await.ok()?;
+    let bytes = host::request(&peer, id, br#""Read""#).await.ok()?;
     match serde_json::from_slice(&bytes) {
         Ok(Response::Current {
             device,
@@ -195,8 +195,7 @@ pub(crate) async fn profile(id: &str) -> Option<Profile> {
             backup: Some(settings.backup_saves),
         }),
         Ok(Response::Viewer) => {
-            let device = SERVICE
-                .request(&peer, id, b"viewer-device-v1")
+            let device = host::request(&peer, id, b"viewer-device-v1")
                 .await
                 .ok()
                 .and_then(|b| serde_json::from_slice(&b).ok())

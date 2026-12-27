@@ -1,4 +1,6 @@
 {
+  "network_host_v1": true,
+  "bridge_v1": true,
   "shared_settings": true,
   "title": "Buddy · Ravenswatch",
   "size": [1260, 864],
