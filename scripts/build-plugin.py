@@ -39,6 +39,7 @@ def build(target: str, stage: Path) -> None:
         dest.chmod(0o755)
     licenses = stage / "licenses"
     licenses.mkdir(exist_ok=True)
+    shutil.copy2(ROOT.parent / "Buddy/rust/buddy-widgets/icons/LICENSE-Tabler.txt", licenses)
     shutil.copy2(ROOT / "data/germania-one/OFL.txt", licenses / "GermaniaOne-OFL.txt")
     subprocess.run([sys.executable, str(ROOT / "packaging/notices.py"), target,
                     str(licenses / "ThirdPartyNotices.txt")], cwd=ROOT, check=True,

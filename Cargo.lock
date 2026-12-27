@@ -434,6 +434,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "buddy-widgets"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3863,6 +3873,7 @@ dependencies = [
  "buddy-net",
  "buddy-plugin-api",
  "buddy-vulkan-bridge",
+ "buddy-widgets",
  "chrono",
  "clap",
  "eframe",

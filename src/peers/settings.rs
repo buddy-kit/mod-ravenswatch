@@ -1,5 +1,6 @@
 use super::*;
 use crate::bridge::preferences::Preferences;
+use buddy_widgets::connections::Device;
 use serde::{Deserialize, Serialize};
 
 pub(super) static SERVICE: buddy_net::replica::PeerService =
@@ -18,6 +19,8 @@ enum Request {
 #[derive(Serialize, Deserialize)]
 pub(crate) enum Response {
     Current {
+        #[serde(default)]
+        device: Device,
         settings: Preferences,
         writable: bool,
         screenshots: bool,
@@ -56,6 +59,7 @@ fn handle(dir: &Path, request: Request, writable: bool, screenshots: bool) -> Re
         ensure!(settings == value, "Settings changed");
     }
     Ok(Response::Current {
+        device: Device::local(),
         settings,
         writable,
         screenshots,
@@ -70,10 +74,20 @@ fn handle(dir: &Path, request: Request, writable: bool, screenshots: bool) -> Re
 }
 
 fn reply(peer: &str, data: &[u8]) -> Result<Vec<u8>> {
+    if data == b"viewer-device-v1" && cfg!(target_os = "macos") {
+        ensure!(
+            replica()?.confirmed_pairs().contains(peer),
+            "Pairing required"
+        );
+        return Ok(serde_json::to_vec(&Device::local())?);
+    }
     if data.starts_with(b"marks-v1:") {
-        ensure!(replica()?.confirmed_pairs().contains(peer),"Pairing required");
-        let root=crate::library::root().map_err(|e|anyhow!("{e}"))?;
-        return super::notes::reply(&root,data).ok_or_else(||anyhow!("Invalid bookmark request"));
+        ensure!(
+            replica()?.confirmed_pairs().contains(peer),
+            "Pairing required"
+        );
+        let root = crate::library::root().map_err(|e| anyhow!("{e}"))?;
+        return super::notes::reply(&root, data).ok_or_else(|| anyhow!("Invalid bookmark request"));
     }
     let response = if cfg!(target_os = "macos") {
         Response::Viewer
@@ -140,8 +154,34 @@ fn edits_require_permission_and_current_values() -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Profile {
+    pub device: Device,
+    pub writable: Option<bool>,
+}
 
-pub(crate) async fn reachable(id: &str) -> bool {
-    let Ok(replica) = replica() else { return false };
-    SERVICE.request(&replica, id, br#""Read""#).await.is_ok()
+pub(crate) async fn profile(id: &str) -> Option<Profile> {
+    let peer = replica().ok()?;
+    let bytes = SERVICE.request(&peer, id, br#""Read""#).await.ok()?;
+    match serde_json::from_slice(&bytes) {
+        Ok(Response::Current {
+            device, writable, ..
+        }) => Some(Profile {
+            device,
+            writable: Some(writable),
+        }),
+        Ok(Response::Viewer) => {
+            let device = SERVICE
+                .request(&peer, id, b"viewer-device-v1")
+                .await
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or_default();
+            Some(Profile {
+                device,
+                writable: None,
+            })
+        }
+        _ => Some(Profile::default()),
+    }
 }

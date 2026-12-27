@@ -1,5 +1,6 @@
 //! Friend-only protocol. No recording paths, device grants or raw frame maps.
 use super::*;
+use crate::peers::settings::Profile;
 use anyhow::Result;
 use buddy_net::{Transport, invites::Scope};
 use serde::{Deserialize, Serialize};
@@ -141,7 +142,7 @@ enum Command {
     Read(String, Feed, u64),
 }
 enum Event {
-    Checked(String, bool, u64, bool),
+    Checked(String, bool, u64, Option<Profile>),
     Code(Option<Published>),
     Found(Option<String>),
     Received(String, Feed, u64, Option<Perspective>),
@@ -181,16 +182,17 @@ impl Worker {
                             Command::Check(id, device, epoch) => {
                                 let ok = tokio::time::timeout(Duration::from_secs(6), async {
                                     if device {
-                                        crate::peers::settings::reachable(&id).await
+                                        crate::peers::settings::profile(&id).await
                                     } else {
                                         // Unknown requests return null on the v1 protocol, without granting a feed.
                                         buddy_net::request_json::<_, ()>(&net, &id, &"Presence")
                                             .await
-                                            .is_ok()
+                                            .ok()
+                                            .map(|_| Profile::default())
                                     }
                                 })
                                 .await
-                                .unwrap_or(false);
+                                .unwrap_or_default();
                                 Event::Checked(id, device, epoch, ok)
                             }
                             Command::Publish => Event::Code(
@@ -264,6 +266,8 @@ pub(in crate::desktop) struct Friends {
     pub(super) publishing: BTreeMap<String, RunKey>,
     pub(super) at_finish: BTreeMap<String, RunKey>,
     pub(super) offers: BTreeMap<String, Instant>,
+    pub(super) kinds: BTreeMap<String, buddy_widgets::connections::Device>,
+    pub(super) profiles: BTreeMap<String, Profile>,
     presence: BTreeMap<(bool, String), (Instant, bool)>,
     checked: Option<Instant>,
     epoch: u64,
@@ -286,6 +290,10 @@ impl Friends {
         let Ok(root) = crate::plugin::data_root() else {
             return;
         };
+        self.kinds = std::fs::read(root.join("device-icons.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
         let root = root.join("friends");
         let p = root.join("contacts.json");
         if p.exists() {
@@ -303,7 +311,20 @@ impl Friends {
             self.ensure_worker();
         }
     }
+    fn save_kinds(&self) {
+        if let Some(dir) = self.root.as_deref().and_then(|d| d.parent())
+            && let Ok(bytes) = serde_json::to_vec(&self.kinds)
+        {
+            let _ = crate::library::atomic(&dir.join("device-icons.json"), &bytes);
+        }
+    }
     pub(super) fn check(&mut self, devices: &BTreeSet<String>, ctx: &Context) {
+        self.profiles.retain(|id, _| devices.contains(id));
+        let count = self.kinds.len();
+        self.kinds.retain(|id, _| devices.contains(id));
+        if count != self.kinds.len() {
+            self.save_kinds();
+        }
         if self.contacts.is_empty() && devices.is_empty() {
             return;
         }
@@ -493,7 +514,17 @@ impl Friends {
             match event {
                 Event::Checked(id, device, epoch, online) => {
                     if epoch == self.epoch {
-                        self.presence.insert((device, id), (Instant::now(), online));
+                        if device && let Some(profile) = online {
+                            if profile.device != buddy_widgets::connections::Device::Unknown
+                                && self.kinds.insert(id.clone(), profile.device)
+                                    != Some(profile.device)
+                            {
+                                self.save_kinds();
+                            }
+                            self.profiles.insert(id.clone(), profile);
+                        }
+                        self.presence
+                            .insert((device, id), (Instant::now(), online.is_some()));
                     }
                 }
                 Event::Failed => {
