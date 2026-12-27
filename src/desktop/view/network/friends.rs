@@ -30,6 +30,15 @@ pub(super) struct Perspective {
 fn label(s: &str) -> bool {
     !s.trim().is_empty() && s.len() <= 96 && !s.chars().any(char::is_control)
 }
+pub(super) fn damage(row: &Row) -> Option<u64> {
+    let totals = combat::damage_totals(row);
+    totals
+        .verified
+        .or_else(|| (totals.combined > 0.).then_some(totals.combined))
+        .or_else(|| row.get("damage")?.as_f64().filter(|n| *n >= 0.))
+        .map(|n| n as u64)
+}
+
 impl Perspective {
     fn valid(&self) -> bool {
         label(&self.hero)
@@ -40,6 +49,18 @@ impl Perspective {
             && self.objects.len() <= 64
             && self.objects.iter().all(|(s, _)| label(s))
     }
+    pub(super) fn coop(run: &Run) -> bool {
+        run.save.is_none()
+            && run.frames.iter().rev().any(|f| {
+                f.row(0).is_some_and(|r| {
+                    matches!(
+                        num(r, "game_session_size").or_else(|| num(r, "reported_players")),
+                        Some(2..=4)
+                    )
+                })
+            })
+    }
+
     pub fn from_run(run: &Run, archive: bool) -> Option<Self> {
         if run.save.is_some() || run.archived != archive || run.frames.is_empty() {
             return None;
@@ -48,14 +69,7 @@ impl Perspective {
         let last = run.at(end);
         let row = last.row(0)?;
         // An ally label or a transient extra actor alone cannot authorize an export.
-        if !run.frames.iter().rev().any(|f| {
-            f.row(0).is_some_and(|r| {
-                matches!(
-                    num(r, "game_session_size").or_else(|| num(r, "reported_players")),
-                    Some(2..=4)
-                )
-            })
-        }) {
+        if !Self::coop(run) {
             return None;
         }
         let mut samples = vec![];
@@ -80,11 +94,7 @@ impl Perspective {
                 level: num(r, "level"),
                 chapter: num(r, "chapter"),
                 hp: num(r, "hp"),
-                damage: r
-                    .get("damage")
-                    .and_then(Value::as_f64)
-                    .filter(|n| *n >= 0.)
-                    .map(|n| n.round() as u64),
+                damage: damage(r),
             });
         }
         let p = Self {
@@ -125,11 +135,13 @@ fn response(shares: &Shares, peer: &str, request: &[u8]) -> Vec<u8> {
         .unwrap_or_else(|| b"null".to_vec())
 }
 enum Command {
+    Check(String, bool, u64),
     Publish,
     Resolve(String),
     Read(String, Feed, u64),
 }
 enum Event {
+    Checked(String, bool, u64, bool),
     Code(Option<Published>),
     Found(Option<String>),
     Received(String, Feed, u64, Option<Perspective>),
@@ -166,6 +178,21 @@ impl Worker {
                     let events = events.clone();
                     rt.spawn(async move {
                         let event = match cmd {
+                            Command::Check(id, device, epoch) => {
+                                let ok = tokio::time::timeout(Duration::from_secs(6), async {
+                                    if device {
+                                        crate::peers::settings::reachable(&id).await
+                                    } else {
+                                        // Unknown requests return null on the v1 protocol, without granting a feed.
+                                        buddy_net::request_json::<_, ()>(&net, &id, &"Presence")
+                                            .await
+                                            .is_ok()
+                                    }
+                                })
+                                .await
+                                .unwrap_or(false);
+                                Event::Checked(id, device, epoch, ok)
+                            }
                             Command::Publish => Event::Code(
                                 invites::publish(Scope::Friend, net.endpoint().secret_key())
                                     .await
@@ -237,6 +264,8 @@ pub(in crate::desktop) struct Friends {
     pub(super) publishing: BTreeMap<String, RunKey>,
     pub(super) at_finish: BTreeMap<String, RunKey>,
     pub(super) offers: BTreeMap<String, Instant>,
+    presence: BTreeMap<(bool, String), (Instant, bool)>,
+    checked: Option<Instant>,
     epoch: u64,
     next: Option<Instant>,
     busy: BTreeMap<(String, Feed), Instant>,
@@ -270,8 +299,54 @@ impl Friends {
             self.contacts = saved;
         }
         self.root = Some(root);
+        if !self.contacts.is_empty() {
+            self.ensure_worker();
+        }
+    }
+    pub(super) fn check(&mut self, devices: &BTreeSet<String>, ctx: &Context) {
+        if self.contacts.is_empty() && devices.is_empty() {
+            return;
+        }
+        ctx.request_repaint_after(Duration::from_secs(1));
+        if self
+            .checked
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(12))
+        {
+            return;
+        }
+        self.checked = Some(Instant::now());
+        let epoch = self.epoch;
+        let peers: Vec<_> = devices
+            .iter()
+            .map(|id| (true, id.clone()))
+            .chain(self.contacts.keys().map(|id| (false, id.clone())))
+            .collect();
+        if let Some(worker) = self.ensure_worker() {
+            for (device, id) in peers {
+                let _ = worker.tx.try_send(Command::Check(id, device, epoch));
+            }
+        }
+    }
+    pub(super) fn online(&self, device: bool, id: &str) -> Option<bool> {
+        if !device
+            && self
+                .contacts
+                .get(id)?
+                .live
+                .as_ref()
+                .is_some_and(|(t, _)| t.elapsed() < Duration::from_secs(12))
+        {
+            return Some(true);
+        }
+        self.presence
+            .get(&(device, id.to_owned()))
+            .filter(|(at, _)| at.elapsed() < Duration::from_secs(24))
+            .map(|(_, online)| *online)
     }
     pub(super) fn save(&mut self) {
+        self.checked = None;
+        self.presence
+            .retain(|(device, id), _| *device || self.contacts.contains_key(id));
         self.epoch += 1;
         self.busy.clear();
         self.next = None;
@@ -416,6 +491,11 @@ impl Friends {
         ctx.request_repaint_after(Duration::from_millis(if self.pending { 200 } else { 1000 }));
         while let Some(event) = self.worker.as_ref().and_then(|w| w.rx.try_recv().ok()) {
             match event {
+                Event::Checked(id, device, epoch, online) => {
+                    if epoch == self.epoch {
+                        self.presence.insert((device, id), (Instant::now(), online));
+                    }
+                }
                 Event::Failed => {
                     self.worker = None;
                     self.publishing.clear();
@@ -486,6 +566,30 @@ mod tests {
         std::fs::write(dir.recordings().join("clock.jsonl"), data).unwrap();
         (*review::Index::default().scan(&dir.0).unwrap().remove(0)).clone()
     }
+    #[test]
+    fn presence_is_ephemeral_and_never_grants_a_feed() {
+        let mut f = Friends::default();
+        f.contacts.insert("friend".into(), Contact::default());
+        let key = (false, "friend".to_string());
+        f.presence.insert(key.clone(), (Instant::now(), true));
+        assert_eq!(f.online(false, "friend"), Some(true));
+        assert_eq!(f.online(true, "friend"), None);
+        f.presence
+            .insert(key, (Instant::now() - Duration::from_secs(30), true));
+        assert_eq!(f.online(false, "friend"), None);
+        assert_eq!(
+            response(&Shares::new(), "friend", br#""Presence""#),
+            b"null"
+        );
+    }
+
+    #[test]
+    fn compared_damage_uses_the_same_breakdown_as_history() {
+        let row = serde_json::json!({"dealt_attack":35.5,"dealt_power":10.});
+        assert_eq!(damage(row.as_object().unwrap()), Some(45));
+        assert_eq!(damage(&Row::new()), None);
+    }
+
     #[test]
     fn only_selected_coop_stats_cross_the_boundary() {
         let mut r = run(1);

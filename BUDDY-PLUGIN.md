@@ -108,3 +108,12 @@ Bridge samples the verified game build during ordinary play. It skips menu frame
 - `regression --summary` separates native observations from historical reveal events. To calibrate, compare screenshots before and after a watchtower, entering a room and exhausting a well. Check the same marker and generation. An active component does not establish visibility, discovery or completion. No routes or recommendations use this evidence.
 
 The independent reader uses the component layout documented by [the SDK entity reader](https://github.com/Ravenswatch-Modding/RavenswatchModManager/blob/v6.2.2/src/loader/lua/rsmm/entity.lua), the [component flag convention](https://github.com/Ravenswatch-Modding/RavenswatchModManager/blob/v6.2.2/src/loader/src/hook_ui_state.cpp) and Buddy’s archived marker role definitions. No external loader is required.
+
+
+### Comparing with a friend
+
+Choose **Settings → Connections → Friends**. Each player adds the other using a friend code. A friend code cannot pair a device. Your Steam login does not grant access.
+
+Select your co-op recording in **Run History**. In the friend card, confirm live stats or a replay summary for that run. The recipient enables each feed separately. Keep both apps open. Live offers expire without updates. Replay offers last 30 minutes and the recipient can keep the latest summary. Turning off replay receipt clears that cached summary.
+
+The graph compares damage at elapsed times in the two recordings. Choose the matching run yourself. Loading pauses and different start times can shift the curves. No raw recording, Steam ID, backup, or device settings are sent to a friend.

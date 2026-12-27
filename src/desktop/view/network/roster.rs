@@ -10,6 +10,66 @@ pub(super) enum Entry {
     Friend(String),
     AddFriend,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Presence {
+    Unpaired,
+    Pending,
+    Checking,
+    Online,
+    Offline,
+    Local,
+}
+
+impl Presence {
+    pub(super) fn remote(paired: bool, confirmed: bool, reply: Option<bool>) -> Self {
+        if !paired {
+            return Self::Unpaired;
+        }
+        if !confirmed {
+            return Self::Pending;
+        }
+        match reply {
+            Some(true) => Self::Online,
+            Some(false) => Self::Offline,
+            None => Self::Checking,
+        }
+    }
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Unpaired => "Not paired",
+            Self::Pending => "Pairing…",
+            Self::Checking => "Checking…",
+            Self::Online => "Online",
+            Self::Offline => "Offline",
+            Self::Local => "This device",
+        }
+    }
+    fn paint(self, p: &Painter, c: Pos2) {
+        let color = match self {
+            Self::Online | Self::Local => MINT,
+            Self::Pending | Self::Checking => GOLD,
+            _ => DUST,
+        };
+        p.circle_stroke(c, 5., Stroke::new(1.4_f32, color));
+        match self {
+            Self::Unpaired => {}
+            Self::Online | Self::Local => {
+                p.circle_filled(c, 3., color);
+            }
+            Self::Offline => {
+                p.line_segment(
+                    [c - vec2(2.5, 0.), c + vec2(2.5, 0.)],
+                    Stroke::new(1.5_f32, color),
+                );
+            }
+            Self::Checking | Self::Pending => {
+                for x in [-2., 2.] {
+                    p.circle_filled(c + vec2(x, 0.), 1., color);
+                }
+            }
+        }
+    }
+}
 impl App {
     fn roster_entries(&self) -> Vec<(Entry, String)> {
         let mut rows = vec![(Entry::Local, self.local_device_name.clone())];
@@ -79,6 +139,7 @@ impl App {
                 .unwrap_or(0);
         }
         let entries = self.roster_entries();
+        self.friends.check(&self.network.confirmed, ui.ctx());
         let start = entries.len();
         if !entries.iter().any(|(e, _)| *e == self.network.entry) {
             self.choose(Entry::Local);
@@ -91,76 +152,102 @@ impl App {
         } else {
             width
         };
-        let mut clicked = None;
-        let mut list = |ui: &mut Ui| {
-            ui.set_width(left);
-            paper(ui.ctx()).show(ui, |ui| {
-                section(ui, "My devices", None);
-                let mut people = false;
-                for (i, (entry, name)) in entries.iter().enumerate() {
-                    if !people && matches!(entry, Entry::Friend(_) | Entry::AddFriend) {
-                        ui.add_space(10.);
-                        section(ui, "Friends", None);
-                        people = true;
-                    }
-                    let focus = self.setting == i;
-                    if focus && (input.row != 0 || input.step != 0) {
-                        self.choose(entry.clone());
-                    }
-                    let active = self.network.entry == *entry;
-                    let response = ui
-                        .add_sized(
-                            [ui.available_width(), 36.],
-                            Button::new(title(name, 17.).color(if active { GOLD } else { PAPER }))
-                                .truncate()
-                                .fill(if active { EDGE } else { INK })
-                                .stroke(Stroke::new(1.0_f32, if focus { GOLD } else { EDGE })),
-                        )
-                        .on_hover_text(name);
-                    if focus && (input.row != 0 || input.step != 0) {
-                        response.scroll_to_me(None);
-                    }
-                    if response.clicked() || focus && input.accept {
-                        clicked = Some(entry.clone());
-                    }
+        let content = |ui: &mut Ui| {
+            let mut clicked = None;
+            ui.vertical(|ui| {
+                ui.set_width(left);
+                for (title_text, people) in [("My devices", false), ("Friends", true)] {
+                    paper(ui.ctx()).show(ui, |ui| {
+                        if !people || !self.friends.contacts.is_empty() {
+                            section(ui, title_text, None);
+                        }
+                        for (i, (entry, name)) in entries.iter().enumerate() {
+                            if matches!(entry, Entry::Friend(_) | Entry::AddFriend) != people {
+                                continue;
+                            }
+                            let focus = self.setting == i;
+                            if focus && (input.row != 0 || input.step != 0) {
+                                self.choose(entry.clone());
+                            }
+                            let active = self.network.entry == *entry;
+                            let status = match entry {
+                                Entry::Local => Some(Presence::Local),
+                                Entry::Device(id) => Some(Presence::remote(
+                                    self.network.paired.contains(id),
+                                    self.network.confirmed.contains(id),
+                                    self.friends.online(true, id),
+                                )),
+                                Entry::Friend(id) => Some(Presence::remote(
+                                    true,
+                                    true,
+                                    self.friends.online(false, id),
+                                )),
+                                _ => None,
+                            };
+                            let padding = ui.spacing().button_padding.x;
+                            ui.spacing_mut().button_padding.x = 22.;
+                            let response = ui
+                                .add_sized(
+                                    [ui.available_width(), 36.],
+                                    Button::new(title(name, 17.).color(if active {
+                                        GOLD
+                                    } else {
+                                        PAPER
+                                    }))
+                                    .truncate()
+                                    .fill(if active { EDGE } else { INK })
+                                    .stroke(Stroke::new(1.0_f32, if focus { GOLD } else { EDGE })),
+                                )
+                                .on_hover_text(status.map_or_else(
+                                    || name.clone(),
+                                    |state| format!("{name} · {}", state.label()),
+                                ));
+                            ui.spacing_mut().button_padding.x = padding;
+                            if let Some(state) = status {
+                                state.paint(
+                                    ui.painter(),
+                                    response.rect.left_center() + vec2(12., 0.),
+                                );
+                            }
+                            if focus && (input.row != 0 || input.step != 0) {
+                                response.scroll_to_me(None);
+                            }
+                            if response.clicked() || focus && input.accept {
+                                clicked = Some(entry.clone());
+                            }
+                        }
+                    });
+                }
+            });
+            let activated = clicked.is_some();
+            if let Some(entry) = clicked {
+                self.choose(entry);
+                self.setting = start;
+            }
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width());
+                let input = if activated { &Input::default() } else { input };
+                match self.network.entry.clone() {
+                    Entry::Friend(id) => self.friend_card(ui, input, start, Some(id)),
+                    Entry::AddFriend => self.friend_card(ui, input, start, None),
+                    _ => self.network_settings(ui, input, start),
                 }
             });
         };
-
-        let origin = ui.next_widget_position();
-        let rect = ui.vertical(|ui| list(ui)).response.rect;
-        let activated = clicked.is_some();
-        if let Some(entry) = clicked {
-            self.choose(entry);
-            self.setting = start;
-        }
-        let area = if wide {
-            Rect::from_min_size(
-                origin + vec2(left + 12., 0.),
-                vec2(width - left - 12., rect.height()),
-            )
+        if wide {
+            ui.horizontal_top(content);
         } else {
-            ui.available_rect_before_wrap()
-        };
-        ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
-            ui.set_width(area.width());
-            let input = if activated { &Input::default() } else { input };
-            match self.network.entry.clone() {
-                Entry::Friend(id) => self.friend_card(ui, input, start, Some(id)),
-                Entry::AddFriend => self.friend_card(ui, input, start, None),
-                _ => self.network_settings(ui, input, start),
-            }
-        });
+            ui.vertical(content);
+        }
     }
     fn friend_card(&mut self, ui: &mut Ui, input: &Input, start: usize, id: Option<String>) {
         let run = self
             .records
             .iter()
-            .find(|r| self.matches(r) && r.save.is_none())
+            .find(|r| self.matches(r) && Perspective::coop(r))
             .cloned();
         let f = &mut self.friends;
         let pick = self.setting;
-        ui.add_space(10.);
         paper(ui.ctx()).show(ui, |ui| {
             if let Some(id) = id {
                 let Some(c) = f.contacts.get(&id).cloned() else {
@@ -169,7 +256,7 @@ impl App {
                 section(ui, &c.name, None);
                 ui.label(small(format!(
                     "Friend · {} · No device access",
-                    &id[..id.len().min(8)]
+                    Presence::remote(true, true, f.online(false, &id)).label()
                 )));
                 if let Some(r) = &run {
                     ui.label(
@@ -187,9 +274,8 @@ impl App {
                 } else {
                     ui.label(small("Select a co-op run in Run History."));
                 }
-                ui.label(small(
-                    "Only share the selected run with someone who played it with you.",
-                ));
+                section(ui, "Share this run", None);
+                ui.label(small("Only share with a teammate who played this run."));
                 let live = f.publishing.contains_key(&id);
                 let replay = f.offers.contains_key(&id) || f.at_finish.contains_key(&id);
                 if input.row != 0 || input.step != 0 {
@@ -244,6 +330,7 @@ impl App {
                         }
                     }
                 }
+                section(ui, "Receive from friend", None);
                 for (i, (label, on)) in [
                     ("Receive live stats", c.receive_live),
                     ("Keep latest replay summary", c.receive_replay),
@@ -264,6 +351,9 @@ impl App {
                             contact.live = None;
                         } else {
                             contact.receive_replay = !on;
+                            if on {
+                                contact.replay = None;
+                            }
                         }
                         f.save();
                     }
@@ -293,6 +383,9 @@ impl App {
                 }
                 if f.at_finish.contains_key(&id) {
                     ui.label(small("Summary queued · Keep Buddy open."));
+                }
+                if c.receive_live && c.live.is_none() {
+                    ui.label(small("Waiting for live stats…"));
                 }
                 if let Some((_, p)) = &c.live {
                     compare(ui, "Live stats", p, run.as_deref());
@@ -377,6 +470,7 @@ impl App {
 }
 fn compare(ui: &mut Ui, label: &str, p: &Perspective, run: Option<&Run>) {
     let Some(s) = p.samples.last() else { return };
+    let run = run.filter(|r| !r.frames.is_empty());
     if p.samples.len() > 1 {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.), Sense::hover());
         let points = p
@@ -384,16 +478,46 @@ fn compare(ui: &mut Ui, label: &str, p: &Perspective, run: Option<&Run>) {
             .iter()
             .filter_map(|s| s.damage.map(|v| (s.ms, v)))
             .collect::<Vec<_>>();
-        let peak = points.iter().map(|(_, n)| *n).max().unwrap_or(0).max(1);
-        for pair in points.windows(2) {
-            let xy = |(ms, n): (u64, u64)| {
-                pos2(
-                    rect.left() + rect.width() * (ms as f32 / s.ms.max(1) as f32),
-                    rect.bottom() - rect.height() * (n as f32 / peak as f32),
-                )
-            };
-            ui.painter()
-                .line_segment([xy(pair[0]), xy(pair[1])], Stroke::new(1.5_f32, MINT));
+        let local = run
+            .map(|r| {
+                p.samples
+                    .iter()
+                    .filter(|s| s.ms <= r.end())
+                    .filter_map(|s| {
+                        let frame = r.at(s.ms);
+                        if frame.gap {
+                            return None;
+                        }
+                        Some((s.ms, friends::damage(frame.row(0)?)?))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let peak = points
+            .iter()
+            .chain(&local)
+            .map(|(_, n)| *n)
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        let xy = |(ms, n): (u64, u64)| {
+            pos2(
+                rect.left() + rect.width() * (ms as f32 / s.ms.max(1) as f32),
+                rect.bottom() - rect.height() * (n as f32 / peak as f32),
+            )
+        };
+        for (samples, color) in [(&points, MINT), (&local, GOLD)] {
+            for pair in samples.windows(2) {
+                ui.painter()
+                    .line_segment([xy(pair[0]), xy(pair[1])], Stroke::new(1.5_f32, color));
+            }
+        }
+        if !local.is_empty() {
+            ui.horizontal(|ui| {
+                ui.label(small("Friend").color(MINT));
+                ui.label(small("Selected run").color(GOLD));
+                ui.label(small("Damage by elapsed time"));
+            });
         }
     }
     ui.add_space(8.);
@@ -405,14 +529,14 @@ fn compare(ui: &mut Ui, label: &str, p: &Perspective, run: Option<&Run>) {
         metric(s.hp),
         metric(s.damage)
     )));
-    if let Some(run) = run.filter(|r| !r.frames.is_empty()) {
+    if let Some(run) = run {
         let frame = run.at(s.ms.min(run.end()));
         if let Some(row) = frame.row(0) {
             ui.label(small(format!(
                 "Selected · {} at {}   Damage {}",
                 hero(row),
                 clock(frame.ms),
-                metric(num(row, "damage"))
+                metric(friends::damage(row))
             )));
         }
     }
@@ -433,6 +557,16 @@ fn compare(ui: &mut Ui, label: &str, p: &Perspective, run: Option<&Run>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn presence_never_confuses_permissions_with_reachability() {
+        use Presence::*;
+        assert_eq!(Presence::remote(false, false, Some(true)), Unpaired);
+        assert_eq!(Presence::remote(true, false, Some(false)), Pending);
+        assert_eq!(Presence::remote(true, true, None), Checking);
+        assert_eq!(Presence::remote(true, true, Some(false)), Offline);
+        assert_eq!(Presence::remote(true, true, Some(true)), Online);
+    }
+
     #[test]
     fn controller_enters_and_leaves_friend_without_inviting_or_sharing() {
         let temp = crate::library::tests::Temp::new();
