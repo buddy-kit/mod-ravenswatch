@@ -102,13 +102,8 @@ def sync(config, app, desktop, remove=False):
     return True
 
 
-def register(config, app, desktop, pending, artwork):
-    def ready():
-        if artwork:
-            return sync(config, app, desktop)
-        return bool(find_id(config, app, desktop))
-
-    if ready():
+def register(config, app, desktop, pending):
+    if sync(config, app, desktop):
         pending.unlink(missing_ok=True)
         return "Found the Steam shortcut."
     helper = shutil.which("steamos-add-to-steam") or shutil.which("holo-add-to-steam")
@@ -119,7 +114,7 @@ def register(config, app, desktop, pending, artwork):
         pending.write_text("Steam shortcut requested\n")
     for _ in range(12):
         time.sleep(0.25)
-        if ready():
+        if sync(config, app, desktop):
             pending.unlink(missing_ok=True)
             return "Steam shortcut confirmed."
     return ("Steam shortcut requested. Check Library > Non-Steam. "
