@@ -750,12 +750,17 @@ mod tests {
             };
             let img = r.draw(&panel);
             let y = panel.info_height() + cards::HEADER;
-            // Sample the body of each line, clear of adjacent descenders.
+            let blank = r.frame(&panel, 192 + 2 * cards::INSET, 56 + cards::HEADER + 16);
+            assert_eq!(img.dimensions(), blank.dimensions());
+            // Include antialiased glyphs but exclude the frame.
             for (top, bottom) in [(10, 23), (34, 44), (50, 60)] {
                 let rows = r.px(y + top)..r.px(y + bottom);
                 let xs = img
                     .enumerate_pixels()
-                    .filter(|(_, row, p)| rows.contains(row) && p.0[0] > 190 && p.0[2] > 140)
+                    .filter(|(x, row, p)| {
+                        rows.contains(row)
+                            && p.0[0].saturating_sub(blank.get_pixel(*x, *row).0[0]) > 16
+                    })
                     .map(|(x, _, _)| x);
                 let left = xs.clone().min().unwrap();
                 let right = xs.max().unwrap();
