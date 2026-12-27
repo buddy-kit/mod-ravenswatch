@@ -39,6 +39,10 @@ The installer puts the host in `~/Applications/buddy`. The stable `ravenswatch-b
 
 The native package includes `buddy-window.json` and `buddy-icon.png`. Buddy uses the macOS-specific raven for the running Dock tile and the standard raven for other native windows. With the pinned SDK the last installed game opens directly. A single installed game needs no chooser. Use **Settings → General → Manage games** to switch, or the crest when multiple games are available. Returning from game management keeps the current viewer alive. Native window requests add clipboard output, repaint scheduling and close negotiation. The older Render protocol remains available.
 
+In the updated Buddy app, the Ravenswatch card shows the installed and available versions. Choose **Versions** to activate a cached version offline or download another compatible version. The footer shows download, verification and installation progress. After switching versions, choose **Open** to start the selected version. **Back to Ravenswatch** resumes the viewer that was already running.
+
+The game manager ships with the Buddy app. Updating only the Ravenswatch plugin leaves the existing manager in place.
+
 ## Settings
 
 Use the triggers (L2/R2) or Tab and Shift+Tab to switch main pages. In Settings, use the bumpers (L1/R1) or Page Up and Page Down to move between tabs. Each tab remembers its selected row.
