@@ -1467,3 +1467,64 @@ fn unfamiliar_map_resources_require_real_marker_components() {
         }
     }
 }
+
+#[test]
+fn dense_map_pages_resume_after_the_inspection_budget_and_revalidate_matches() {
+    for stale in [false, true] {
+        let mut g = map_fixture("Refugee_Camp_Controller", "Minimap Big Marker");
+        // More type matches than both a single tick and the old 256-entry queue.
+        for i in 0..300 {
+            g.q(0x18000 + i * 0x40, g.base() + ENTITY);
+        }
+        let mut probe = markers::Probe::default();
+        let start = std::time::Instant::now();
+        let mut tick = |g: &Fixture, step| {
+            let mut row = crate::coach::Row::new();
+            probe.observe(
+                g,
+                LOCAL,
+                &mut row,
+                start + std::time::Duration::from_millis(step * 150u64),
+            );
+            row
+        };
+        let row = tick(&g, 0u64);
+        let scan = &row["marker_scan"];
+        assert_eq!(scan["pass_bytes"], 0x20000);
+        assert_eq!(scan["pass_attempted"], 0x20000);
+        assert!(scan["inspected"].as_u64().unwrap() <= 48);
+        assert!(!row.contains_key("marker_probe"));
+        if stale {
+            g.q(0x21000, 0);
+        }
+        let row = (1u64..100).find_map(|step| tick(&g, step).remove("marker_probe"));
+        assert_eq!(row.is_some(), !stale);
+    }
+}
+
+#[test]
+fn sparse_map_sweep_limits_reads_and_respects_cooldown() {
+    let mut g = Fixture::new();
+    g.0.resize(0x10000 + 12 * 256 * 1024, 0);
+    let mut probe = markers::Probe::default();
+    let start = std::time::Instant::now();
+    for step in 0..=100 {
+        let mut row = crate::coach::Row::new();
+        probe.observe(
+            &g,
+            LOCAL,
+            &mut row,
+            start + std::time::Duration::from_millis(step * 150),
+        );
+        if step == 0 {
+            let scan = &row["marker_scan"];
+            assert_eq!(scan["pass_bytes"], 12 * 256 * 1024);
+            assert!(scan["pass_attempted"].as_u64().unwrap() <= 6 * 256 * 1024);
+        } else if step == 100 {
+            let scan = &row["marker_scan"];
+            assert_eq!(scan["pass_attempted"], scan["pass_bytes"]);
+            assert_eq!(scan["bytes"], 12 * 256 * 1024);
+            assert_eq!(scan["passes_started"], 1);
+        }
+    }
+}

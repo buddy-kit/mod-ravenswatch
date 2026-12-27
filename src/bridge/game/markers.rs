@@ -9,6 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+const BUDGET: Duration = Duration::from_millis(1);
+const SLICES_PER_TICK: usize = 6;
+const INSPECTIONS_PER_TICK: usize = 48;
 const LIMIT: usize = 64;
 const STEP: Duration = Duration::from_millis(100);
 
@@ -28,6 +31,9 @@ struct Observation {
 }
 
 fn read(g: &impl Image, entity: u64) -> Result<Observation, &'static str> {
+    if !g.typed(entity, super::ENTITY) {
+        return Err("stale");
+    }
     let template = g.ptr(entity + 0x28).ok_or("template")?;
     let asset = resource(g, entity).ok_or("resource")?;
     let kind = poi::kind(&asset);
@@ -128,7 +134,10 @@ pub(super) struct Probe {
     restart: Option<Instant>,
     pages: sweep::Sweep,
     buffer: Vec<u8>,
-    candidates: VecDeque<u64>,
+    buffer_start: u64,
+    cursor: usize,
+    pass_bytes: u64,
+    pass_attempted: u64,
     watches: VecDeque<Watch>,
     sequence: u64,
     ticks: u64,
@@ -141,32 +150,78 @@ pub(super) struct Probe {
 }
 
 impl Probe {
-    fn discover(&mut self, g: &impl Image, hero: u64, now: Instant) {
+    fn load_slice(&mut self, g: &impl Image, hero: u64, now: Instant) -> bool {
         if self.pages.is_empty() {
             if self.restart.is_some_and(|t| now < t) {
-                return;
+                return false;
             }
+            let ranges = menus::search_order(g.regions(), Some(hero));
+            self.pass_bytes = ranges.iter().map(|r| r.end - r.start).sum();
+            self.pass_attempted = 0;
             self.passes += 1;
-            self.pages = sweep::Sweep::new(menus::search_order(g.regions(), Some(hero)));
+            self.pages = sweep::Sweep::new(ranges);
             self.restart = Some(now + Duration::from_secs(30));
         }
         let Some(page) = self.pages.next_slice() else {
-            return;
+            return false;
         };
-        let start = page.start;
-        let n = (page.end - start) as usize;
-        self.buffer.resize(n, 0);
-        if !g.copy(start, &mut self.buffer) {
+        let n = page.end - page.start;
+        self.pass_attempted += n;
+        self.buffer_start = page.start;
+        self.cursor = 0;
+        self.buffer.resize(n as usize, 0);
+        if g.copy(page.start, &mut self.buffer) {
+            self.scanned += n;
+        } else {
             self.failed_pages += 1;
-            return;
+            self.buffer.clear();
         }
-        self.scanned += n as u64;
+        true
+    }
+
+    fn discover(&mut self, g: &impl Image, hero: u64, now: Instant, start: Instant) {
         let needle = (g.base() + super::ENTITY).to_le_bytes();
-        for offset in memchr::memmem::find_iter(&self.buffer, &needle) {
-            let entity = start + offset as u64;
-            if valid(entity) && !self.watches.iter().any(|w| w.entity == entity) {
-                self.candidates.push_back(entity);
-                if self.candidates.len() >= 256 {
+        let find = memchr::memmem::Finder::new(&needle);
+        let mut slices = 0;
+        let mut inspected = 0;
+        while inspected < INSPECTIONS_PER_TICK && start.elapsed() < BUDGET {
+            if self.cursor == self.buffer.len() {
+                if slices == SLICES_PER_TICK || !self.load_slice(g, hero, now) {
+                    break;
+                }
+                slices += 1;
+                continue;
+            }
+            // Resume dense pages next tick. A buffered match is only a hint.
+            let Some(offset) = find.find(&self.buffer[self.cursor..]) else {
+                self.cursor = self.buffer.len();
+                continue;
+            };
+            self.cursor += offset;
+            let entity = self.buffer_start + self.cursor as u64;
+            self.cursor += needle.len();
+            if !valid(entity) || self.watches.iter().any(|w| w.entity == entity) {
+                continue;
+            }
+            inspected += 1;
+            self.inspected += 1;
+            let candidate = read(g, entity).and_then(|obs| {
+                // Keep capacity for markers that can report live state changes.
+                if !obs.has_signal() && self.watches.len() >= LIMIT - 16 {
+                    return Err("location_limit");
+                }
+                Ok(obs)
+            });
+            match candidate {
+                Err(reason) => *self.rejected.entry(reason).or_default() += 1,
+                Ok(last) => {
+                    self.sequence += 1;
+                    self.watches.push_back(Watch {
+                        entity,
+                        id: self.sequence,
+                        last,
+                        confirmed: None,
+                    });
                     break;
                 }
             }
@@ -180,16 +235,33 @@ impl Probe {
         self.last = Some(now);
         let start = Instant::now();
         self.ticks += 1;
+        // A watch must never confirm itself twice in the same poll.
+        for i in 0..self.watches.len().min(4) {
+            if i > 0 && start.elapsed() >= BUDGET / 2 {
+                break;
+            }
+            self.refresh(g, row);
+            if row.contains_key("marker_probe") {
+                break;
+            }
+        }
+        if self.watches.len() < LIMIT {
+            self.discover(g, hero, now, start);
+        }
         if self.ticks % 100 == 1 {
             row.insert(
                 "marker_scan".into(),
                 serde_json::json!({
                     "bytes": self.scanned, "tracked": self.watches.len(), "candidates":self.sequence,
                     "inspected":self.inspected, "rejected": self.rejected, "lost":self.lost,
-                    "failed_pages":self.failed_pages, "passes_started":self.passes
+                    "failed_pages":self.failed_pages, "passes_started":self.passes,
+                    "pass_bytes": self.pass_bytes, "pass_attempted": self.pass_attempted
                 }),
             );
         }
+    }
+
+    fn refresh(&mut self, g: &impl Image, row: &mut Row) {
         if let Some(mut watch) = self.watches.pop_front() {
             let Ok(next) = read(g, watch.entity) else {
                 self.lost += 1;
@@ -220,41 +292,6 @@ impl Probe {
             }
             watch.last = next;
             self.watches.push_back(watch);
-        }
-        if self.watches.len() >= LIMIT || start.elapsed() >= Duration::from_millis(1) {
-            return;
-        }
-        if self.candidates.is_empty() {
-            self.discover(g, hero, now);
-        }
-        for i in 0..24 {
-            if i > 0 && start.elapsed() >= Duration::from_millis(1) {
-                break;
-            }
-            let Some(entity) = self.candidates.pop_front() else {
-                break;
-            };
-            self.inspected += 1;
-            let candidate = read(g, entity).and_then(|obs| {
-                // Keep capacity for markers that can report live state changes.
-                if !obs.has_signal() && self.watches.len() >= LIMIT - 16 {
-                    return Err("location_limit");
-                }
-                Ok(obs)
-            });
-            match candidate {
-                Err(reason) => *self.rejected.entry(reason).or_default() += 1,
-                Ok(last) => {
-                    self.sequence += 1;
-                    self.watches.push_back(Watch {
-                        entity,
-                        id: self.sequence,
-                        last,
-                        confirmed: None,
-                    });
-                    break;
-                }
-            }
         }
     }
 }
