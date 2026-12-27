@@ -106,6 +106,35 @@ impl Face<'_> {
             .sum()
     }
 
+    pub(super) fn hint_lines<'a>(&self, text: &'a str, width: u32) -> Vec<&'a str> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Vec::new();
+        }
+        self.shop_lines(text, width).unwrap_or_else(|| {
+            self.split_hint(text, width)
+                .map_or_else(|| vec![text], |(a, b)| vec![a, b])
+        })
+    }
+
+    // Keep Sandman's balance with the price. Leave two rows for the effect.
+    pub(super) fn shop_lines<'a>(&self, text: &'a str, width: u32) -> Option<Vec<&'a str>> {
+        if !text.starts_with('~') || !text.contains(" shards · ") {
+            return None;
+        }
+        let (at, sep) = text.match_indices(" · ").nth(1)?;
+        let cost = &text[..at];
+        let reason = &text[at + sep.len()..];
+        let split = reason
+            .split_once(" · ")
+            .filter(|(a, b)| self.measure(a, 13.).max(self.measure(b, 13.)) <= width as f32)
+            .or_else(|| self.split_hint(reason, width));
+        Some(match split {
+            Some((a, b)) => vec![cost, a, b],
+            None => vec![cost, reason],
+        })
+    }
+
     // Prefer a complete clause on each line. Otherwise balance the measured widths.
     pub(super) fn split_hint<'a>(&self, text: &'a str, width: u32) -> Option<(&'a str, &'a str)> {
         if self.measure(text, 13.) <= width as f32 {

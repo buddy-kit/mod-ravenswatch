@@ -553,8 +553,8 @@ impl Renderer {
             .info_width(panel)
             .max((content.ceil() as u32).clamp(192, 304) + 2 * x);
         let width = outer - 2 * x;
-        let wrap = detail.split_hint(reason, width);
-        let extra = if wrap.is_some() { 16 } else { 0 };
+        let lines = detail.hint_lines(reason, width);
+        let extra = 16 * lines.len().saturating_sub(1) as u32;
         let mut img = self.frame(panel, outer, 56 + offset + extra);
         let lift = img.height() - self.px(top + 56 + offset);
         if show_tag {
@@ -577,10 +577,15 @@ impl Renderer {
             title,
         );
         let detail = self.detail_face(panel.highlight);
-        let (first, second) = wrap.map_or((reason, None), |(a, b)| (a, Some(b)));
-        detail.centered_in(&mut img, (center, y + 44), width, 13., MUTED, first);
-        if let Some(line) = second {
-            detail.centered_in(&mut img, (center, y + 60), width, 13., MUTED, line);
+        for (i, line) in lines.iter().enumerate() {
+            detail.centered_in(
+                &mut img,
+                (center, y + 44 + 16 * i as u32),
+                width,
+                13.,
+                MUTED,
+                line,
+            );
         }
         (img, lift as u16)
     }

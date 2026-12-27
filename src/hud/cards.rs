@@ -119,6 +119,9 @@ impl Renderer {
     }
 
     fn reason_lines<'a>(&self, text: &'a str) -> Vec<&'a str> {
+        if let Some(lines) = self.body().shop_lines(text, TEXT_LIMIT) {
+            return lines;
+        }
         if text.trim().is_empty() {
             return Vec::new();
         }
