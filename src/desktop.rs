@@ -321,6 +321,8 @@ pub struct App {
     follow: bool,
     #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
     network: view::Network,
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    friends: view::NetworkFriends,
     setting: usize,
     editor: bridge_settings::Editor,
     confirm: Option<Arc<Run>>,
@@ -387,6 +389,8 @@ impl App {
             follow: true,
             #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
             network: Default::default(),
+            #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+            friends: Default::default(),
             setting: 0,
             editor: Default::default(),
             confirm: None,

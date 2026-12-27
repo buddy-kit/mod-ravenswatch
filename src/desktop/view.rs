@@ -1,4 +1,6 @@
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(super) use network::friends::Friends as NetworkFriends;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod network;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub(super) use network::Network;
@@ -1469,6 +1471,8 @@ impl App {
         }
     }
     pub(super) fn show(&mut self, ctx: &Context, switcher: Option<&mut dyn FnMut(&mut Ui)>) {
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        self.friends.tick(ctx,&self.records);
         let blocked = self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
         let mut raw = if blocked {
             Input::default()

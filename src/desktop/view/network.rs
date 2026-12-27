@@ -1,3 +1,4 @@
+pub(super) mod friends;
 use super::*;
 use buddy_net::invites::{self, Published};
 use buddy_net::replica::Access;
