@@ -781,14 +781,8 @@ struct Roll {
 
 impl Roll {
     fn observe_balance(&mut self, stars: Option<u64>) {
-        if self.hand.is_some()
-            && let Some(balance) = stars
-        {
-            if self.stars.is_some_and(|before| balance < before) {
-                self.awaiting_replacement = true;
-            } else if !self.awaiting_replacement {
-                self.stars = Some(balance);
-            }
+        if matches!((self.stars, stars), (Some(before), Some(after)) if after < before) {
+            self.awaiting_replacement = true;
         }
     }
 
@@ -798,6 +792,7 @@ impl Roll {
             if self.awaiting_replacement {
                 return false;
             }
+            self.stars = stars.or(self.stars);
         } else {
             self.awaiting_replacement = false;
             self.change = self.stars.zip(stars);
@@ -852,6 +847,10 @@ fn debit_between_confirmations_survives_missing_or_stale_balances() {
     hand.insert("offer_1".into(), "C".into());
     assert!(roll.publish(&hand, Some(1), &mut row));
     assert_eq!(row["roll_index"], 3);
+    hand.insert("offer_1".into(), "D".into());
+    assert!(roll.publish(&hand, Some(2), &mut row));
+    assert_eq!(row["roll_stars_before"], 1);
+    assert_eq!(row["roll_stars_after"], 2);
 }
 
 #[test]
