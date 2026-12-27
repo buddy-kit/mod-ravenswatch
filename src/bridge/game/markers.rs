@@ -12,6 +12,9 @@ const STEP: Duration = Duration::from_millis(100);
 
 #[derive(Clone, PartialEq, serde::Serialize)]
 struct Observation {
+    // Internal only. A recycled entity at the same coordinates starts a new watch.
+    #[serde(skip)]
+    identity: (u64, u64, usize, Vec<(usize, u64, u64)>),
     asset: String,
     xyz: [i32; 3],
     big: Option<bool>,
@@ -38,6 +41,7 @@ fn read(g: &impl Image, entity: u64) -> Option<Observation> {
         *coord = v.round() as i32;
     }
     let mut obs = Observation {
+        identity: (template, array, parts.len(), Vec::new()),
         asset,
         xyz,
         big: None,
@@ -64,6 +68,7 @@ fn read(g: &impl Image, entity: u64) -> Option<Observation> {
             "State Teleporter Activated" => &mut obs.activated,
             _ => continue,
         };
+        obs.identity.3.push((i, part, settings));
         let enabled = g.bytes::<1>(part + 0x64)?[0] & 8 != 0;
         if slot.replace(enabled).is_some()
             || g.ptr(array + i as u64 * 8)? != part
@@ -154,6 +159,7 @@ impl Probe {
         }
         if let Some(mut watch) = self.watches.pop_front()
             && let Some(next) = read(g, watch.entity)
+            && next.identity == watch.last.identity
             && next.asset == watch.last.asset
             && next.xyz == watch.last.xyz
         {
