@@ -174,15 +174,38 @@ impl Network {
 }
 
 fn action(ui: &mut Ui, input: &Input, selected: bool, label: &str) -> bool {
-    let button = Button::new(title(label, 17.).color(if selected { GOLD } else { PAPER }))
-        .fill(if selected { EDGE } else { INK })
-        .stroke(Stroke::new(1.0_f32, if selected { GOLD } else { EDGE }))
-        .min_size(vec2(94., 34.));
+    use buddy_widgets::connections::Icon;
+    let icon=match label {
+        "Rename"=>Some(Icon::Rename),
+        "Forget"|"Remove friend"=>Some(Icon::Forget),
+        _=>None,
+    };
+    let tint=if selected { GOLD } else { PAPER };
+    let button=if icon.is_some(){Button::new("").min_size(vec2(38.,38.))}else{
+        Button::new(title(label, 17.).color(tint)).min_size(vec2(94.,34.))
+    }.fill(if selected { EDGE } else { INK })
+        .stroke(Stroke::new(1.0_f32, if selected { GOLD } else { EDGE }));
     let response = ui.add(button).on_hover_cursor(CursorIcon::PointingHand);
+    if let Some(icon)=icon{
+        response.widget_info(||WidgetInfo::labeled(WidgetType::Button,true,label));
+        icon.paint(ui.painter(),Rect::from_center_size(response.rect.center(),Vec2::splat(21.)),tint);
+        if selected || response.has_focus() || response.hovered(){
+            Tooltip::for_widget(&response).show(|ui|{ui.label(title(label,16.));});
+        }
+    }
     if selected && (input.row != 0 || input.step != 0) {
         response.scroll_to_me(None);
     }
     response.clicked() || (selected && input.accept)
+}
+
+fn sync_line(ui:&mut Ui,label:&str){
+    ui.horizontal(|ui|{
+        let (r,_)=ui.allocate_exact_size(vec2(14.,14.),Sense::hover());
+        let o=r.left_top();
+        ui.painter().add(Shape::line(vec![o+vec2(1.,7.),o+vec2(5.,11.),o+vec2(13.,3.)],Stroke::new(1.8_f32,MINT)));
+        ui.label(small(label));
+    });
 }
 
 fn code_input(raw: &str) -> Option<String> {
@@ -274,9 +297,12 @@ impl App {
                 let status = if mode == "Pending" { state.label().to_string() } else { format!("{} · {mode}",state.label()) };
                 ui.label(small(status));
                 if net.confirmed.contains(id) {
-                    ui.label(small("Run history and saved chapter summaries enabled"));
+                    sync_line(ui,"Run history and saved chapters enabled");
+                    if state==roster::Presence::Online && let Some(writable)=self.friends.profiles.get(id).and_then(|p|p.writable) {
+                        ui.label(small(if writable {"You can edit this device"}else{"View only"}));
+                    }
                     if !cfg!(target_os="macos"){
-                        ui.label(small(if net.editors.contains(id){"Remote edits allowed"}else{"Remote edits off"}));
+                        ui.label(small(if net.editors.contains(id){"Can edit your settings"}else{"Cannot edit your settings"}));
                     }
                 }
                 ui.add_space(10.);

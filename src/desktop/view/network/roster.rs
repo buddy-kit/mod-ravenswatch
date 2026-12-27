@@ -1,4 +1,5 @@
 use super::*;
+use buddy_widgets::connections::{Device, Icon};
 use friends::{Feed, Perspective};
 
 #[derive(Default, Clone, PartialEq)]
@@ -50,26 +51,96 @@ impl Presence {
             Self::Pending | Self::Checking => GOLD,
             _ => DUST,
         };
-        p.circle_stroke(c, 5., Stroke::new(1.4_f32, color));
-        match self {
-            Self::Unpaired => {}
-            Self::Online | Self::Local => {
-                p.circle_filled(c, 3., color);
-            }
-            Self::Offline => {
-                p.line_segment(
-                    [c - vec2(2.5, 0.), c + vec2(2.5, 0.)],
-                    Stroke::new(1.5_f32, color),
-                );
-            }
-            Self::Checking | Self::Pending => {
-                for x in [-2., 2.] {
-                    p.circle_filled(c + vec2(x, 0.), 1., color);
-                }
-            }
+        if self == Self::Unpaired {
+            p.circle_stroke(c, 4.5, Stroke::new(1.4_f32, color));
+        } else {
+            p.circle_filled(
+                c,
+                5.,
+                if self == Self::Offline {
+                    Color32::from_rgb(139, 131, 132)
+                } else {
+                    color
+                },
+            );
         }
     }
 }
+
+fn roster_row(
+    ui: &mut Ui,
+    name: &str,
+    status: Option<Presence>,
+    kind: Option<Device>,
+    active: bool,
+    focus: bool,
+) -> Response {
+    let (r, response) = ui.allocate_exact_size(
+        vec2(
+            ui.available_width(),
+            if status.is_some() { 54. } else { 42. },
+        ),
+        Sense::click(),
+    );
+    let label = status.map_or_else(|| name.to_owned(), |v| format!("{name} · {}", v.label()));
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+    let p = ui.painter();
+    let hover = focus || response.hovered();
+    if status.is_some() || hover {
+        p.rect(
+            r,
+            4.,
+            if active {
+                Color32::from_rgb(80, 56, 39)
+            } else {
+                INK
+            },
+            Stroke::new(1.0_f32, if active || hover { GOLD } else { EDGE }),
+            StrokeKind::Inside,
+        );
+    }
+    let y = r.center().y;
+    if let Some(state) = status {
+        state.paint(p, pos2(r.left() + 17., y));
+        let color = if active { GOLD } else { PAPER };
+        let center = pos2(r.left() + 55., y);
+        if let Some(device) = kind {
+            device.paint(p, Rect::from_center_size(center, Vec2::splat(40.)), color);
+        } else {
+            p.circle(
+                center,
+                18.,
+                Color32::from_rgb(64, 51, 44),
+                Stroke::new(1.0_f32, EDGE),
+            );
+            Icon::Person.paint(p, Rect::from_center_size(center, Vec2::splat(24.)), color);
+        }
+        let info = p.text(
+            pos2(r.right() - 13., y),
+            Align2::RIGHT_CENTER,
+            state.label(),
+            FontId::proportional(13.),
+            DUST,
+        );
+        let x = r.left() + 89.;
+        let mut job = text::LayoutJob::simple_singleline(name.into(), face(19.), color);
+        job.wrap = text::TextWrapping::truncate_at_width((info.left() - x - 8.).max(1.));
+        let galley = ui.fonts_mut(|f| f.layout_job(job));
+        p.galley(pos2(x, y - galley.size().y / 2.), galley, color);
+    } else {
+        p.text(
+            pos2(r.left() + 12., y),
+            Align2::LEFT_CENTER,
+            name,
+            face(17.),
+            GOLD,
+        );
+    }
+    response
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(label)
+}
+
 impl App {
     fn roster_entries(&self) -> Vec<(Entry, String)> {
         let mut rows = vec![(Entry::Local, self.local_device_name.clone())];
@@ -148,7 +219,7 @@ impl App {
         let width = ui.available_width();
         let wide = width >= 690.;
         let left = if wide {
-            (width * 0.31).min(300.)
+            (width * 0.36).clamp(298., 350.)
         } else {
             width
         };
@@ -184,31 +255,14 @@ impl App {
                                 )),
                                 _ => None,
                             };
-                            let padding = ui.spacing().button_padding.x;
-                            ui.spacing_mut().button_padding.x = 22.;
-                            let response = ui
-                                .add_sized(
-                                    [ui.available_width(), 36.],
-                                    Button::new(title(name, 17.).color(if active {
-                                        GOLD
-                                    } else {
-                                        PAPER
-                                    }))
-                                    .truncate()
-                                    .fill(if active { EDGE } else { INK })
-                                    .stroke(Stroke::new(1.0_f32, if focus { GOLD } else { EDGE })),
-                                )
-                                .on_hover_text(status.map_or_else(
-                                    || name.clone(),
-                                    |state| format!("{name} · {}", state.label()),
-                                ));
-                            ui.spacing_mut().button_padding.x = padding;
-                            if let Some(state) = status {
-                                state.paint(
-                                    ui.painter(),
-                                    response.rect.left_center() + vec2(12., 0.),
-                                );
-                            }
+                            let kind = match entry {
+                                Entry::Local => Some(Device::local()),
+                                Entry::Device(id) => {
+                                    Some(self.friends.kinds.get(id).copied().unwrap_or_default())
+                                }
+                                _ => None,
+                            };
+                            let response = roster_row(ui, name, status, kind, active, focus);
                             if focus && (input.row != 0 || input.step != 0) {
                                 response.scroll_to_me(None);
                             }
