@@ -429,3 +429,70 @@ fn compare(ui: &mut Ui, label: &str, p: &Perspective, run: Option<&Run>) {
         ));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn controller_enters_and_leaves_friend_without_inviting_or_sharing() {
+        let temp = crate::library::tests::Temp::new();
+        let ctx = Context::default();
+        let mut fonts = FontDefinitions::default();
+        add_fonts(&mut fonts);
+        ctx.set_fonts(fonts);
+        let mut app = App::new(
+            &ctx,
+            false,
+            Source {
+                root: temp.0.clone(),
+                local: true,
+                all_devices: false,
+                peer: None,
+            },
+            None,
+            Default::default(),
+            Default::default(),
+        );
+        app.friends.contacts.insert(
+            "friend".into(),
+            friends::Contact {
+                name: "Fox".into(),
+                ..Default::default()
+            },
+        );
+        let draw = |app: &mut App, accept, width| {
+            let _ = ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 800.))),
+                    ..Default::default()
+                },
+                |ctx| {
+                    CentralPanel::default().show(ctx, |ui| {
+                        app.roster(
+                            ui,
+                            &Input {
+                                accept,
+                                ..Default::default()
+                            },
+                        );
+                        assert!(ui.min_rect().right() <= width + 1.);
+                    });
+                },
+            );
+        };
+        for width in [480., 740., 1280.] {
+            app.setting = 2;
+            draw(&mut app, true, width);
+            assert!(app.network.entry == Entry::Friend("friend".into()));
+            assert_eq!(app.setting, 4);
+            assert!(app.roster_back());
+            assert_eq!(app.setting, 2);
+            assert!(!app.friends.contacts["friend"].receive_live);
+            assert!(
+                app.network.publishing.is_none()
+                    && app.friends.publishing.is_empty()
+                    && app.friends.offers.is_empty()
+            );
+        }
+    }
+}

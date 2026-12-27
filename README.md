@@ -50,6 +50,17 @@ Bridge reads the local hero, held talents and tiers, item stacks, stats, modifie
 
 To uninstall, remove the Buddy launch command from Steam and run `sh ~/Applications/buddy/uninstall.sh`. Recordings and backups stay in place.
 
+## Friends and private devices
+
+Under **Settings → Connections**, choose a device or friend, confirm to enter the details and use Back to return to the list. **Add device** is for your own computers. For co-op use **Add friend** on both computers, exchange five-minute friend codes privately and assign a nickname on each side. These contacts belong to this Ravenswatch installation. Friend codes never grant device access.
+
+1. Select the co-op run in Run History. Open Connections and choose your friend. Verify their nickname and the selected run before confirming. Buddy can establish that a run was multiplayer but cannot verify that a particular friend was there.
+2. **Share live stats** offers the current hero, build, chapter, level, HP and available damage for this run. **Share summary at finish** independently offers the final build and up to 121 samples when this recording closes. A completed recording can also be offered directly for 30 minutes. Keep both desktops open on the same library while sharing. Switching libraries or closing Buddy can end an offer.
+3. On the receiving side, enable live stats or **Keep latest replay summary** per friend. Both default off. The latest summary replaces the previous one, separately from your history. Compare elapsed times manually. Different clocks, recording gaps and resumes can shift them.
+4. Stop sharing to withdraw access. Removing a friend clears their local summary. A copy already received by another player stays with them.
+
+Only the selected perspective is offered. Friends cannot browse other runs, access saves, change settings or download raw recordings.
+
 ## Windows desktop recording from source
 
 The viewer checks the configured game folder, Setup metadata and Steam's
