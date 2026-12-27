@@ -2,6 +2,12 @@
 use super::{BTreeSet, Row, number, text};
 
 pub(super) fn observe(row: &Row, seen: &mut BTreeSet<&'static str>) {
+    if row
+        .get("marker_scan")
+        .is_some_and(|s| s["bytes"].as_u64().is_some_and(|n| n > 0))
+    {
+        seen.insert("native_marker_scan");
+    }
     let n = |k| number(row, k).unwrap_or_default();
     let positive = |k: &str| row.get(k).and_then(|v| v.as_f64()).is_some_and(|x| x > 0.);
     for key in [

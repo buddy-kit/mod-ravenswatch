@@ -11,6 +11,22 @@ pub(super) struct Markers {
 
 impl Markers {
     pub fn observe(&mut self, row: &Row, counts: &mut BTreeMap<&'static str, usize>) {
+        // Native samples describe component activity, separate from historical reveal events.
+        if let Some(probe) = row.get("marker_probe")
+            && let Some(sample) = probe.get("sample")
+            && (sample["big"].is_boolean() || sample["small"].is_boolean())
+        {
+            let key = match probe["change"].as_str() {
+                Some("initial") => Some("native_initial"),
+                Some("display_on") if sample["display"] == true => Some("native_display_on"),
+                Some("display_off") if sample["display"] == false => Some("native_display_off"),
+                Some("activity") => Some("native_activity"),
+                _ => None,
+            };
+            if let Some(key) = key {
+                *counts.entry(key).or_default() += 1;
+            }
+        }
         let (Some(run), Some(map), Some(events)) = (
             number(row, "combat_run"),
             number(row, "map_generation"),
@@ -167,4 +183,18 @@ fn room_types_require_a_complete_transition() {
         assert_eq!(counts["named_reveals"], 1);
         assert!(!counts.contains_key("mirror_reveals"));
     }
+}
+
+#[test]
+fn native_display_activity_never_counts_as_a_reveal() {
+    let mut state = Markers::default();
+    let mut counts = BTreeMap::new();
+    for change in ["initial", "display_on", "display_off", "unknown"] {
+        let row = serde_json::json!({"marker_probe":{"change":change,"sample":{"big":true,"display":true}}});
+        state.observe(row.as_object().unwrap(), &mut counts);
+    }
+    assert_eq!(
+        counts,
+        BTreeMap::from([("native_initial", 1), ("native_display_on", 1)])
+    );
 }

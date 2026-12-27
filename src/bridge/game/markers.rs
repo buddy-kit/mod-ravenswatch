@@ -98,6 +98,8 @@ pub(super) struct Probe {
     candidates: VecDeque<u64>,
     watches: VecDeque<Watch>,
     sequence: u64,
+    ticks: u64,
+    scanned: u64,
 }
 
 impl Probe {
@@ -122,6 +124,7 @@ impl Probe {
         if !g.copy(start, &mut self.buffer) {
             return;
         }
+        self.scanned += n as u64;
         let needle = (g.base() + super::ENTITY).to_le_bytes();
         for offset in memchr::memmem::find_iter(&self.buffer, &needle) {
             let entity = start + offset as u64;
@@ -140,29 +143,47 @@ impl Probe {
         }
         self.last = Some(now);
         let start = Instant::now();
+        self.ticks += 1;
+        if self.ticks % 100 == 1 {
+            row.insert(
+                "marker_scan".into(),
+                serde_json::json!({
+                    "bytes": self.scanned, "tracked": self.watches.len(), "candidates":self.sequence
+                }),
+            );
+        }
         if let Some(mut watch) = self.watches.pop_front()
             && let Some(next) = read(g, watch.entity)
             && next.asset == watch.last.asset
             && next.xyz == watch.last.xyz
         {
             if next == watch.last && watch.confirmed.as_ref() != Some(&next) {
+                let change = match (
+                    watch.confirmed.as_ref().and_then(|o| o.display),
+                    next.display,
+                ) {
+                    (Some(false), Some(true)) => "display_on",
+                    (Some(true), Some(false)) => "display_off",
+                    _ if watch.confirmed.is_none() => "initial",
+                    _ => "activity",
+                };
                 watch.confirmed = Some(next.clone());
                 row.insert(
                     "marker_probe".into(),
-                    serde_json::json!({"id":watch.id,"sample":next}),
+                    serde_json::json!({"id":watch.id,"change":change,"sample":next}),
                 );
             }
             watch.last = next;
             self.watches.push_back(watch);
         }
-        if self.watches.len() >= LIMIT {
+        if self.watches.len() >= LIMIT || start.elapsed() >= Duration::from_millis(1) {
             return;
         }
         if self.candidates.is_empty() {
             self.discover(g, hero, now);
         }
-        for _ in 0..24 {
-            if start.elapsed() >= Duration::from_millis(1) {
+        for i in 0..24 {
+            if i > 0 && start.elapsed() >= Duration::from_millis(1) {
                 break;
             }
             let Some(entity) = self.candidates.pop_front() else {
