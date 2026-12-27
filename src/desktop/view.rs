@@ -843,17 +843,24 @@ impl App {
                 }
                 ui.spacing_mut().item_spacing.y = 0.;
                 for (i, m) in r.marks.iter().enumerate() {
-                    let (rect, response) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 24.), Sense::click());
+                    let detail = m.theft.filter(|_| i + 1 == index || m.ms == self.cursor);
+                    let height = if detail.is_some() { 44. } else { 24. };
+                    let (area, response) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+                    let rect = Rect::from_min_size(area.min, vec2(area.width(), 24.));
                     let p = ui.painter();
                     if input.scroll == 0. && follow && i + 1 == index.max(1) {
                         response.scroll_to_me(Some(Align::Center));
                     }
-                    if !ui.is_rect_visible(rect) {
+                    if !ui.is_rect_visible(area) {
                         continue;
                     }
                     if response.hovered() || i + 1 == index {
-                        p.rect_filled(rect, 2., EDGE);
+                        p.rect_filled(area, 2., EDGE);
+                    }
+                    if let Some([hits, span]) = detail {
+                        let text = if hits == 1 { "1 hit".into() } else { format!("{hits} hits · {}", clock(span)) };
+                        p.text(area.left_top() + vec2(63., 32.), Align2::LEFT_CENTER, text, FontId::proportional(12.), GOLD);
                     }
                     let c = rect.left_center() + vec2(6., 0.);
                     p.vline(c.x, rect.y_range(), Stroke::new(1_f32, EDGE));

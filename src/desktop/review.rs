@@ -6,6 +6,7 @@ mod party;
 pub(super) use party::Member;
 mod pickups;
 mod recovery;
+mod theft;
 mod timing;
 use crate::{Event, Result, Snapshot, coach::Row, combat, heroes, items, library, vault};
 use chrono::{DateTime, Local};
@@ -141,6 +142,8 @@ pub struct Mark {
     pub ms: u64,
     pub kind: Kind,
     pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theft: Option<[u64; 2]>,
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Run {
@@ -191,7 +194,7 @@ impl Run {
     }
 
     fn mark(&mut self, ms: u64, kind: Kind, label: String) {
-        self.marks.push(Mark { ms, kind, label });
+        self.marks.push(Mark { ms, kind, label, theft: None });
     }
     fn new_offers(&self, frame: &Frame) -> bool {
         if frame.offers.is_empty() {
@@ -239,6 +242,20 @@ impl Run {
             self.mark(ms, Kind::Gap, "Recording paused".into());
             self.frames.push(frame);
             return;
+        }
+        // Preserve the first hit as the jump target, even when chapters are reassembled.
+        if let Some(data) = r.get("review_theft").and_then(Value::as_array)
+            && let [total, hits, span] = data.as_slice()
+            && let (Some(total), Some(hits), Some(span)) = (total.as_u64(), hits.as_u64(), span.as_u64())
+        {
+            let label = format!("Shards stolen · {total}");
+            let theft = Some([hits, span]);
+            if hits == 1 {
+                self.marks.push(Mark { ms, kind: Kind::Loss, label, theft });
+            } else if let Some(mark) = self.marks.iter_mut().rev().find(|m| m.theft.is_some()) {
+                mark.label = label;
+                mark.theft = theft;
+            }
         }
         self.challenges.observe(r);
         let last = self.frames.last();
@@ -777,6 +794,7 @@ struct Progress {
     roll: crate::choices::RecordedRoll,
     timer: timing::Clock,
     fight: timing::BossSpan,
+    theft: theft::Tracker,
     recovery: recovery::Build,
     last_boss: Option<(u64, Option<u64>)>,
     finale: combat::RecordedFinish,
@@ -788,6 +806,7 @@ impl Progress {
     fn ingest(&mut self, ev: Event, base: &impl Fn(u64) -> Run) {
         self.end = ev.elapsed_ms;
         let Snapshot::Fresh(mut row) = ev.snapshot else {
+            self.theft = Default::default();
             self.fight = Default::default();
             self.finale.gap();
             self.recovery.interactions = Default::default();
@@ -888,6 +907,7 @@ impl Progress {
             return;
         }
         if !row.contains_key("level") && !row.contains_key("hp") {
+            self.theft = Default::default();
             return;
         }
         if self
@@ -903,6 +923,7 @@ impl Progress {
             self.runs.push(run);
         }
         let run = self.current.get_or_insert_with(|| {
+            self.theft = Default::default();
             self.fight = Default::default();
             self.recovery = Default::default();
             self.finale = Default::default();
@@ -925,7 +946,11 @@ impl Progress {
             }
         }
         let duration = self.fight.observe(&row);
+        let stolen = self.theft.observe(self.end - run.offset, &row);
         let mut frame = snapshot(row, self.end - run.offset, &mut self.recovery);
+        if let Some(group) = stolen {
+            Arc::make_mut(&mut frame.party)[0].insert("review_theft".into(), serde_json::json!(group));
+        }
         if let Some(duration) = duration {
             Arc::make_mut(&mut frame.party)[0].insert("review_boss_ms".into(), duration.into());
         }
