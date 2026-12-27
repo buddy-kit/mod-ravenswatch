@@ -1324,26 +1324,32 @@ fn returning_peer_starts_a_new_health_epoch() {
     );
 }
 
-#[test]
-fn marker_observations_require_stable_identity_and_confirmed_state() {
+fn map_fixture(asset: &str, component: &str) -> Fixture {
     let mut g = Fixture::new();
     let entity = 0x21000;
     let part = 0x22000;
     g.q(entity, g.base() + ENTITY);
     g.q(entity + 0x28, 0x23000);
     g.q(0x23008, 0x24000);
-    g.put(
-        0x24000,
-        b"Map/Thieves_Stashes_Gold_Room_Minimap_Marker.entity.ot\0",
-    );
+    g.put(0x24000, format!("Map/{asset}.entity.ot\0").as_bytes());
     g.q(entity + 0x190, 0x25000);
     g.q(entity + 0x198, 1);
     g.q(0x25000, part);
     g.q(part + 8, entity);
     g.q(part + 0x10, 0x26000);
     g.q(0x260e8, 0x27000);
-    g.put(0x27000, b"Minimap Big Marker\0");
+    g.put(0x27000, format!("{component}\0").as_bytes());
     g.f(entity + 0x2e0, 42.);
+    g
+}
+
+#[test]
+fn marker_observations_require_stable_identity_and_confirmed_state() {
+    let mut g = map_fixture(
+        "Thieves_Stashes_Gold_Room_Minimap_Marker",
+        "Minimap Big Marker",
+    );
+    let part = 0x22000;
     let mut probe = markers::Probe::default();
     let mut now = std::time::Instant::now();
     let mut sample = |g: &Fixture| {
@@ -1374,4 +1380,60 @@ fn marker_observations_require_stable_identity_and_confirmed_state() {
     g.put(part + 0x64, &[0]);
     assert!(sample(&g).is_none());
     assert!(sample(&g).is_none());
+}
+
+#[test]
+fn marker_location_requires_two_stable_reads_without_guessing_visibility() {
+    let mut probe = markers::Probe::default();
+    let mut g = map_fixture("Wishing_Well_Avalon_T2", "Interaction");
+    let start = std::time::Instant::now();
+    let mut sample = |g: &Fixture, tick: u64| {
+        let mut row = crate::coach::Row::new();
+        let now = start + std::time::Duration::from_millis(tick * 150);
+        probe.observe(g, LOCAL, &mut row, now);
+        row.remove("marker_probe")
+    };
+    assert!(sample(&g, 0).is_none());
+    let first = (1..6).find_map(|i| sample(&g, i)).unwrap();
+    let obs = &first["sample"];
+    assert_eq!(obs["kind"], "well");
+    assert_eq!(obs["xyz"], json!([42, 0, 0]));
+    for key in ["big", "small", "display", "detected", "activated"] {
+        assert!(obs[key].is_null());
+    }
+    assert!(obs.get("identity").is_none());
+    g.q(0x22000 + 8, BODY);
+    assert!(sample(&g, 6).is_none());
+    assert!(sample(&g, 7).is_none());
+}
+
+#[test]
+fn marker_rejections_distinguish_assets_owners_and_bad_positions() {
+    for (name, reason) in [
+        ("Avalon_Basic_Chest_T1_FX", "unrelated"),
+        ("Fake_Minimap_Marker", "no_marker"),
+        ("Refugee_Camp_Controller", "owner"),
+        ("Health_Fountain", "position"),
+    ] {
+        let mut g = map_fixture(name, "Interaction");
+        match reason {
+            "owner" => g.q(0x22000 + 8, BODY),
+            "position" => g.f(0x21000 + 0x2e0, f32::NAN),
+            _ => {}
+        }
+        let mut probe = markers::Probe::default();
+        let start = std::time::Instant::now();
+        for tick in 0..=100 {
+            let mut row = crate::coach::Row::new();
+            let now = start + std::time::Duration::from_millis(tick * 150);
+            probe.observe(&g, LOCAL, &mut row, now);
+            assert!(!row.contains_key("marker_probe"));
+            if tick == 100 {
+                let scan = &row["marker_scan"];
+                assert_eq!(scan["candidates"], 0);
+                assert!(scan["rejected"][reason].as_u64().unwrap() > 0);
+                assert!(!scan.to_string().contains(name));
+            }
+        }
+    }
 }

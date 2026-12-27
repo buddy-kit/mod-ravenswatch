@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- **In-game** — Record stable locations for known map objects such as Wells, chests and Grimoires even when their minimap flags are unavailable. Diagnostics now explain why the scanner rejected candidates.
 - **Desktop** — See device connection status in the header and device menu. A separate checkmark identifies the selected library.
 - **Desktop + In-game** — Choose background sync, sync while Buddy is open or offline use in General. Paired devices can follow runs with the gaming device’s viewer closed. Local recording and existing pairings survive mode changes.
 
