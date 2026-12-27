@@ -49,18 +49,21 @@ pub(crate) fn stock_paths() -> HashMap<String, String> {
         .collect()
 }
 
+pub(crate) fn game_map(game: &Path) -> Result<HashMap<String, String>> {
+    match std::fs::File::open(game.join("asset_map.json")) {
+        Ok(f) => Ok(serde_json::from_reader(f)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+            && game.join("Ravenswatch.exe").is_file() => Ok(stock_paths()),
+        Err(e) => Err(e.into()),
+    }
+}
+
 impl Icons {
     pub fn load(game: &Path) -> Result<Self> {
-        let map: HashMap<String, String> = match std::fs::File::open(game.join("asset_map.json")) {
-            Ok(f) => serde_json::from_reader(f)?,
-            Err(e)
-                if e.kind() == std::io::ErrorKind::NotFound
-                    && game.join("Ravenswatch.exe").is_file() =>
-            {
-                stock_paths()
-            }
-            Err(e) => return Err(e.into()),
-        };
+        Ok(Self::from_map(game, game_map(game)?))
+    }
+
+    fn from_map(game: &Path, map: HashMap<String, String>) -> Self {
         let root = game.join("DarkTalesResources/_Cooking");
         let files: HashMap<_, _> = map
             .into_iter()
@@ -81,7 +84,7 @@ impl Icons {
             .into_iter()
             .filter_map(|(key, name)| Some((key, (files.get(&name)?.clone(), style(&name)))))
             .collect();
-        Ok(Self {
+        Self {
             paths,
             bonus: files
                 .get("HUD/Object_Frame_00_Power_Up")
@@ -90,12 +93,22 @@ impl Icons {
                 .get("HUD/AstralBonus_Frame")
                 .and_then(|p| load_texture(p)),
             ..Self::default()
-        })
+        }
     }
 
     #[cfg(feature = "desktop")]
-    pub fn combined(games: impl Iterator<Item = PathBuf>) -> Self {
-        let mut sources = games.filter_map(|game| Self::load(&game).ok());
+    pub fn combined(games: impl Iterator<Item = PathBuf>, cache: &Path) -> Self {
+        use crate::paths::artwork;
+        // A network worker writes canonical files without rewriting a shared manifest.
+        let root = artwork::textures(cache);
+        let cached = || {
+            let map = artwork::names().into_iter().filter_map(|name| {
+                let key = artwork::key(&name);
+                root.join(&key).symlink_metadata().is_ok_and(|m| m.is_file()).then_some((key, name))
+            }).collect();
+            Self::from_map(cache, map)
+        };
+        let mut sources = games.filter_map(|game| Self::load(&game).ok()).chain(std::iter::once_with(cached));
         let mut icons = sources.next().unwrap_or_default();
         for other in sources {
             icons.bonus = icons.bonus.or(other.bonus);
@@ -312,7 +325,7 @@ mod tests {
             )
             .unwrap();
         }
-        let mut icons = super::Icons::combined(roots.into_iter());
+        let mut icons = super::Icons::combined(roots.into_iter(), &tmp.0.join("cache"));
         for id in ["Twilight", "DashLowCooldown"] {
             assert!(icons.get("@Challenge", id).is_some());
         }

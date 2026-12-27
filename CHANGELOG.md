@@ -19,6 +19,7 @@
 - **Desktop** — Manage Save & Quit backups and remote editing permissions in Connections under Device details. Rename, Forget and Remove friend now show both icons and labels.
 
 ### Fixed
+- **Desktop** — Restore missing icons and portraits on paired viewers. One cache reuses valid artwork from previous versions and across gaming devices.
 - **Desktop** — Keep the Ravenswatch icon inside the standard macOS margins in the Dock and app switcher.
 
 - **In-game** — Keep Sandman prices and balances together and show the full damage and cooldown tradeoff for cursed Power and Special items.

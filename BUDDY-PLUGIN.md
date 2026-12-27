@@ -47,7 +47,7 @@ Use the triggers (L2/R2) or Tab and Shift+Tab to switch main pages. In Settings,
 - **Connections** pairs devices and controls sharing, remote edits and automatic backups. Select a library in the header.
 - **Ravenswatch** controls the local overlay, screenshot copies on Linux and retention. Use Apply before restarting the game. When viewing a synced or archived library, configure Bridge on the gaming device.
 
-## Recording sync preview
+## Recording and artwork sync
 
 Open **Settings → Connections** on both devices.
 
@@ -56,6 +56,10 @@ Open **Settings → Connections** on both devices.
 3. In Run History or Saved Games, open the device menu with either bumper, Page Up, Page Down or a click. Use the D-pad or arrows to move, confirm to select, or Back to cancel.
 
 If a device already appears as **Trusted**, choose **Enable sync** and **Confirm sync** on both machines instead of exchanging codes. This shares Ravenswatch data only. Other games must enable their own sync and editing permissions. **Forget** removes trust and access across participating Buddy games on this computer. Downloaded runs stay on disk.
+
+After both devices confirm sync, a viewer can fill missing UI artwork from a paired Ravenswatch installation. Update the plugin on both devices. An older peer can still share recordings. Friends and one-way recording shares have no artwork access. The network worker only serves known UI textures from the installed game. Downloaded files are never forwarded.
+
+The shared cache uses the same logical names and directory as earlier versions. An open viewer picks up new files on the next library scan. Forgetting a device leaves the shared artwork available. Test with an empty viewer cache and two gaming devices with overlapping artwork. Verify that a second sync leaves existing file timestamps unchanged and that a damaged icon is repaired.
 
 The viewer and Bridge use the same per-user Buddy device registry. The first launch imports the existing Ravenswatch identity and grants once. A conflicting identity stops migration so neither key is overwritten. Portable installations and custom `RW_BUDDY_HOME` folders keep their own registry. Buddy supervises the active game’s private sync adapter. One adapter can use the shared identity at a time.
 

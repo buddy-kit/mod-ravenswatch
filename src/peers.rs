@@ -1,4 +1,5 @@
 //! Game-specific recording, catalog and settings adapters.
+mod artwork;
 pub(crate) mod host;
 pub use host::run as network_worker;
 pub(crate) mod catalog;
@@ -34,6 +35,7 @@ pub(crate) fn replica() -> Result<Replica> {
     Ok(Replica::new(root.join("recording-peers"), library(&root))
         .with_devices(store)?
         .with_device_name(local_name)
+        .with_assets(artwork::discover)
         .with_service(&settings::SERVICE)
         .with_catalog(buddy_net::replica::Catalog {
             export: catalog::export,
