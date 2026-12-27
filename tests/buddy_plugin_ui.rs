@@ -387,3 +387,25 @@ fn shared_settings_roundtrip_with_game_manager() -> anyhow::Result<()> {
     assert_eq!(opened, 1);
     Ok(())
 }
+
+#[test]
+fn packaged_contract_matches_the_running_plugin() -> anyhow::Result<()> {
+    let metadata: serde_json::Value = serde_json::from_str(include_str!("../plugin.json"))?;
+    let window: serde_json::Value = serde_json::from_str(include_str!("../buddy-window.json"))?;
+    let output = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
+        .arg("--buddy-plugin-info")
+        .output()?;
+    assert!(output.status.success());
+    let info: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    for key in ["id", "version", "api"] {
+        assert_eq!(info[key], metadata[key], "{key}");
+    }
+    assert_eq!(metadata["protocol"], api::PROTOCOL);
+    assert_eq!(window["shared_settings"], true);
+    for axis in 0..2 {
+        let dimension = |key: &str| window[key][axis].as_f64().unwrap();
+        assert!(dimension("minimum") <= dimension("fit"));
+        assert!(dimension("fit") <= dimension("size"));
+    }
+    Ok(())
+}
