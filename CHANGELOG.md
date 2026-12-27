@@ -16,6 +16,7 @@
 
 ### Changed
 
+- **Desktop** — With the updated Buddy app, manage Ravenswatch versions from one game card and follow download progress. On Windows, the app uses the selected game’s icon. [Buddy #8](https://github.com/buddy-kit/buddy/pull/8)
 - **Installer** — Choose background sync, app-only sync or local recording during SteamOS setup. Updates keep your choice. Adding Buddy to Steam now includes library artwork automatically and preserves custom images.
 - **Desktop** — Manage Save & Quit backups and remote editing permissions in Connections under Device details. Rename, Forget and Remove friend now show both icons and labels.
 
