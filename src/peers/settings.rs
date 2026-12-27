@@ -150,6 +150,26 @@ fn edits_require_permission_and_current_values() -> Result<()> {
             ..
         }
     ));
+    let expected = Preferences {
+        keep_runs: 20,
+        ..Default::default()
+    };
+    let value = Preferences {
+        backup_saves: !expected.backup_saves,
+        ..expected
+    };
+    let toggle = || Request::Apply { expected, value };
+    assert!(matches!(
+        handle(dir, toggle(), false, false)?,
+        Response::Denied
+    ));
+    assert!(
+        matches!(handle(dir, toggle(), true, false)?, Response::Current { settings, .. } if settings == value)
+    );
+    assert!(matches!(
+        handle(dir, toggle(), true, false)?,
+        Response::Conflict
+    ));
     Ok(())
 }
 

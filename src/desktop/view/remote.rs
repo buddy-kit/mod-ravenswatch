@@ -26,7 +26,7 @@ impl App {
         if peers.is_empty() {
             self.editor = Default::default();
             self.editor.read_only = true;
-            self.setting = setting_index(self.setting.min(7), 8, input);
+            self.setting = setting_index(self.setting.min(7), 7, input);
             ui.label(small(if self.network.paired.is_empty() {
                 "Pair a gaming device in Connections to see its overlay and retention settings."
             } else {

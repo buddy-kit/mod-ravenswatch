@@ -11,6 +11,10 @@
 - **Desktop** — Browse devices and friends separately in Connections. Exchange friend codes to share live co-op stats or a selected replay summary without giving access to private libraries.
 - **CLI** — Inspect experimental marker positions and component activity in new recordings, separately from confirmed historical reveal events.
 
+### Changed
+
+- **Desktop** — Manage Save & Quit backups and remote editing permissions in Connections under Device details. Rename, Forget and Remove friend now show both icons and labels.
+
 ### Fixed
 
 - **In-game** — Keep Sandman prices and balances together and show the full damage and cooldown tradeoff for cursed Power and Special items.

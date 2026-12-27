@@ -640,6 +640,19 @@ mod tests {
         render(&mut app, 0, true);
         assert_eq!(app.network.confirm.as_deref(), Some("test"));
         assert!(app.network.trusted.contains("test"));
+        app.network.reset_target();
+        app.network.paired.insert("test".into());
+        let before = app.network.rows();
+        app.network.confirmed.insert("test".into());
+        assert_eq!(app.network.rows(), before + 1);
+        app.setting = app.roster_len() - 1;
+        render(&mut app, 0, true);
+        assert!(app.network.confirm.is_none(), "Offline device cannot enable backups");
+        assert!(app.network.has_backup());
+        app.network.entry = Entry::Friend("friend".into());
+        assert!(!app.network.has_backup());
+        app.network.entry = Entry::Local;
+        assert_eq!(app.network.has_backup(), !cfg!(target_os = "macos"));
     }
 
     #[test]
