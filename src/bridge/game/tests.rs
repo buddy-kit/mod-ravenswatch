@@ -1363,6 +1363,13 @@ fn marker_observations_require_stable_identity_and_confirmed_state() {
     let second = sample(&g).unwrap();
     assert_eq!(first["id"], second["id"]);
     assert_eq!(second["sample"]["big"], true);
+    assert!(second["sample"].get("identity").is_none());
+    // Replacing a component with an equivalent one invalidates the old watch.
+    g.q(0x260e8 + 0x2000, 0x27000);
+    g.q(part + 0x10, 0x28000);
+    g.put(part + 0x64, &[0]);
+    assert!(sample(&g).is_none());
+    assert!(sample(&g).is_none());
     g.q(part + 8, BODY);
     g.put(part + 0x64, &[0]);
     assert!(sample(&g).is_none());
