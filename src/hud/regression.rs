@@ -652,6 +652,7 @@ fn audit(input: impl BufRead) -> Result<Report> {
         let event = event?;
         replay.report.frames += 1;
         let Snapshot::Fresh(mut row) = event.snapshot else {
+            markers.gap();
             active_menu = None;
             player.gap(&event.snapshot);
             replay.finale.gap();

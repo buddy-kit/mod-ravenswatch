@@ -4,13 +4,85 @@ use super::{BTreeMap, Row, number, text};
 
 #[derive(Default)]
 pub(super) struct Markers {
+    native_generation: Option<(u64, u64, u64)>,
+    // Last complete display state by watch, including asset and position.
+    displays: BTreeMap<u64, (String, [i64; 3], bool)>,
     generation: Option<(u64, u64)>,
     last: u64,
     pending: BTreeMap<u64, String>,
 }
 
+pub(super) fn coordinates(value: &serde_json::Value) -> Option<[i64; 3]> {
+    let [x, y, z] = value.as_array()?.as_slice() else {
+        return None;
+    };
+    let xyz = [x.as_i64()?, y.as_i64()?, z.as_i64()?];
+    xyz.iter()
+        .all(|n| n.unsigned_abs() <= 1_000_000)
+        .then_some(xyz)
+}
+
 impl Markers {
+    pub fn gap(&mut self) {
+        self.displays.clear();
+        self.pending.clear();
+    }
+
+    fn native_display(&mut self, row: &Row, counts: &mut BTreeMap<&'static str, usize>) {
+        let Some(generation) = number(row, "marker_generation") else {
+            return;
+        };
+        let (Some(run), Some(chapter)) = (number(row, "combat_run"), number(row, "chapter")) else {
+            self.displays.clear();
+            return;
+        };
+        let scope = (run, chapter, generation);
+        if self.native_generation != Some(scope) {
+            self.native_generation = Some(scope);
+            self.displays.clear();
+        }
+        let Some(probe) = row.get("marker_probe") else {
+            return;
+        };
+        let Some(id) = probe["id"].as_u64().filter(|id| *id != 0) else {
+            return;
+        };
+        let sample = &probe["sample"];
+        let prior = self.displays.remove(&id);
+        let (Some(asset), Some(xyz), Some(on)) = (
+            sample["asset"]
+                .as_str()
+                .filter(|s| !s.is_empty() && s.len() <= 120),
+            coordinates(&sample["xyz"]),
+            sample["display"].as_bool(),
+        ) else {
+            return;
+        };
+        if sample["big"] != on || sample["small"] != on {
+            return;
+        }
+        let previous = prior
+            .filter(|(name, pos, _)| name == asset && *pos == xyz)
+            .map(|(_, _, shown)| shown);
+        match (probe["change"].as_str(), on, previous) {
+            (Some("initial"), true, _) => {
+                *counts.entry("native_first_seen_displayed").or_default() += 1;
+                return;
+            }
+            (Some("initial"), false, _) | (Some("display_on"), true, Some(false)) => {}
+            (Some("display_off"), false, Some(true)) => {
+                *counts.entry("native_display_cycle").or_default() += 1;
+            }
+            (Some("activity"), _, Some(last)) if last == on => {}
+            _ => return,
+        }
+        if self.displays.len() < 64 {
+            self.displays.insert(id, (asset.into(), xyz, on));
+        }
+    }
+
     pub fn observe(&mut self, row: &Row, counts: &mut BTreeMap<&'static str, usize>) {
+        self.native_display(row, counts);
         // Native samples describe component activity, separate from historical reveal events.
         if let Some(probe) = row.get("marker_probe")
             && let Some(sample) = probe.get("sample")
@@ -18,12 +90,7 @@ impl Markers {
             let marker = sample["big"].is_boolean() || sample["small"].is_boolean();
             let location = sample["kind"].is_string()
                 && sample["asset"].is_string()
-                && sample["xyz"].as_array().is_some_and(|xyz| {
-                    xyz.len() == 3
-                        && xyz
-                            .iter()
-                            .all(|v| v.as_i64().is_some_and(|n| n.unsigned_abs() <= 1_000_000))
-                });
+                && coordinates(&sample["xyz"]).is_some();
             let key = match probe["change"].as_str() {
                 _ if !marker && !location => None,
                 Some("initial") if !marker => Some("native_poi_location"),
@@ -224,4 +291,68 @@ fn location_only_samples_never_count_as_map_reveals() {
         state.observe(row.as_object().unwrap(), &mut counts);
     }
     assert_eq!(counts, BTreeMap::from([("native_poi_location", 1)]));
+}
+
+#[test]
+fn native_cycles_require_the_same_marker_from_hidden_to_displayed_and_back() {
+    let probe = |change: &str, shown: bool| {
+        serde_json::json!({
+            "combat_run":1, "chapter":0, "marker_generation":1,
+            "marker_probe":{"id":1, "change":change, "sample":{
+                "asset":"Thieves_Stashes_Cursed_Room_Minimap_Marker", "xyz":[9,0,-66],
+                "big":shown, "small":shown, "display":shown, "detected":false
+            }}
+        })
+    };
+    let initial = probe("initial", false);
+    let on = probe("display_on", true);
+    let off = probe("display_off", false);
+    for field in [
+        "same",
+        "gap",
+        "combat_run",
+        "chapter",
+        "marker_generation",
+        "id",
+        "asset",
+        "xyz",
+        "big",
+        "small",
+        "initial",
+    ] {
+        let mut state = Markers::default();
+        let mut counts = BTreeMap::new();
+        let mut middle = on.clone();
+        match field {
+            "same" | "gap" => {}
+            "id" => middle["marker_probe"]["id"] = 2.into(),
+            "initial" => middle["marker_probe"]["change"] = "initial".into(),
+            "asset" => middle["marker_probe"]["sample"]["asset"] = "Other".into(),
+            "xyz" => middle["marker_probe"]["sample"]["xyz"] = serde_json::json!([8, 0, -66]),
+            "big" | "small" => middle["marker_probe"]["sample"][field] = false.into(),
+            _ => middle[field] = 2.into(),
+        }
+        for row in [&initial, &middle] {
+            state.observe(row.as_object().unwrap(), &mut counts);
+        }
+        if field == "gap" {
+            state.gap();
+        }
+        for row in [&probe("activity", true), &off, &off] {
+            state.observe(row.as_object().unwrap(), &mut counts);
+        }
+        assert_eq!(
+            counts
+                .get("native_display_cycle")
+                .copied()
+                .unwrap_or_default(),
+            usize::from(field == "same"),
+            "{field}"
+        );
+        assert_eq!(
+            counts.contains_key("native_first_seen_displayed"),
+            field == "initial"
+        );
+        assert!(!counts.contains_key("cursed_room_reveals"));
+    }
 }

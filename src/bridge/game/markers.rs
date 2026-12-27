@@ -169,11 +169,14 @@ impl Probe {
                 return false;
             }
             let ranges = menus::search_order(g.regions(), Some(hero));
+            self.restart = Some(now + Duration::from_secs(30));
+            if ranges.is_empty() {
+                return false;
+            }
             self.pass_bytes = ranges.iter().map(|r| r.end - r.start).sum();
             self.pass_attempted = 0;
             self.passes += 1;
             self.pages = sweep::Sweep::new(ranges);
-            self.restart = Some(now + Duration::from_secs(30));
         }
         let Some(page) = self.pages.next_slice() else {
             return false;

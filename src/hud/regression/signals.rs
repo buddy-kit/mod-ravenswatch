@@ -8,7 +8,21 @@ pub(super) fn observe(row: &Row, seen: &mut BTreeSet<&'static str>) {
     {
         seen.insert("native_marker_scan");
     }
+    if row
+        .get("marker_hero_xyz")
+        .and_then(super::markers::coordinates)
+        .is_some()
+    {
+        seen.insert("native_hero_position");
+    }
     if let Some(scan) = row.get("marker_scan") {
+        if scan["pass_bytes"]
+            .as_u64()
+            .is_some_and(|n| n > 0 && scan["pass_attempted"].as_u64() == Some(n))
+            || scan["passes_started"].as_u64().is_some_and(|n| n > 1)
+        {
+            seen.insert("native_scan_pass_attempted");
+        }
         for (field, label) in [
             ("inspected", "native_entities_inspected"),
             ("candidates", "native_marker_candidates"),
