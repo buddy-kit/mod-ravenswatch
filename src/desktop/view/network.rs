@@ -57,6 +57,9 @@ impl Network {
     fn devices(&self) -> BTreeSet<&String> {
         self.readers.iter().chain(&self.following).chain(&self.trusted).collect()
     }
+    pub(super) fn local_only(&mut self){
+        if self.entry!=Entry::Local || self.incoming.is_some() || self.invite.is_some() || self.publishing.is_some() {self.reset_page();}
+    }
     pub(super) fn reset_page(&mut self) {
         let backup=std::mem::take(&mut self.backup);
         *self=Self{backup,..Default::default()};

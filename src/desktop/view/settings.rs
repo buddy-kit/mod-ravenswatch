@@ -79,7 +79,12 @@ impl App {
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         if buddy_plugin_api::window_mode(ui.ctx()).is_some() {
             let prefs = buddy_plugin_api::general(ui.ctx());
-            let games = if prefs.is_some() { 2 } else { 0 };
+            let network = buddy_plugin_api::network_mode(ui.ctx());
+            let games = if prefs.is_some() {
+                2 + usize::from(network.is_some())
+            } else {
+                0
+            };
             self.setting = self
                 .setting
                 .saturating_add_signed(input.row as isize)
@@ -123,9 +128,25 @@ impl App {
                             }
                         }
                     }
+                    if let Some(mode) = network {
+                        let selected = self.setting == 2;
+                        let button = ui.button(
+                            title(format!("Networking  ·  {}", mode.label()), 17.)
+                                .color(if selected { GOLD } else { PAPER }),
+                        );
+                        if selected && input.row != 0 {
+                            button.scroll_to_me(None);
+                        }
+                        if button.clicked() || (selected && input.accept) {
+                            buddy_plugin_api::open_network(ui.ctx());
+                        }
+                    }
                     ui.label(small(match self.setting {
                         0 => "Adjust text and controls. Buddy scales down to fit smaller windows.",
                         1 => "Show early plugin builds alongside stable releases in Manage games.",
+                        2 if network.is_some() => {
+                            "Choose when Buddy connects to devices and friends."
+                        }
                         _ => "Install, update or switch game plugins.",
                     }));
                     ui.add_space(12.);

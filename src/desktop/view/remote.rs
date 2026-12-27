@@ -20,6 +20,13 @@ impl App {
     }
 
     pub(super) fn remote_bridge(&mut self, ui: &mut Ui, input: &Input) {
+        if buddy_plugin_api::network_mode(ui.ctx()) == Some(buddy_plugin_api::NetworkMode::Disabled)
+        {
+            ui.label(small(
+                "Enable networking in General to change a gaming device’s settings.",
+            ));
+            return;
+        }
         self.network.load();
         self.network.poll(ui.ctx());
         let peers = &self.network.confirmed;

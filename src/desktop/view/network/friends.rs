@@ -255,6 +255,7 @@ impl RunKey {
 #[derive(Default)]
 pub(in crate::desktop) struct Friends {
     worker: Option<Worker>,
+    disabled: bool,
     root: Option<PathBuf>,
     pub(super) contacts: BTreeMap<String, Contact>,
     pub(super) code: Option<Published>,
@@ -276,6 +277,9 @@ pub(in crate::desktop) struct Friends {
 }
 impl Friends {
     fn ensure_worker(&mut self) -> Option<&Worker> {
+        if self.disabled {
+            return None;
+        }
         let dir = self.root.as_ref()?.clone();
         Some(self.worker.get_or_insert_with(|| Worker::start(dir)))
     }
@@ -457,7 +461,30 @@ impl Friends {
         self.message.clear();
     }
     pub(in crate::desktop) fn tick(&mut self, ctx: &Context, runs: &[Arc<Run>]) {
+        let disabled =
+            buddy_plugin_api::network_mode(ctx) == Some(buddy_plugin_api::NetworkMode::Disabled);
+        if disabled && !self.disabled {
+            if let Some(worker) = self.worker.take() {
+                worker.shares.lock().unwrap().clear();
+            }
+            self.presence.clear();
+            self.profiles.clear();
+            self.checked = None;
+            self.busy.clear();
+            self.code = None;
+            self.pending = false;
+            self.publishing.clear();
+            self.at_finish.clear();
+            self.offers.clear();
+            for c in self.contacts.values_mut() {
+                c.live = None;
+            }
+        }
+        self.disabled = disabled;
         self.load();
+        if disabled {
+            return;
+        }
         if self.next.is_none_or(|t| Instant::now() >= t) {
             self.next = Some(Instant::now() + Duration::from_secs(3));
             for (id, key) in self.publishing.clone() {

@@ -1361,6 +1361,20 @@ impl App {
     fn connections(&mut self, ui: &mut Ui, _input: &Input) {
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         {
+            if buddy_plugin_api::network_mode(ui.ctx())==Some(buddy_plugin_api::NetworkMode::Disabled){
+                paper(ui.ctx()).show(ui,|ui|{
+                    section(ui,"Networking is disabled",None);
+                    ui.label(small("Saved pairings and downloaded runs stay on this device."));
+                    let b=ui.button(title("Networking settings",17.).color(if self.setting==0||cfg!(target_os="macos"){GOLD}else{PAPER}));
+                    if b.clicked()||(_input.accept && (self.setting==0||cfg!(target_os="macos"))){buddy_plugin_api::open_network(ui.ctx());}
+                });
+                if !cfg!(target_os="macos"){
+                    self.network.local_only();
+                    self.setting=setting_index(self.setting.min(self.network.rows()),self.network.rows(),_input);
+                    self.network_settings(ui,_input,1);
+                }
+                return;
+            }
             self.network.load();
             let last = self.roster_len().saturating_sub(1);
             self.setting = setting_index(self.setting.min(last), last, _input);
