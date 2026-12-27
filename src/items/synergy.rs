@@ -415,12 +415,12 @@ impl Build<'_> {
             "Curse_Increase_Power_Damage_And_Cooldown"
                 if self.power_damage && self.power_reduced =>
             {
-                (91, "+100% Power DMG · slower recharge")
+                (91, "+100% Power damage · +50% cooldown")
             }
             "Curse_Increase_Special_Damage_And_Cooldown"
                 if self.special_damage && (self.special_reduced || skill("Water Communion")) =>
             {
-                (91, "+100% Special DMG · slower recharge")
+                (91, "+100% Special damage · +50% cooldown")
             }
             "Collection_To_Damage" => {
                 let sets = self
