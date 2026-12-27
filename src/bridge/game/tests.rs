@@ -1528,3 +1528,38 @@ fn sparse_map_sweep_limits_reads_and_respects_cooldown() {
         }
     }
 }
+
+#[test]
+fn hero_map_samples_follow_motion_and_marker_edges_only_for_a_valid_local_owner() {
+    let mut g = map_fixture("Leprechaun_Cauldron_Minimap_Marker", "Minimap Big Marker");
+    let mut probe = markers::Probe::default();
+    let start = std::time::Instant::now();
+    let mut tick = |g: &Fixture, ms| {
+        let mut row = crate::coach::Row::new();
+        probe.observe(
+            g,
+            LOCAL,
+            &mut row,
+            start + std::time::Duration::from_millis(ms),
+        );
+        row.remove("marker_hero_xyz")
+    };
+    g.f(BODY + 0x2e0, -77.7);
+    g.f(BODY + 0x2e4, 4.);
+    g.f(BODY + 0x2e8, -16.3);
+    assert_eq!(tick(&g, 0), Some(json!([-78, 4, -16])));
+    // Initial marker confirmation includes the current hero position even at rest.
+    assert_eq!(tick(&g, 150), Some(json!([-78, 4, -16])));
+    assert_eq!(tick(&g, 1200), None);
+    g.f(BODY + 0x2e0, 9.);
+    assert_eq!(tick(&g, 1500), None);
+    assert_eq!(tick(&g, 2300), Some(json!([9, 4, -16])));
+    g.f(BODY + 0x2e8, f32::INFINITY);
+    assert_eq!(tick(&g, 3400), None);
+    g.f(BODY + 0x2e8, -66.);
+    g.q(LOCAL + 0x1dc8, 0);
+    assert_eq!(tick(&g, 4500), None);
+    g.q(LOCAL + 0x1dc8, 1);
+    g.q(CC + 8, 0x21000);
+    assert_eq!(tick(&g, 5600), None);
+}

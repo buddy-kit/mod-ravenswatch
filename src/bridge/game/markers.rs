@@ -30,6 +30,25 @@ struct Observation {
     activated: Option<bool>,
 }
 
+fn position(g: &impl Image, entity: u64) -> Option<[i32; 3]> {
+    let bytes = g.bytes::<12>(entity + 0x2e0)?;
+    let mut xyz = [0; 3];
+    for (coord, chunk) in xyz.iter_mut().zip(bytes.as_chunks::<4>().0) {
+        let v = f32::from_le_bytes(*chunk);
+        if !v.is_finite() || v.abs() > 1_000_000. {
+            return None;
+        }
+        *coord = v.round() as i32;
+    }
+    Some(xyz)
+}
+
+fn local_position(g: &impl Image, hero: u64) -> Option<[i32; 3]> {
+    let bound = super::binding(g, hero)?;
+    let xyz = position(g, bound.entity)?;
+    (super::binding(g, hero) == Some(bound)).then_some(xyz)
+}
+
 fn read(g: &impl Image, entity: u64) -> Result<Observation, &'static str> {
     if !g.typed(entity, super::ENTITY) {
         return Err("stale");
@@ -42,14 +61,7 @@ fn read(g: &impl Image, entity: u64) -> Result<Observation, &'static str> {
     }
     let array = g.ptr(entity + 0x190).ok_or("components")?;
     let parts = menus::members(g, entity).ok_or("components")?;
-    let mut xyz = [0; 3];
-    for (i, coord) in xyz.iter_mut().enumerate() {
-        let v = g.float(entity + 0x2e0 + i as u64 * 4).ok_or("position")?;
-        if v.abs() > 1_000_000. {
-            return Err("position");
-        }
-        *coord = v.round() as i32;
-    }
+    let xyz = position(g, entity).ok_or("position")?;
     let mut obs = Observation {
         identity: (template, array, parts.len(), Vec::new()),
         asset,
@@ -132,6 +144,7 @@ struct Watch {
 pub(super) struct Probe {
     last: Option<Instant>,
     restart: Option<Instant>,
+    last_position: Option<(Instant, [i32; 3])>,
     pages: sweep::Sweep,
     buffer: Vec<u8>,
     buffer_start: u64,
@@ -244,6 +257,18 @@ impl Probe {
             if row.contains_key("marker_probe") {
                 break;
             }
+        }
+        let event = row.contains_key("marker_probe") || self.ticks % 100 == 1;
+        if (event
+            || self
+                .last_position
+                .is_none_or(|(t, _)| now.duration_since(t) >= Duration::from_secs(1)))
+            && let Some(xyz) = local_position(g, hero)
+        {
+            if event || self.last_position.is_none_or(|(_, last)| last != xyz) {
+                row.insert("marker_hero_xyz".into(), xyz.into());
+            }
+            self.last_position = Some((now, xyz));
         }
         if self.watches.len() < LIMIT {
             self.discover(g, hero, now, start);
