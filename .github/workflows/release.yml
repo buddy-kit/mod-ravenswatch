@@ -14,7 +14,7 @@ jobs:
     name: Release
     uses: buddy-kit/buddy/.github/workflows/plugin-release.yml@v-ci-2
     with:
-      buddy_ref: v0.2.0
+      buddy_ref: fa5605f2183270f61653394a1014ea8e520d6d11
       plugin_id: ravenswatch
       plugin_dir: mod-ravenswatch
       metadata_path: plugin.json
