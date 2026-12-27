@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Desktop** — Identify paired devices by their hardware and OS, see online status alongside names, and focus Rename and Forget icons with a controller. Remote editing permissions appear in device details.
 - **Desktop + In-game** — Bookmark moments with M, both stick clicks or a SteamOS screenshot. Edit notes in the Chronicle and sync them with paired devices.
 - **Desktop** — Compare a shared co-op replay with the selected run on one damage chart. See which friends and paired devices are online. The header is now the only library selector.
 - **Desktop** — Group likely shard thefts in the Chronicle. Select the entry for hit count and duration, including in existing recordings.

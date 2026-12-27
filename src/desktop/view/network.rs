@@ -571,6 +571,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn controller_can_rename_and_reach_forget_without_removing_a_peer() {
+        let tmp = crate::library::tests::Temp::new();
+        let ctx = Context::default();
+        let mut fonts = FontDefinitions::default();
+        add_fonts(&mut fonts);
+        ctx.set_fonts(fonts);
+        let mut app = App::new(
+            &ctx, false,
+            Source { root: tmp.0.clone(), local: true, all_devices: false, peer: None },
+            None, crate::desktop::input::Controls::default(), Default::default(),
+        );
+        app.section = Section::Connections;
+        app.network.loaded = true;
+        app.network.trusted.insert("test".into());
+        app.device_names.insert("test".into(), "very long device name ".repeat(20));
+        app.friends.contacts.insert("friend".into(), friends::Contact {
+            name: "Player".into(), receive_live: false, receive_replay: false,
+            replay: None, live: None,
+        });
+        let render = |app: &mut App, row, accept| {
+            let frame = ctx.run(RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900., 800.))),
+                ..Default::default()
+            }, |ctx| {
+                CentralPanel::default().show(ctx, |ui| {
+                    app.options(ui, &Input { row, accept, ..Default::default() });
+                });
+            });
+            assert!(frame.shapes.iter().any(|s| matches!(&s.shape,
+                Shape::Text(t) if t.galley.text() == "Friends")));
+        };
+        render(&mut app, 0, false);
+        render(&mut app, 1, false);
+        assert!(matches!(app.network.entry, Entry::Device(_)));
+        render(&mut app, 0, true);
+        let rename = app.setting;
+        render(&mut app, 0, true);
+        assert!(app.network.editing);
+        app.network.reset_target();
+        app.setting = rename;
+        render(&mut app, 1, false);
+        render(&mut app, 1, false);
+        render(&mut app, 0, true);
+        assert_eq!(app.network.confirm.as_deref(), Some("test"));
+        assert!(app.network.trusted.contains("test"));
+    }
+
+    #[test]
     fn code_edits_keep_the_optional_separator_without_truncating_pastes() {
         for s in ["", "ABCD-", "abcd1234", "abcd-1234", " abcd-1234 "] {
             assert_eq!(code_input(s).unwrap(), s.trim().to_ascii_uppercase());
