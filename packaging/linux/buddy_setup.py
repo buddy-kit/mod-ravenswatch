@@ -232,7 +232,6 @@ def configure_launch(config, remove=False):
 COMPONENTS = {
     "desktop": "Desktop application",
     "steam": "Add desktop application to Steam",
-    "artwork": "Install Steam library artwork",
     "overlay": "In-game overlay and run recording",
 }
 
@@ -260,9 +259,7 @@ def choose(args):
     for key in COMPONENTS:
         setattr(args, key, key in opts)
     if not args.desktop:
-        args.steam = args.artwork = False
-    if not args.steam:
-        args.artwork = False
+        args.steam = False
 
 
 def setup(args, gui):
@@ -313,7 +310,7 @@ def setup(args, gui):
             config = select(configs, "Choose the signed-in Steam account. Start Steam first. "
                             "For terminal setup use --account ID.", gui)
         else:
-            args.steam = args.artwork = False
+            args.steam = False
 
     if state.get("profile") and not state.get("independent"):
         raise ValueError("Remove the previous installation with its original installer first.")
@@ -339,12 +336,11 @@ def setup(args, gui):
     if args.overlay:
         notes.append("Buddy Bridge installed. Manage preferences in Desktop Buddy.")
     if args.steam:
-        state.update(steam=str(config), artwork=args.artwork or state.get("artwork", False))
+        state.update(steam=str(config), artwork=True)
         save(state)
         try:
-            notes.append(steam_art.register(config, APP, ENTRY, PENDING, state["artwork"]))
-            if state["artwork"]:
-                notes.append("Open Buddy from Steam to finish syncing any missing artwork.")
+            notes.append(steam_art.register(config, APP, ENTRY, PENDING))
+            notes.append("Open Buddy from Steam to finish syncing any missing artwork.")
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             notes.append(f"Steam integration needs attention. {error}")
     configured = gui and args.overlay and config and configure_launch(config)
@@ -367,9 +363,9 @@ def setup(args, gui):
 def main():
     parser = argparse.ArgumentParser(description="Install Ravenswatch Buddy for this Linux user.")
     parser.add_argument("--desktop", action="store_true", help="install the local run viewer")
-    parser.add_argument("--steam", action="store_true", help="add the viewer to Steam")
+    parser.add_argument("--steam", action="store_true", help="add the viewer to Steam with artwork")
     parser.add_argument("--account", help="Steam userdata folder number")
-    parser.add_argument("--artwork", action="store_true", help="include Steam artwork")
+    parser.add_argument("--artwork", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--overlay", "--independent", action="store_true",
                         help="install Buddy Bridge and print Steam launch options")
     parser.add_argument("--uninstall", action="store_true")

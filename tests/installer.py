@@ -73,7 +73,8 @@ esac
         self.assertIn("--checklist", argv)
         self.assertIn("--hide-column=2", argv)
         self.assertIn("--print-column=2", argv)
-        self.assertEqual(argv.count("TRUE"), 4)
+        self.assertEqual(argv.count("TRUE"), 3)
+        self.assertNotIn("artwork", argv)
         state = json.loads((self.app / ".buddy-install.json").read_text())
         self.assertTrue(state["desktop"] and state["independent"])
         self.assertNotIn("steam", state)
@@ -88,7 +89,7 @@ esac
     def test_graphical_setup_and_upgrade(self):
         script(self.bin / "kdialog", '''
 case "$*" in
-    *--checklist*) printf 'desktop\\nsteam\\nartwork\\n' ;;
+    *--checklist*) printf 'desktop\\nsteam\\n' ;;
     *--msgbox*) ;;
     *) exit 99 ;;
 esac
@@ -113,7 +114,8 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
                           "3500000001p.jpg"])
         custom = grid / "3500000001p.jpg"
         custom.write_bytes(b"custom")
-        self.command("--desktop", "--steam", "--artwork")
+        self.command("--desktop", "--steam")
+        self.command("--desktop", "--steam", "--artwork")  # Legacy command.
         self.assertEqual((self.home / "requests").read_text(), "request\n")
         self.command("--yes", script="uninstall.sh")
         self.assertEqual(custom.read_bytes(), b"custom")
