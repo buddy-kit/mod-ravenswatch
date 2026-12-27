@@ -1,9 +1,10 @@
 //! Read-only marker diagnostics for the verified image. Component activity
 //! alone does not establish that the player can see or use a POI.
+mod poi;
 use super::{Image, Region, menus, resource, valid};
 use crate::coach::Row;
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -16,6 +17,7 @@ struct Observation {
     #[serde(skip)]
     identity: (u64, u64, usize, Vec<(usize, u64, u64)>),
     asset: String,
+    kind: Option<&'static str>,
     xyz: [i32; 3],
     big: Option<bool>,
     small: Option<bool>,
@@ -24,25 +26,29 @@ struct Observation {
     activated: Option<bool>,
 }
 
-fn read(g: &impl Image, entity: u64) -> Option<Observation> {
-    let template = g.ptr(entity + 0x28)?;
-    let asset = resource(g, entity)?;
-    if asset.len() > 120 || !asset.to_ascii_lowercase().contains("minimap_marker") {
-        return None;
+fn read(g: &impl Image, entity: u64) -> Result<Observation, &'static str> {
+    let template = g.ptr(entity + 0x28).ok_or("template")?;
+    let asset = resource(g, entity).ok_or("resource")?;
+    let kind = poi::kind(&asset);
+    if asset.len() > 120
+        || (kind.is_none() && !asset.to_ascii_lowercase().contains("minimap_marker"))
+    {
+        return Err("unrelated");
     }
-    let array = g.ptr(entity + 0x190)?;
-    let parts = menus::members(g, entity)?;
+    let array = g.ptr(entity + 0x190).ok_or("components")?;
+    let parts = menus::members(g, entity).ok_or("components")?;
     let mut xyz = [0; 3];
     for (i, coord) in xyz.iter_mut().enumerate() {
-        let v = g.float(entity + 0x2e0 + i as u64 * 4)?;
+        let v = g.float(entity + 0x2e0 + i as u64 * 4).ok_or("position")?;
         if v.abs() > 1_000_000. {
-            return None;
+            return Err("position");
         }
         *coord = v.round() as i32;
     }
     let mut obs = Observation {
         identity: (template, array, parts.len(), Vec::new()),
         asset,
+        kind,
         xyz,
         big: None,
         small: None,
@@ -50,6 +56,7 @@ fn read(g: &impl Image, entity: u64) -> Option<Observation> {
         detected: None,
         activated: None,
     };
+    let mut owner = None;
     for (i, &part) in parts.iter().enumerate() {
         if !valid(part) || g.ptr(part + 8) != Some(entity) {
             continue;
@@ -57,6 +64,7 @@ fn read(g: &impl Image, entity: u64) -> Option<Observation> {
         let Some(settings) = g.ptr(part + 0x10) else {
             continue;
         };
+        owner.get_or_insert((i, part, settings));
         let Some(name) = g.label(settings + 0xe8) else {
             continue;
         };
@@ -69,22 +77,43 @@ fn read(g: &impl Image, entity: u64) -> Option<Observation> {
             _ => continue,
         };
         obs.identity.3.push((i, part, settings));
-        let enabled = g.bytes::<1>(part + 0x64)?[0] & 8 != 0;
-        if slot.replace(enabled).is_some()
-            || g.ptr(array + i as u64 * 8)? != part
-            || g.ptr(part + 0x10)? != settings
-            || g.ptr(part + 8)? != entity
-        {
-            return None;
+        let enabled = g.bytes::<1>(part + 0x64).ok_or("state")?[0] & 8 != 0;
+        if slot.replace(enabled).is_some() {
+            return Err("duplicate_state");
         }
     }
+    let anchor = owner.ok_or("owner")?;
     if obs.big.is_none() && obs.small.is_none() {
-        return None;
+        if kind.is_none() {
+            return Err("no_marker");
+        }
+        // Location-only objects still need a stable owned component.
+        if obs.identity.3.is_empty() {
+            obs.identity.3.push(anchor);
+        }
     }
-    (g.ptr(entity + 0x28)? == template
-        && g.ptr(entity + 0x190)? == array
-        && g.word(entity + 0x198)? as usize == parts.len())
-    .then_some(obs)
+    if g.ptr(entity + 0x28) != Some(template)
+        || g.ptr(entity + 0x190) != Some(array)
+        || g.word(entity + 0x198) != Some(parts.len() as u32)
+        || obs.identity.3.iter().any(|&(i, part, settings)| {
+            g.ptr(array + i as u64 * 8) != Some(part)
+                || g.ptr(part + 0x10) != Some(settings)
+                || g.ptr(part + 8) != Some(entity)
+        })
+    {
+        return Err("changed");
+    }
+    Ok(obs)
+}
+
+impl Observation {
+    fn has_signal(&self) -> bool {
+        self.big.is_some()
+            || self.small.is_some()
+            || self.detected.is_some()
+            || self.display.is_some()
+            || self.activated.is_some()
+    }
 }
 
 struct Watch {
@@ -105,6 +134,11 @@ pub(super) struct Probe {
     sequence: u64,
     ticks: u64,
     scanned: u64,
+    inspected: u64,
+    rejected: BTreeMap<&'static str, u64>,
+    lost: u64,
+    failed_pages: u64,
+    passes: u64,
 }
 
 impl Probe {
@@ -113,6 +147,7 @@ impl Probe {
             if self.restart.is_some_and(|t| now < t) {
                 return;
             }
+            self.passes += 1;
             self.pages = menus::search_order(g.regions(), Some(hero));
             self.restart = Some(now + Duration::from_secs(30));
         }
@@ -127,6 +162,7 @@ impl Probe {
         }
         self.buffer.resize(n, 0);
         if !g.copy(start, &mut self.buffer) {
+            self.failed_pages += 1;
             return;
         }
         self.scanned += n as u64;
@@ -153,16 +189,24 @@ impl Probe {
             row.insert(
                 "marker_scan".into(),
                 serde_json::json!({
-                    "bytes": self.scanned, "tracked": self.watches.len(), "candidates":self.sequence
+                    "bytes": self.scanned, "tracked": self.watches.len(), "candidates":self.sequence,
+                    "inspected":self.inspected, "rejected": self.rejected, "lost":self.lost,
+                    "failed_pages":self.failed_pages, "passes_started":self.passes
                 }),
             );
         }
-        if let Some(mut watch) = self.watches.pop_front()
-            && let Some(next) = read(g, watch.entity)
-            && next.identity == watch.last.identity
-            && next.asset == watch.last.asset
-            && next.xyz == watch.last.xyz
-        {
+        if let Some(mut watch) = self.watches.pop_front() {
+            let Ok(next) = read(g, watch.entity) else {
+                self.lost += 1;
+                return;
+            };
+            if next.identity != watch.last.identity
+                || next.asset != watch.last.asset
+                || next.xyz != watch.last.xyz
+            {
+                self.lost += 1;
+                return;
+            }
             if next == watch.last && watch.confirmed.as_ref() != Some(&next) {
                 let change = match (
                     watch.confirmed.as_ref().and_then(|o| o.display),
@@ -195,15 +239,26 @@ impl Probe {
             let Some(entity) = self.candidates.pop_front() else {
                 break;
             };
-            if let Some(last) = read(g, entity) {
-                self.sequence += 1;
-                self.watches.push_back(Watch {
-                    entity,
-                    id: self.sequence,
-                    last,
-                    confirmed: None,
-                });
-                break;
+            self.inspected += 1;
+            let candidate = read(g, entity).and_then(|obs| {
+                // Keep capacity for markers that can report live state changes.
+                if !obs.has_signal() && self.watches.len() >= LIMIT - 16 {
+                    return Err("location_limit");
+                }
+                Ok(obs)
+            });
+            match candidate {
+                Err(reason) => *self.rejected.entry(reason).or_default() += 1,
+                Ok(last) => {
+                    self.sequence += 1;
+                    self.watches.push_back(Watch {
+                        entity,
+                        id: self.sequence,
+                        last,
+                        confirmed: None,
+                    });
+                    break;
+                }
             }
         }
     }
