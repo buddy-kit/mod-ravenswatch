@@ -97,7 +97,9 @@ impl App {
                 ui.set_width(left);
                 for (title_text, people) in [("My devices", false), ("Friends", true)] {
                     paper(ui.ctx()).show(ui, |ui| {
-                        section(ui, title_text, None);
+                        if !people || !self.friends.contacts.is_empty() {
+                            section(ui, title_text, None);
+                        }
                         for (i, (entry, name)) in entries.iter().enumerate() {
                             if matches!(entry, Entry::Friend(_) | Entry::AddFriend) != people {
                                 continue;

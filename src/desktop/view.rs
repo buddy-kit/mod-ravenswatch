@@ -1052,11 +1052,15 @@ fn connections_cards_never_overlap_at_handheld_and_wide_sizes() {
             .shapes
             .iter()
             .filter_map(|s| match &s.shape {
-                egui::Shape::Rect(r) if r.fill == PANEL && r.rect.height() > 90. => Some(r.rect),
+                egui::Shape::Rect(r) if r.fill == PANEL && r.rect.height() > 48. => Some(r.rect),
                 _ => None,
             })
             .collect();
         assert_eq!(cards.len(), 3, "{cards:?}");
+        let rendered = |label: &str| output.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Text(t) if t.galley.text() == label));
+        assert!(!rendered("Friends"));
+        assert!(rendered("+ Add friend"));
         let bounds = cards.iter().copied().reduce(Rect::union).unwrap();
         assert!(bounds.width() <= 1041. && (bounds.center().x - width / 2.).abs() < 1., "{cards:?}");
         for (i, card) in cards.iter().enumerate() {
