@@ -136,7 +136,8 @@ fn response(shares: &Shares, peer: &str, request: &[u8]) -> Vec<u8> {
         .unwrap_or_else(|| b"null".to_vec())
 }
 enum Command {
-    Check(String, bool, u64),
+    CheckDevice(String, u64),
+    CheckFriend(String, u64),
     Publish,
     Resolve(String),
     Read(String, Feed, u64),
@@ -154,7 +155,7 @@ struct Worker {
     shares: Arc<Mutex<Shares>>,
 }
 impl Worker {
-    fn start(dir: PathBuf) -> Self {
+    fn start(dir: PathBuf, listen: bool) -> Self {
         let (tx, commands) = mpsc::sync_channel(64);
         let (events, rx) = mpsc::sync_channel(64);
         let shares = Arc::new(Mutex::new(Shares::new()));
@@ -166,34 +167,52 @@ impl Worker {
                     .worker_threads(2)
                     .enable_all()
                     .build()?;
-                let (net, mut incoming) =
-                    rt.block_on(Transport::open_protocol(&dir, PROTOCOL, "rw-friends"))?;
-                rt.spawn(async move {
-                    while let Some(req) = incoming.recv().await {
-                        let bytes = response(&copy.lock().unwrap(), &req.peer, &req.bytes);
-                        let _ = req.reply.send(bytes);
-                    }
-                });
+                // A header status check needs only the private device service.
+                let connect = || -> Result<Transport> {
+                    let copy = copy.clone();
+                    let (net, mut incoming) =
+                        rt.block_on(Transport::open_protocol(&dir, PROTOCOL, "rw-friends"))?;
+                    rt.spawn(async move {
+                        while let Some(req) = incoming.recv().await {
+                            let bytes = response(&copy.lock().unwrap(), &req.peer, &req.bytes);
+                            let _ = req.reply.send(bytes);
+                        }
+                    });
+                    Ok(net)
+                };
+                let mut social = listen.then(&connect).transpose()?;
                 while let Ok(cmd) = commands.recv() {
-                    let net = net.clone();
                     let events = events.clone();
+                    if let Command::CheckDevice(id, epoch) = cmd {
+                        rt.spawn(async move {
+                            let profile = tokio::time::timeout(
+                                Duration::from_secs(6),
+                                crate::peers::settings::profile(&id),
+                            )
+                            .await
+                            .unwrap_or_default();
+                            let _ = events.try_send(Event::Checked(id, true, epoch, profile));
+                        });
+                        continue;
+                    }
+                    if social.is_none() {
+                        social = Some(connect()?);
+                    }
+                    let net = social.as_ref().unwrap().clone();
                     rt.spawn(async move {
                         let event = match cmd {
-                            Command::Check(id, device, epoch) => {
-                                let ok = tokio::time::timeout(Duration::from_secs(6), async {
-                                    if device {
-                                        crate::peers::settings::profile(&id).await
-                                    } else {
-                                        // Unknown requests return null on the v1 protocol, without granting a feed.
-                                        buddy_net::request_json::<_, ()>(&net, &id, &"Presence")
-                                            .await
-                                            .ok()
-                                            .map(|_| Profile::default())
-                                    }
-                                })
+                            Command::CheckDevice(..) => unreachable!(),
+                            Command::CheckFriend(id, epoch) => {
+                                // Unknown requests return null on the v1 protocol, without granting a feed.
+                                let ok = tokio::time::timeout(
+                                    Duration::from_secs(6),
+                                    buddy_net::request_json::<_, ()>(&net, &id, &"Presence"),
+                                )
                                 .await
-                                .unwrap_or_default();
-                                Event::Checked(id, device, epoch, ok)
+                                .ok()
+                                .and_then(Result::ok)
+                                .map(|_| Profile::default());
+                                Event::Checked(id, false, epoch, ok)
                             }
                             Command::Publish => Event::Code(
                                 invites::publish(Scope::Friend, net.endpoint().secret_key())
@@ -271,6 +290,7 @@ pub(in crate::desktop) struct Friends {
     pub(super) profiles: BTreeMap<String, Profile>,
     presence: BTreeMap<(bool, String), (Instant, bool)>,
     checked: Option<Instant>,
+    friends_checked: Option<Instant>,
     epoch: u64,
     next: Option<Instant>,
     busy: BTreeMap<(String, Feed), Instant>,
@@ -281,7 +301,10 @@ impl Friends {
             return None;
         }
         let dir = self.root.as_ref()?.clone();
-        Some(self.worker.get_or_insert_with(|| Worker::start(dir)))
+        Some(
+            self.worker
+                .get_or_insert_with(|| Worker::start(dir, !self.contacts.is_empty())),
+        )
     }
     pub(super) fn load(&mut self) {
         if self.root.is_some() {
@@ -326,17 +349,31 @@ impl Friends {
         self.profiles.remove(id);
         self.checked = None;
     }
-    pub(super) fn check(&mut self, devices: &BTreeSet<String>, ctx: &Context) {
-        self.profiles.retain(|id, _| devices.contains(id));
-        let count = self.kinds.len();
-        self.kinds.retain(|id, _| devices.contains(id));
-        if count != self.kinds.len() {
-            self.save_kinds();
-        }
-        if self.contacts.is_empty() && devices.is_empty() {
+    pub(super) fn check_friends(&mut self, ctx: &Context) {
+        if self.disabled || self.contacts.is_empty() {
             return;
         }
         ctx.request_repaint_after(Duration::from_secs(1));
+        if self
+            .friends_checked
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(12))
+        {
+            return;
+        }
+        self.friends_checked = Some(Instant::now());
+        let epoch = self.epoch;
+        let peers: Vec<_> = self.contacts.keys().cloned().collect();
+        if let Some(worker) = self.ensure_worker() {
+            for id in peers {
+                let _ = worker.tx.try_send(Command::CheckFriend(id, epoch));
+            }
+        }
+    }
+
+    pub(super) fn check_devices(&mut self, devices: &BTreeSet<String>, ctx: &Context) {
+        if self.disabled || self.root.is_none() {
+            return;
+        }
         if self
             .checked
             .is_some_and(|t| t.elapsed() < Duration::from_secs(12))
@@ -344,15 +381,22 @@ impl Friends {
             return;
         }
         self.checked = Some(Instant::now());
+        self.profiles.retain(|id, _| devices.contains(id));
+        self.presence
+            .retain(|(device, id), _| !device || devices.contains(id));
+        let count = self.kinds.len();
+        self.kinds.retain(|id, _| devices.contains(id));
+        if count != self.kinds.len() {
+            self.save_kinds();
+        }
+        if devices.is_empty() {
+            return;
+        }
+        ctx.request_repaint_after(Duration::from_secs(1));
         let epoch = self.epoch;
-        let peers: Vec<_> = devices
-            .iter()
-            .map(|id| (true, id.clone()))
-            .chain(self.contacts.keys().map(|id| (false, id.clone())))
-            .collect();
         if let Some(worker) = self.ensure_worker() {
-            for (device, id) in peers {
-                let _ = worker.tx.try_send(Command::Check(id, device, epoch));
+            for id in devices {
+                let _ = worker.tx.try_send(Command::CheckDevice(id.clone(), epoch));
             }
         }
     }
@@ -374,6 +418,7 @@ impl Friends {
     }
     pub(super) fn save(&mut self) {
         self.checked = None;
+        self.friends_checked = None;
         self.presence
             .retain(|(device, id), _| *device || self.contacts.contains_key(id));
         self.epoch += 1;
@@ -470,6 +515,7 @@ impl Friends {
             self.presence.clear();
             self.profiles.clear();
             self.checked = None;
+            self.friends_checked = None;
             self.busy.clear();
             self.code = None;
             self.pending = false;
