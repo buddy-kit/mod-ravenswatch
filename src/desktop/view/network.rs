@@ -201,7 +201,6 @@ impl App {
                 net.message.clear();
             }
         }
-        ui.add_space(10.);
         paper(ui.ctx()).show(ui, |ui| {
             section(ui, if net.incoming.is_some() {"Pairing request"} else if net.entry==Entry::AddDevice {"Add device"} else {"Device details"}, None);
             ui.add_space(4.);

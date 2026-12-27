@@ -91,66 +91,65 @@ impl App {
         } else {
             width
         };
-        let mut clicked = None;
-        let mut list = |ui: &mut Ui| {
-            ui.set_width(left);
-            paper(ui.ctx()).show(ui, |ui| {
-                section(ui, "My devices", None);
-                let mut people = false;
-                for (i, (entry, name)) in entries.iter().enumerate() {
-                    if !people && matches!(entry, Entry::Friend(_) | Entry::AddFriend) {
-                        ui.add_space(10.);
-                        section(ui, "Friends", None);
-                        people = true;
-                    }
-                    let focus = self.setting == i;
-                    if focus && (input.row != 0 || input.step != 0) {
-                        self.choose(entry.clone());
-                    }
-                    let active = self.network.entry == *entry;
-                    let response = ui
-                        .add_sized(
-                            [ui.available_width(), 36.],
-                            Button::new(title(name, 17.).color(if active { GOLD } else { PAPER }))
-                                .truncate()
-                                .fill(if active { EDGE } else { INK })
-                                .stroke(Stroke::new(1.0_f32, if focus { GOLD } else { EDGE })),
-                        )
-                        .on_hover_text(name);
-                    if focus && (input.row != 0 || input.step != 0) {
-                        response.scroll_to_me(None);
-                    }
-                    if response.clicked() || focus && input.accept {
-                        clicked = Some(entry.clone());
-                    }
+        let content = |ui: &mut Ui| {
+            let mut clicked = None;
+            ui.vertical(|ui| {
+                ui.set_width(left);
+                for (title_text, people) in [("My devices", false), ("Friends", true)] {
+                    paper(ui.ctx()).show(ui, |ui| {
+                        section(ui, title_text, None);
+                        for (i, (entry, name)) in entries.iter().enumerate() {
+                            if matches!(entry, Entry::Friend(_) | Entry::AddFriend) != people {
+                                continue;
+                            }
+                            let focus = self.setting == i;
+                            if focus && (input.row != 0 || input.step != 0) {
+                                self.choose(entry.clone());
+                            }
+                            let active = self.network.entry == *entry;
+                            let response = ui
+                                .add_sized(
+                                    [ui.available_width(), 36.],
+                                    Button::new(title(name, 17.).color(if active {
+                                        GOLD
+                                    } else {
+                                        PAPER
+                                    }))
+                                    .truncate()
+                                    .fill(if active { EDGE } else { INK })
+                                    .stroke(Stroke::new(1.0_f32, if focus { GOLD } else { EDGE })),
+                                )
+                                .on_hover_text(name);
+                            if focus && (input.row != 0 || input.step != 0) {
+                                response.scroll_to_me(None);
+                            }
+                            if response.clicked() || focus && input.accept {
+                                clicked = Some(entry.clone());
+                            }
+                        }
+                    });
+                }
+            });
+            let activated = clicked.is_some();
+            if let Some(entry) = clicked {
+                self.choose(entry);
+                self.setting = start;
+            }
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width());
+                let input = if activated { &Input::default() } else { input };
+                match self.network.entry.clone() {
+                    Entry::Friend(id) => self.friend_card(ui, input, start, Some(id)),
+                    Entry::AddFriend => self.friend_card(ui, input, start, None),
+                    _ => self.network_settings(ui, input, start),
                 }
             });
         };
-
-        let origin = ui.next_widget_position();
-        let rect = ui.vertical(|ui| list(ui)).response.rect;
-        let activated = clicked.is_some();
-        if let Some(entry) = clicked {
-            self.choose(entry);
-            self.setting = start;
-        }
-        let area = if wide {
-            Rect::from_min_size(
-                origin + vec2(left + 12., 0.),
-                vec2(width - left - 12., rect.height()),
-            )
+        if wide {
+            ui.horizontal_top(content);
         } else {
-            ui.available_rect_before_wrap()
-        };
-        ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
-            ui.set_width(area.width());
-            let input = if activated { &Input::default() } else { input };
-            match self.network.entry.clone() {
-                Entry::Friend(id) => self.friend_card(ui, input, start, Some(id)),
-                Entry::AddFriend => self.friend_card(ui, input, start, None),
-                _ => self.network_settings(ui, input, start),
-            }
-        });
+            ui.vertical(content);
+        }
     }
     fn friend_card(&mut self, ui: &mut Ui, input: &Input, start: usize, id: Option<String>) {
         let run = self
@@ -160,7 +159,6 @@ impl App {
             .cloned();
         let f = &mut self.friends;
         let pick = self.setting;
-        ui.add_space(10.);
         paper(ui.ctx()).show(ui, |ui| {
             if let Some(id) = id {
                 let Some(c) = f.contacts.get(&id).cloned() else {
