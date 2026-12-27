@@ -3,6 +3,7 @@ use Action::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
+    Bookmark,
     Pages,
     Browse,
     Events,
@@ -26,7 +27,7 @@ enum Action {
 const SETTINGS: &[Action] = &[
     Pages, Sections, Setting, Change, Select, Apply, Scroll, Back,
 ];
-const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, Favorite, Scroll];
+const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, Favorite, Bookmark, Scroll];
 const SAVES: &[Action] = &[Pages, Browse, Inspect, Restore, Favorite, Scroll];
 fn actions_for(tab: Tab, local_restore: bool) -> &'static [Action] {
     match tab {
@@ -72,6 +73,8 @@ impl Action {
         let [a, b, x, y, triggers] = device.labels();
         let pad = device.pad();
         match self {
+            Bookmark if pad => ("Bookmark", "Hold L3 + R3", &[]),
+            Bookmark => ("Bookmark", "M", &[]),
             HelpKey if pad => ("Toggle help", device.menu(), &[16]),
             HelpKey => ("Toggle help  (or ?)", "F1", &[0]),
             Inspect if pad => ("Inspect build", "LS", &[8]),
@@ -253,7 +256,7 @@ fn keycaps(
     hint: &str,
     keys: &[usize],
 ) {
-    let Some(t) = texture else {
+    let Some(t) = texture.filter(|_| !keys.is_empty()) else {
         let font = FontId::proportional(13.);
         let width = p.layout_no_wrap(hint.into(), font.clone(), PAPER).size().x + 14.;
         p.rect(

@@ -1,5 +1,6 @@
 //! Temporary native adapter until the Buddy host exposes recording RPC.
 pub(crate) mod catalog;
+pub(crate) mod notes;
 pub(crate) mod settings;
 use crate::plugin;
 use anyhow::{Result, anyhow, bail, ensure};
@@ -95,7 +96,7 @@ pub fn background() {
     *worker = std::thread::Builder::new()
         .name("buddy-sync".into())
         .spawn(move || {
-            if let Err(e) = runtime().and_then(|rt| rt.block_on(peer.serve())) {
+            if let Err(e) = runtime().and_then(|rt| {rt.spawn(notes::poll());rt.block_on(peer.serve())}) {
                 eprintln!("Buddy sync: {e}");
             }
         })

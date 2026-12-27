@@ -4,6 +4,7 @@ pub(super) use network::friends::Friends as NetworkFriends;
 mod network;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub(super) use network::Network;
+pub(super) mod notes;
 mod bridge;
 #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
 mod remote;
@@ -101,6 +102,7 @@ fn pin(k: Kind) -> Color32 {
         Kind::Loss => RED,
         Kind::Gap => DUST,
         Kind::Talent => ICE,
+        Kind::Bookmark => Color32::from_rgb(255,154,200),
     }
 }
 fn diamond(p: &Painter, c: Pos2, r: f32, fill: Color32, border: Color32) {
@@ -492,6 +494,9 @@ impl App {
             ui.label(small(format!("/  {}", clock(r.end()))))
                 .on_hover_text(format!("{reason} Recording length {}", clock(r.wall_ms)));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if input.bookmark || ui.small_button("Mark").on_hover_text("Bookmark this moment · M").clicked() {
+                    self.mark(r);
+                }
                 if ui.available_width() > 130. {
                     ui.label(small(format!("{} events", r.marks.len())));
                 }
@@ -523,7 +528,7 @@ impl App {
             let pos = pos2(x(m.ms), y);
             if matches!(
                 m.kind,
-                Kind::Level | Kind::Boss | Kind::Chapter | Kind::Result | Kind::Loss
+                Kind::Level | Kind::Boss | Kind::Chapter | Kind::Result | Kind::Loss | Kind::Bookmark
             ) {
                 diamond(p, pos, 5., pin(m.kind), BG);
             } else {
@@ -891,6 +896,7 @@ impl App {
                     );
                     if response.clicked() {
                         self.cursor = m.ms;
+                        if m.kind==Kind::Bookmark { self.note=m.note.clone(); }
                         self.follow = false;
                     }
                 }
@@ -1408,7 +1414,7 @@ impl App {
     pub(super) fn show(&mut self, ctx: &Context, switcher: Option<&mut dyn FnMut(&mut Ui)>) {
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         self.friends.tick(ctx,&self.records);
-        let blocked = self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
+        let blocked = self.note.is_none() && self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
         let mut raw = if blocked {
             Input::default()
         } else {
@@ -1417,7 +1423,7 @@ impl App {
         if self.confirm.is_some() {
             ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
         }
-        let modal = self.confirm.is_some() || blocked;
+        let modal = self.note.is_some() || self.confirm.is_some() || blocked;
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         if self.can_switch() && buddy_plugin_api::window_mode(ctx).is_some() && ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
             key: Key::Comma, pressed: true, repeat: false, modifiers, ..
@@ -1528,7 +1534,9 @@ impl App {
                     });
                 }
             });
-        if modal {
+        if self.note.is_some() {
+            self.note_editor(ctx,&raw);
+        } else if modal {
             self.modal(ctx, &raw);
         } else if visible && self.confirm.is_none() {
             let party = pick

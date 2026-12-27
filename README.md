@@ -141,3 +141,9 @@ Use stable Rust, Python 3 and a C compiler. Run `bash package.sh` on x86-64 Linu
 On Windows x64, use Git Bash with PowerShell 7, MSVC Rust and the Visual Studio C++ build tools. Run `bash package.sh --windows` to build the viewer and overlay. The script verifies pinned Inno Setup downloads. Follow the [Windows test instructions](packaging/windows/README.md#build-and-test) to exercise Setup.
 
 Local builds write packages and SHA-256 checksums to `target/`. Run `ravenswatch-buddy --help` on an installed copy for recording and analysis commands. Buddy includes Germania One and third-party dependency notices in `licenses/` on Linux and Windows and `Contents/Resources/` on Mac.
+
+### Run bookmarks
+
+Press **M** or **Mark** in Run History to mark the displayed moment, including when following a paired device. Select a bookmark in the Chronicle or mark the same moment again to edit its optional note. Bookmarks sync between confirmed personal devices. They stay outside recording files, friend feeds and portable reports.
+
+Hold **L3 + R3** together for about a second on a supported controller. Buddy observes the buttons without blocking their game actions. On SteamOS you can also assign **Take Screenshot** to a rear grip in Steam Input. With screenshot copies enabled and Steam PNGs configured, Buddy marks new captured screenshots during a run. Steam originals remain untouched.

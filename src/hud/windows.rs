@@ -329,6 +329,7 @@ fn display_frames(
     let mut collector_seen = false;
     let mut control = super::control::Control::default();
     let mut last_layer = false;
+    let mut marked = false;
     let mut anchor = None;
     let mut drag = None;
     let mut surface = None;
@@ -445,7 +446,8 @@ fn display_frames(
         let (w, h) = (rect.right as u16, rect.bottom as u16);
         let next = panel.map(|p| (p, w, h, origin.x, origin.y));
         let mut layer = control.use_layer(next.is_some());
-        if next != previous || control != before || layer != last_layer || save {
+        let notice_changed = std::mem::replace(&mut marked, crate::bookmarks::recent()) != marked;
+        if notice_changed || next != previous || control != before || layer != last_layer || save {
             let resized = previous.as_ref().map(|(_, w, h, _, _)| (*w, *h)) != Some((w, h));
             if let Some((panel, ..)) = &next {
                 renderer.scale = (f32::from(w) / 1920.).clamp(0.85, 2.5)

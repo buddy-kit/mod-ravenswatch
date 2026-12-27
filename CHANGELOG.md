@@ -4,8 +4,8 @@
 
 ### Added
 
+- **Desktop + In-game** — Bookmark moments with M, both stick clicks or a SteamOS screenshot. Edit notes in the Chronicle and sync them with paired devices.
 - **Desktop** — Compare a shared co-op replay with the selected run on one damage chart. See which friends and paired devices are online. The header is now the only library selector.
-
 - **Desktop** — Group likely shard thefts in the Chronicle. Select the entry for hit count and duration, including in existing recordings.
 - **Desktop** — Browse devices and friends separately in Connections. Exchange friend codes to share live co-op stats or a selected replay summary without giving access to private libraries.
 - **CLI** — Inspect experimental marker positions and component activity in new recordings, separately from confirmed historical reveal events.

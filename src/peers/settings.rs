@@ -70,6 +70,11 @@ fn handle(dir: &Path, request: Request, writable: bool, screenshots: bool) -> Re
 }
 
 fn reply(peer: &str, data: &[u8]) -> Result<Vec<u8>> {
+    if data.starts_with(b"marks-v1:") {
+        ensure!(replica()?.confirmed_pairs().contains(peer),"Pairing required");
+        let root=crate::library::root().map_err(|e|anyhow!("{e}"))?;
+        return super::notes::reply(&root,data).ok_or_else(||anyhow!("Invalid bookmark request"));
+    }
     let response = if cfg!(target_os = "macos") {
         Response::Viewer
     } else {
