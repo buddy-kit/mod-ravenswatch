@@ -1437,3 +1437,33 @@ fn marker_rejections_distinguish_assets_owners_and_bad_positions() {
         }
     }
 }
+
+#[test]
+fn unfamiliar_map_resources_require_real_marker_components() {
+    for (asset, component, accepted) in [
+        ("Unclassified_Harp", "Minimap Small Marker", true),
+        ("Unclassified_Harp", "Interaction", false),
+        ("Some_Idol", "State Hero Presence Detected", false),
+        ("Nightmare_Key_Variant", "Minimap Big Marker", true),
+        ("Player_Ability", "Minimap Big Marker", false),
+    ] {
+        let g = map_fixture(asset, component);
+        let mut probe = markers::Probe::default();
+        let start = std::time::Instant::now();
+        let found = (0..10).find_map(|tick| {
+            let mut row = crate::coach::Row::new();
+            probe.observe(
+                &g,
+                LOCAL,
+                &mut row,
+                start + std::time::Duration::from_millis(tick * 150),
+            );
+            row.remove("marker_probe")
+        });
+        assert_eq!(found.is_some(), accepted, "{asset} {component}");
+        if let Some(found) = found {
+            assert!(found["sample"]["kind"].is_null());
+            assert_eq!(found["sample"]["asset"], asset);
+        }
+    }
+}

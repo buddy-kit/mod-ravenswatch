@@ -31,9 +31,7 @@ fn read(g: &impl Image, entity: u64) -> Result<Observation, &'static str> {
     let template = g.ptr(entity + 0x28).ok_or("template")?;
     let asset = resource(g, entity).ok_or("resource")?;
     let kind = poi::kind(&asset);
-    if asset.len() > 120
-        || (kind.is_none() && !asset.to_ascii_lowercase().contains("minimap_marker"))
-    {
+    if asset.len() > 120 || (kind.is_none() && !poi::may_have_marker(&asset)) {
         return Err("unrelated");
     }
     let array = g.ptr(entity + 0x190).ok_or("components")?;
