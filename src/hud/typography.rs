@@ -24,14 +24,7 @@ fn read(path: &Path) -> Result<Font> {
 impl Fonts {
     #[cfg(feature = "desktop")]
     pub fn preview() -> Result<Self> {
-        Self::load(None).or_else(|_| {
-            let heading = Self::heading_font()?;
-            Ok(Self {
-                fallback: heading.clone(),
-                heading,
-                body: None,
-            })
-        })
+        Self::load(None)
     }
 
     fn heading_font() -> Result<Font> {
@@ -68,10 +61,12 @@ impl Fonts {
                     .ok()
             })
         };
-        let fallback = match system.as_deref() {
-            Some(p) => read(p)?,
-            None => body.take().ok_or("Install DejaVu Sans or specify --font")?,
-        };
+        // A minimal game runtime may expose no desktop fonts.
+        let fallback = system
+            .as_deref()
+            .and_then(|path| read(path).ok())
+            .or_else(|| body.take())
+            .unwrap_or_else(|| heading.clone());
         Ok(Self {
             heading,
             body,
