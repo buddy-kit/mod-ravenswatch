@@ -1,8 +1,25 @@
 use super::*;
+use network::Presence;
 
 const MANAGE: &str = "manage://";
 
+fn status_label(name: &str, state: Option<Presence>) -> String {
+    state.map_or_else(|| name.to_owned(), |s| format!("{name} · {}", s.label()))
+}
+
 impl App {
+    fn picker_status(&self, key: &str, disabled: bool) -> Option<Presence> {
+        if key.is_empty() {
+            return Some(Presence::Local);
+        }
+        let id = key.strip_prefix("peer://")?;
+        Some(if disabled {
+            Presence::Disabled
+        } else {
+            self.network.presence(&self.friends, id)
+        })
+    }
+
     pub(super) fn device_picker(&mut self, ui: &mut Ui, input: &mut Input) {
         let mut rows = self.libraries();
         let current = rows.iter().position(|row| row.2);
@@ -13,6 +30,9 @@ impl App {
                 "Local folder"
             }
         });
+        let disabled = buddy_plugin_api::network_mode(ui.ctx())
+            == Some(buddy_plugin_api::NetworkMode::Disabled);
+        let status = current.and_then(|i| self.picker_status(&rows[i].1, disabled));
         let width = ui.available_width().min(218.);
         let narrow = width < 92.;
         let mut job = text::LayoutJob::simple_singleline(
@@ -20,7 +40,7 @@ impl App {
             FontId::proportional(15.),
             PAPER,
         );
-        job.wrap = text::TextWrapping::truncate_at_width((width - 52.).max(1.));
+        job.wrap = text::TextWrapping::truncate_at_width((width - 60.).max(1.));
         let button = Button::new(ui.painter().layout_job(job))
             .truncate()
             .fill(PANEL)
@@ -29,8 +49,14 @@ impl App {
         let anchor = ui
             .add_sized([width.max(34.), 34.], button)
             .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(format!("{text} · Choose device"));
-        let c = if narrow {
+            .on_hover_text(format!("{} · Choose device", status_label(text, status)));
+        anchor.widget_info(|| {
+            WidgetInfo::labeled(WidgetType::Button, true, status_label(text, status))
+        });
+        if let Some(state) = status.filter(|_| !narrow || width >= 52.) {
+            state.paint(ui.painter(), anchor.rect.left_center() + vec2(16., 0.));
+        }
+        let c = if narrow && (status.is_none() || width < 52.) {
             anchor.rect.center()
         } else {
             anchor.rect.right_center() - vec2(16., 0.)
@@ -116,8 +142,19 @@ impl App {
                             if i == index {
                                 ui.painter().rect_filled(rect, 5., EDGE);
                             }
+                            let state = self.picker_status(key, disabled);
+                            response.widget_info(|| {
+                                WidgetInfo::labeled(
+                                    WidgetType::Button,
+                                    true,
+                                    status_label(name, state),
+                                )
+                            });
+                            if let Some(state) = state {
+                                state.paint(ui.painter(), rect.left_center() + vec2(15., 0.));
+                            }
                             if *active {
-                                let c = rect.left_center() + vec2(15., 0.);
+                                let c = rect.right_center() - vec2(15., 0.);
                                 ui.painter().line_segment(
                                     [c - vec2(5., 0.), c + vec2(-1., 4.)],
                                     Stroke::new(2_f32, GOLD),
