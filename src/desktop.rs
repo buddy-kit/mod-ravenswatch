@@ -254,7 +254,11 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
                     let _ = reply.send(Reply::Names(crate::peers::local_name(), names, sources));
                 }
                 let mut records = index.scan(&src.root)?;
-                view::notes::attach(&mut records, &crate::bookmarks::read(&paths.library()));
+                #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+                let notes=crate::peers::notes::read(&paths.library());
+                #[cfg(not(all(feature="buddy-plugin-ui",not(target_arch="wasm32"))))]
+                let notes=crate::bookmarks::read(&paths.library());
+                view::notes::attach(&mut records,&notes);
                 let settings = Favorites::read(&preferences)?;
                 let ready = src.can_restore()
                     && state
