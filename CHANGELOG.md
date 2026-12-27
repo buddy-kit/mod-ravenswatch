@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- **In-game** — Record the local hero’s position alongside map changes and identify the Leprechaun Cauldron, Orchard and Round Table entrance.
+- **CLI** — Distinguish markers first seen on the map from those observed through a full hidden, displayed and hidden cycle.
 - **In-game** — Record stable locations for known map objects such as Wells, chests and Grimoires even when their minimap flags are unavailable. Diagnostics now explain why the scanner rejected candidates.
 - **Desktop** — See device connection status in the header and device menu. A separate checkmark identifies the selected library.
 - **Desktop + In-game** — Choose background sync, sync while Buddy is open or offline use in General. Paired devices can follow runs with the gaming device’s viewer closed. Local recording and existing pairings survive mode changes.
@@ -23,6 +25,7 @@
 - **Desktop** — Manage Save & Quit backups and remote editing permissions in Connections under Device details. Rename, Forget and Remove friend now show both icons and labels.
 
 ### Fixed
+- **In-game** — Resume crowded map scans where they stopped so nearby objects are less likely to be skipped. Use spare scan time to check more of the map between menu interactions.
 - **Desktop** — Restore missing icons and portraits on paired viewers. One cache reuses valid artwork from previous versions and across gaming devices.
 - **Desktop** — Keep the Ravenswatch icon inside the standard macOS margins in the Dock and app switcher.
 
