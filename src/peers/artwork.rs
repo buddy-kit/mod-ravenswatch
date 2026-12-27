@@ -3,7 +3,7 @@ use crate::{hud::icons, paths::artwork};
 use anyhow::{Result, anyhow};
 use buddy_net::assets::Assets;
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
 };
 
@@ -18,7 +18,7 @@ pub(super) fn discover() -> Result<Assets> {
     )
 }
 
-fn originals(game: &Path) -> HashMap<String, PathBuf> {
+fn originals(game: &Path, names: &BTreeSet<String>) -> HashMap<String, PathBuf> {
     let mut originals = HashMap::new();
     if !game.join("Ravenswatch.exe").is_file() {
         return originals;
@@ -33,7 +33,8 @@ fn originals(game: &Path) -> HashMap<String, PathBuf> {
     let map = icons::game_map(game).unwrap_or_else(|_| icons::stock_paths());
     for (encoded, original) in map {
         let path = encoded.replace('\\', "/");
-        if !artwork::safe(&path) {
+        let original = original.replace('\\', "/");
+        if !names.contains(&original) || !artwork::safe(&path) {
             continue;
         }
         let file = root.join(path);
@@ -45,20 +46,57 @@ fn originals(game: &Path) -> HashMap<String, PathBuf> {
         {
             continue;
         }
-        originals.insert(original.replace('\\', "/"), file);
+        originals.insert(original, file);
     }
     originals
 }
 
 fn assets(game: Option<&Path>, cache: &Path) -> Result<Assets> {
-    let mut sources = game.map(originals).unwrap_or_default();
+    let names = artwork::names();
+    let mut sources = game.map(|root| originals(root, &names)).unwrap_or_default();
     let mut result = Assets::new(
         artwork::textures(cache).join("Jd"),
         512 * 1024 + 200,
         icons::valid_texture,
     )?;
-    for name in artwork::names() {
+    for name in names {
         result.register(&name, sources.remove(&name))?;
     }
     Ok(result)
+}
+
+#[test]
+fn discovery_limits_stock_and_custom_maps_to_known_ui_paths() -> Result<()> {
+    use std::fs;
+    let tmp = tempfile::tempdir()?;
+    let game = tmp.path();
+    let names = artwork::names();
+    assert!(originals(game, &names).is_empty());
+    fs::write(game.join("Ravenswatch.exe"), b"")?;
+    let stock = originals(game, &names);
+    assert_eq!(names.len(), stock.len());
+    let name = "Ui/Heroes/Red/Portrait_RED_01.png.Texture.dxt";
+    let key = blake3::hash(name.as_bytes()).to_hex();
+    assert_eq!(artwork::key(name), format!("Jd/{key}"));
+    let root = artwork::textures(game);
+    let known = "Ui/HUD/AstralBonus_Frame.png.Texture.dxt";
+    fs::write(
+        game.join("asset_map.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "Jd/folder/icon": name,
+            "Jd/unknown": "Ui/Unrelated.png.Texture.dxt",
+            "Jd/../outside": known,
+        }))?,
+    )?;
+    assert_eq!(
+        originals(game, &names),
+        HashMap::from([(name.to_owned(), root.join("Jd/folder/icon"))])
+    );
+    #[cfg(unix)]
+    {
+        fs::create_dir_all(root.join("Jd"))?;
+        std::os::unix::fs::symlink(game, root.join("Jd/folder"))?;
+        assert!(originals(game, &names).is_empty());
+    }
+    Ok(())
 }

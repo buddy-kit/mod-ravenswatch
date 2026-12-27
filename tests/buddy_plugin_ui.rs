@@ -10,8 +10,9 @@ use std::{
 };
 
 #[test]
-fn original_view_emits_frames_for_an_imported_recording() -> Result<(), Box<dyn std::error::Error>>
+fn original_view_refreshes_portrait_when_shared_cache_arrives() -> Result<(), Box<dyn std::error::Error>>
 {
+    let home = tempfile::tempdir()?;
     let library = tempfile::tempdir()?;
     let recordings = library.path().join("recordings");
     std::fs::create_dir(&recordings)?;
@@ -38,6 +39,8 @@ fn original_view_emits_frames_for_an_imported_recording() -> Result<(), Box<dyn 
         zstd::encode_all(body.as_slice(), 1)?,
     )?;
     let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
+        .env("RW_BUDDY_HOME", home.path())
+        .env("RW_BUDDY_GAME_DIR", home.path().join("no-install"))
         .arg("--buddy-plugin-ui")
         .arg("--library")
         .arg(library.path())
@@ -50,7 +53,23 @@ fn original_view_emits_frames_for_an_imported_recording() -> Result<(), Box<dyn 
         let mut recv = child.stdout.take().ok_or("Missing plugin output")?;
         let mut saw_texture = false;
         let mut max_vertices = 0;
-        for index in 0..12 {
+        let mut portrait = false;
+        for index in 0..160 {
+            if index == 6 {
+                // A synthetic cooked texture, no asset_map.json or game on this device.
+                let folder = home.path().join("cache/artwork/DarkTalesResources/_Cooking/Jd");
+                std::fs::create_dir_all(&folder)?;
+                let name = "Ui/Heroes/Red/Portrait_RED_01.png.Texture.dxt";
+                let mut data = vec![0; 1800];
+                data[20..29].copy_from_slice(b"oCTexture");
+                for (offset, value) in [
+                    (137, 40u32), (141, 40), (149, 5),
+                    (153, 1600), (157, 1600), (1796, 0xaabb2222),
+                ] {
+                    data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+                }
+                std::fs::write(folder.join(buddy_net::assets::Assets::cache_name(name)), data)?;
+            }
             api::request(
                 &mut send,
                 &Request::Render {
@@ -74,7 +93,9 @@ fn original_view_emits_frames_for_an_imported_recording() -> Result<(), Box<dyn 
                     .map(|(_, m)| m.vertices.len())
                     .sum::<usize>(),
             );
-            if index > 2 && max_vertices > 1200 {
+            if frame.textures.set.iter().any(|(_, delta)| delta.image.size() == [40, 40]) {
+                assert!(index >= 6);
+                portrait = true;
                 break;
             }
             thread::sleep(Duration::from_millis(50));
@@ -83,6 +104,7 @@ fn original_view_emits_frames_for_an_imported_recording() -> Result<(), Box<dyn 
         if !child.wait()?.success() {
             return Err("Embedded viewer did not exit cleanly".into());
         }
+        assert!(portrait, "New portrait never reached the open viewer");
         assert!(saw_texture, "Original font atlas was not transmitted");
         assert!(
             max_vertices > 500,
