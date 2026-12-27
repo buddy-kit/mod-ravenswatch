@@ -40,7 +40,6 @@ pub(crate) fn layer_dir() -> Option<std::path::PathBuf> {
     buddy_vulkan_bridge::available(&dir).then_some(dir)
 }
 
-#[cfg(feature = "desktop")]
 pub(crate) fn has_vulkan() -> bool {
     #[cfg(all(feature = "buddy-plugin-ui", target_os = "linux"))]
     {
@@ -83,18 +82,31 @@ pub(crate) struct Preferences {
 
 impl Default for Preferences {
     fn default() -> Self {
+        Self::for_install(has_vulkan())
+    }
+}
+
+impl Preferences {
+    // Older files and peer messages omit the overlay for Automatic.
+    // Only a new profile should depend on this machine's installed layer.
+    fn for_install(vulkan: bool) -> Self {
         Self {
             backup_saves: true,
             keep_runs: 0,
             keep_saves: 0,
             hide_overlay: false,
             screenshots: None,
-            overlay: Overlay::default(),
+            overlay: Overlay {
+                output: if vulkan {
+                    Output::Vulkan
+                } else {
+                    Output::Automatic
+                },
+                ..Overlay::default()
+            },
         }
     }
-}
 
-impl Preferences {
     #[cfg(any(windows, target_os = "linux"))]
     pub fn launch() -> Self {
         let prefs = crate::paths::current()
@@ -190,4 +202,32 @@ fn fresh_profiles_back_up_solo_saves_and_respect_opt_out() {
     )
     .unwrap();
     assert!(!Preferences::read(&tmp.0).unwrap().backup_saves);
+}
+
+#[test]
+fn fresh_renderer_depends_on_installed_layer_and_saved_choices_travel_unchanged() {
+    assert_eq!(
+        Preferences::for_install(true).overlay.output,
+        Output::Vulkan
+    );
+    assert_eq!(
+        Preferences::for_install(false).overlay.output,
+        Output::Automatic
+    );
+    let mut prefs = Preferences::for_install(true);
+    for output in [
+        Output::Vulkan,
+        Output::Gamescope,
+        Output::Transparent,
+        Output::Automatic,
+    ] {
+        prefs.overlay.output = output;
+        let bytes = serde_json::to_vec(&prefs).unwrap();
+        assert_eq!(Preferences::decode(&bytes).unwrap(), prefs);
+    }
+    let old = br#"{"backup_saves":true,"keep_runs":0,"keep_saves":0}"#;
+    assert_eq!(
+        Preferences::decode(old).unwrap().overlay.output,
+        Output::Automatic
+    );
 }

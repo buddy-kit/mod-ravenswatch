@@ -554,7 +554,7 @@ const HELP: [(&str, &str); 9] = [
     ),
     (
         "Renderer",
-        "Automatic chooses the native overlay. Vulkan draws in the game and falls back to native if unavailable.",
+        "Vulkan draws in the game and falls back to the native overlay. Automatic uses the native overlay.",
     ),
     ("Opacity", "Adjust the visibility of the overlay."),
     (
