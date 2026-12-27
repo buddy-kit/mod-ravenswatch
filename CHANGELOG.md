@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Desktop** — Group likely shard thefts in the Chronicle. Select the entry for hit count and duration, including in existing recordings.
 - **Desktop** — Browse devices and friends separately in Connections. Exchange friend codes to share live co-op stats or a selected replay summary without giving access to private libraries.
 - **CLI** — Inspect experimental marker positions and component activity in new recordings, separately from confirmed historical reveal events.
 
