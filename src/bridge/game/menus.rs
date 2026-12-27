@@ -51,7 +51,7 @@ impl Kind {
     }
 }
 
-fn members(g: &impl Image, entity: u64) -> Option<Vec<u64>> {
+pub(super) fn members(g: &impl Image, entity: u64) -> Option<Vec<u64>> {
     if !g.typed(entity, ENTITY) {
         return None;
     }
