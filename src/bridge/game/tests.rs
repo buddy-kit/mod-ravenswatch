@@ -463,7 +463,10 @@ fn paid_chest_reroll_hides_old_cards_even_if_the_debit_appears_only_once() {
     assert!(read(&g, Some(1)).get("stock_probe").is_none());
     let replacement = read(&g, Some(1));
     assert_eq!(replacement["roll_index"], 2);
-    assert_eq!(replacement["stock_probe"], "Reduce_Dash_CD|Dash_Gain_Charge");
+    assert_eq!(
+        replacement["stock_probe"],
+        "Reduce_Dash_CD|Dash_Gain_Charge"
+    );
 }
 
 #[test]
@@ -1319,4 +1322,56 @@ fn returning_peer_starts_a_new_health_epoch() {
         first["party_rows"][1]["epoch"],
         last["party_rows"][1]["epoch"]
     );
+}
+
+#[test]
+fn marker_observations_require_stable_identity_and_confirmed_state() {
+    let mut g = Fixture::new();
+    let entity = 0x21000;
+    let part = 0x22000;
+    g.q(entity, g.base() + ENTITY);
+    g.q(entity + 0x28, 0x23000);
+    g.q(0x23008, 0x24000);
+    g.put(
+        0x24000,
+        b"Map/Thieves_Stashes_Gold_Room_Minimap_Marker.entity.ot\0",
+    );
+    g.q(entity + 0x190, 0x25000);
+    g.q(entity + 0x198, 1);
+    g.q(0x25000, part);
+    g.q(part + 8, entity);
+    g.q(part + 0x10, 0x26000);
+    g.q(0x260e8, 0x27000);
+    g.put(0x27000, b"Minimap Big Marker\0");
+    g.f(entity + 0x2e0, 42.);
+    let mut probe = markers::Probe::default();
+    let mut now = std::time::Instant::now();
+    let mut sample = |g: &Fixture| {
+        let mut row = crate::coach::Row::new();
+        now += std::time::Duration::from_millis(150);
+        probe.observe(g, LOCAL, &mut row, now);
+        row.remove("marker_probe")
+    };
+    assert!(sample(&g).is_none());
+    let first = (0..5).find_map(|_| sample(&g)).unwrap();
+    assert_eq!(first["sample"]["big"], false);
+    assert_eq!(first["sample"]["xyz"][0], 42);
+    assert!(first["sample"]["small"].is_null());
+    assert!(sample(&g).is_none());
+    g.put(part + 0x64, &[8]);
+    assert!(sample(&g).is_none());
+    let second = sample(&g).unwrap();
+    assert_eq!(first["id"], second["id"]);
+    assert_eq!(second["sample"]["big"], true);
+    assert!(second["sample"].get("identity").is_none());
+    // Replacing a component with an equivalent one invalidates the old watch.
+    g.q(0x260e8 + 0x2000, 0x27000);
+    g.q(part + 0x10, 0x28000);
+    g.put(part + 0x64, &[0]);
+    assert!(sample(&g).is_none());
+    assert!(sample(&g).is_none());
+    g.q(part + 8, BODY);
+    g.put(part + 0x64, &[0]);
+    assert!(sample(&g).is_none());
+    assert!(sample(&g).is_none());
 }

@@ -3,6 +3,7 @@
 mod allies;
 mod loadout;
 mod menus;
+mod markers;
 mod scene;
 mod stats;
 use serde::Serialize;
@@ -280,6 +281,7 @@ pub(super) struct Reader {
     chapter: Option<u8>,
     flags: [Option<u64>; 4],
     menus: menus::Menus,
+    markers: markers::Probe,
     loading_pages: Option<Vec<Region>>,
     loading_block: Vec<u8>,
     loading_bytes: usize,
@@ -409,6 +411,9 @@ impl Reader {
             }
             self.allies.observe(game, hero, row);
             self.menus.observe(game, hero, row);
+            if self.scene.is_some() && self.flags == [Some(0); 4] && !row.contains_key("selection_screen") {
+                self.markers.observe(game, hero, row, std::time::Instant::now());
+            }
             if self.menus.needs_roster()
                 && row.get("skill_menu") == Some(&1.into())
                 && row.get("item_menu") == Some(&0.into())
