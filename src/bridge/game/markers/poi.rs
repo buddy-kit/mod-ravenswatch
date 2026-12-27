@@ -39,6 +39,7 @@ pub(super) fn kind(asset: &str) -> Option<&'static str> {
         "Thieves_Stashes_Cursed_Room_Minimap_Marker" => "cursed_room",
         "Rare_Chest" => "chest",
         "Health_Fountain" => "health_fountain",
+        "Blood_Fountain_DarkHills" => "blood_fountain",
         "Baba_Yaga_Eye" => "watchtower",
         "Baba_Yaga_Flock" => "teleporter",
         "Ruin_Model" => "ruin",
@@ -49,4 +50,54 @@ pub(super) fn kind(asset: &str) -> Option<&'static str> {
         "DreamCrystal_Big" => "dream_crystal",
         _ => return None,
     })
+}
+
+#[test]
+fn archived_reveal_names_preserve_their_resource_families() {
+    for (name, family) in [
+        ("Altar_Of_Heroes_Dark_Hills", "hero_altar"),
+        ("Altar_Of_Heroes_Storm_Island", "hero_altar"),
+        ("Avalon_Basic_Chest_T2", "chest"),
+        ("Avalon_Basic_Chest_T3", "chest"),
+        ("Baba_Yaga_Eye", "watchtower"),
+        ("Baba_Yaga_Eye_Avalon", "watchtower"),
+        ("Blood_Fountain_Avalon", "blood_fountain"),
+        ("Blood_Fountain_DarkHills", "blood_fountain"),
+        ("Blood_Fountain_Storm_Island", "blood_fountain"),
+        ("Boss_Shrine_Jinn", "boss_shrine"),
+        ("Collectible_Ingredient_Key", "key"),
+        ("Dark_Hills_Astrolab_T2", "astral_shrine"),
+        ("Dark_Hills_Basic_Chest_Locked_T2", "chest"),
+        ("Dark_Hills_Basic_Chest_T2", "chest"),
+        ("Dark_Hills_Grimoire_Of_Monsters_01", "grimoire"),
+        ("DreamCrystal_Big", "dream_crystal"),
+        ("Health_Fountain", "health_fountain"),
+        ("Health_Fountain_Avalon", "health_fountain"),
+        ("Health_Fountain_Storm_Island", "health_fountain"),
+        ("Nightmare_Tumor_Live_Ops_1", "nightmare_tumor"),
+        ("Refugee_Camp_Controller", "refugee_camp"),
+        ("Ruin_Model", "ruin"),
+        ("Ruin_Storm_Island", "ruin"),
+        ("Stingy_Jack_Reward_Avalon_T1", "stingy_jack_reward"),
+        ("Stingy_Jack_Reward_Storm_Island_T3", "stingy_jack_reward"),
+        ("Storm_Island_Astrolab_T2", "astral_shrine"),
+        ("Storm_Island_Basic_Chest_T2", "chest"),
+        ("Storm_Island_Grimoire_Of_Monsters_T1", "grimoire"),
+        ("Storm_Island_Grimoire_Of_Monsters_T2", "grimoire"),
+        ("Storm_Island_Grimoire_Of_Monsters_T3", "grimoire"),
+        ("Thieves_Stashes_Combat_Room_Minimap_Marker", "combat_room"),
+        ("Thieves_Stashes_Cursed_Room_Minimap_Marker", "cursed_room"),
+        ("Thieves_Stashes_Gold_Room_Minimap_Marker", "gold_room"),
+        ("Thieves_Stashes_Mirror_Room_Minimap_Marker", "mirror_room"),
+        ("Wishing_Well_Avalon_T2", "well"),
+    ] {
+        assert_eq!(kind(name), Some(family), "{name}");
+    }
+    for name in [
+        "Avalon_Basic_Chest_T1_FX",
+        "Wishing_Well_Avalon_T30",
+        "Chest_Key_Lock",
+    ] {
+        assert_eq!(kind(name), None, "{name}");
+    }
 }
