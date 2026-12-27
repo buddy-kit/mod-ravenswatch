@@ -34,6 +34,7 @@ class Setup(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         home = self.home = Path(temp.name) / "Test Player"
         data = home / ".local/share"
+        self.network = data / "buddy/platform-v1/network-v1.json"
         self.app = home / "Applications/buddy"
         self.desktop = data / "applications/buddy.desktop"
         self.config = data / "Steam/userdata/42/config"
@@ -57,7 +58,71 @@ class Setup(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
+    def network_fixture(self):
+        # Exercise the GUI handoff without starting a service on the test runner.
+        package = self.home / "bundle"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("buddy"))
+        self.installer = package / "install.sh"
+        script(package / "buddy", '''
+test "$1" = --network-mode
+echo "$2" >> "$HOME/modes"
+''')
+        script(self.bin / "systemctl", 'exit 0')
+        script(self.bin / "kdialog", 'case "$*" in *--msgbox*) ;; *) exit 99;; esac')
+
+    def test_network_picker(self):
+        self.network_fixture()
+        script(self.bin / "zenity", r'''
+case "$*" in
+    *--checklist*--ok-label=Continue*) echo desktop ;;
+    *--radiolist*--ok-label=Install*) printf '%s\n' "$@" > "$HOME/options"; echo standalone ;;
+    *) exit 99 ;;
+esac
+''')
+        self.command(script=self.installer)
+        options = (self.home / "options").read_text().splitlines()
+        self.assertEqual(options.count("TRUE"), 1)
+        self.assertEqual(options[options.index("TRUE") + 1], "standalone")
+        self.assertIn("embedded", options)
+        self.assertIn("disabled", options)
+        self.assertEqual((self.home / "modes").read_text(), "standalone\n")
+
+    def test_network_cancel_before_install(self):
+        script(self.bin / "systemctl", 'exit 0')
+        script(self.bin / "kdialog", "exit 99")
+        script(self.bin / "zenity", '''
+case "$*" in
+    *--checklist*) echo desktop ;;
+    *--radiolist*) exit 1 ;;
+    *) exit 99 ;;
+esac
+''')
+        self.command()
+        self.assertFalse(self.app.exists())
+        self.assertFalse(self.desktop.exists())
+        self.assertFalse(self.network.exists())
+
+    def test_no_user_service(self):
+        self.network_fixture()
+        script(self.bin / "systemctl", "exit 1")
+        script(self.bin / "kdialog", '''
+case "$*" in
+    *--checklist*) echo desktop ;;
+    *--radiolist*standalone*) exit 99 ;;
+    *--radiolist*systemd*embedded*on*disabled*off*) echo embedded ;;
+    *--msgbox*) ;;
+    *) exit 99 ;;
+esac
+''')
+        self.command(script=self.installer)
+        self.assertEqual((self.home / "modes").read_text(), "embedded\n")
+
+    def configured(self):
+        self.network.parent.mkdir(parents=True, exist_ok=True)
+        self.network.write_text('"disabled"')
+
     def test_checkbox_selection(self):
+        self.configured()
         script(self.bin / "zenity", """
 printf '%s\\n' "$@" > "$HOME/arguments"
 echo 'desktop|overlay'
@@ -71,6 +136,8 @@ esac
         self.command()
         argv = (self.home / "arguments").read_text().splitlines()
         self.assertIn("--checklist", argv)
+        self.assertIn("--ok-label=Install", argv)
+        self.assertEqual(self.network.read_text(), '"disabled"')
         self.assertIn("--hide-column=2", argv)
         self.assertIn("--print-column=2", argv)
         self.assertEqual(argv.count("TRUE"), 3)
@@ -87,6 +154,7 @@ esac
         self.assertFalse(self.desktop.exists())
 
     def test_graphical_setup_and_upgrade(self):
+        self.configured()
         script(self.bin / "kdialog", '''
 case "$*" in
     *--checklist*) printf 'desktop\\nsteam\\n' ;;
@@ -322,6 +390,7 @@ async function run(initial, remove, expected, writes, account="123") {
 """], check=True, timeout=6)
 
     def test_graphical_independent(self):
+        self.configured()
         script(self.bin / "pgrep", "exit 0")
         script(self.bin / "ss", "exit 1")
         (self.config / "localconfig.vdf").write_text(
