@@ -10,7 +10,7 @@ The plugin packages include the desktop viewer and recorder executable. Installi
 
 ## Networking
 
-Choose how Buddy syncs on first launch or in **Settings → General → Networking**.
+Choose how Buddy syncs during SteamOS setup or on first launch on Mac and Windows. Change it anytime in **Settings → General → Networking**.
 
 - **Always available** starts at sign-in. Choose this on Steam Deck to follow runs from another computer while the desktop app is closed.
 - **While Buddy is open** runs sync with the desktop app. This is the recommended Windows setting.
@@ -38,7 +38,9 @@ Keep the Steam launch command unchanged. If Buddy cannot verify the game build, 
 
 ## Install on SteamOS
 
-In Desktop Mode, download **`ravenswatch-buddy-<version>-linux-x86_64.desktop`** from Releases and open it. Allow execution when KDE prompts. The installer contains the viewer, Bridge and Steam artwork. Leave the default choices selected for the complete installation.
+In Desktop Mode, download **`ravenswatch-buddy-<version>-linux-x86_64.desktop`** from Releases and open it. Allow execution when KDE prompts. Leave the default choices selected for the viewer and Bridge. **Add desktop application to Steam** includes library artwork and keeps your custom images.
+
+Select **Continue** to choose how Buddy syncs. **Always available** starts a background service at sign-in. If your session cannot run a user service, setup offers **While Buddy is open** or **Disabled**. Select **Install** to apply your choice. Updates keep your existing networking preference and skip this step.
 
 Leave Steam running. The preview installer can set empty launch options through Steam’s existing local UI interface and verify the change. It never enables debugging. If Steam is already closed, setup can configure the saved options directly.
 

@@ -15,6 +15,7 @@
 
 ### Changed
 
+- **Installer** — Choose background sync, app-only sync or local recording during SteamOS setup. Updates keep your choice. Adding Buddy to Steam now includes library artwork automatically and preserves custom images.
 - **Desktop** — Manage Save & Quit backups and remote editing permissions in Connections under Device details. Rename, Forget and Remove friend now show both icons and labels.
 
 ### Fixed
