@@ -1,5 +1,6 @@
 pub(super) mod friends;
 mod roster;
+mod backup;
 use roster::Entry;
 use super::*;
 use buddy_net::invites::{self, Published};
@@ -9,6 +10,7 @@ use std::{collections::BTreeSet, thread::JoinHandle, time::Duration};
 #[derive(Default)]
 pub(in crate::desktop) struct Network {
     entry:Entry,
+    backup: backup::Backup,
     loaded: bool,
     trusted: BTreeSet<String>,
     readers: BTreeSet<String>,
@@ -53,6 +55,17 @@ impl Network {
     fn devices(&self) -> BTreeSet<&String> {
         self.readers.iter().chain(&self.following).chain(&self.trusted).collect()
     }
+    pub(super) fn reset_page(&mut self) {
+        let backup=std::mem::take(&mut self.backup);
+        *self=Self{backup,..Default::default()};
+    }
+    fn has_backup(&self) -> bool {
+        match &self.entry {
+            Entry::Local => !cfg!(target_os="macos"),
+            Entry::Device(id) => self.confirmed.contains(id),
+            _=>false,
+        }
+    }
     pub(super) fn rows(&self) -> usize {
         if self.incoming.is_some() {
             return 2;
@@ -64,7 +77,7 @@ impl Network {
             Entry::AddFriend=>return 4,
             Entry::Friend(_)=>return 5,
         };
-        actions+if self.editing {3}else{0}
+        actions+usize::from(self.has_backup())+if self.editing {3}else{0}
     }
     fn reset_target(&mut self) {
         self.editing = false;
@@ -181,18 +194,23 @@ fn action(ui: &mut Ui, input: &Input, selected: bool, label: &str) -> bool {
         _=>None,
     };
     let tint=if selected { GOLD } else { PAPER };
-    let button=if icon.is_some(){Button::new("").min_size(vec2(38.,38.))}else{
-        Button::new(title(label, 17.).color(tint)).min_size(vec2(94.,34.))
-    }.fill(if selected { EDGE } else { INK })
-        .stroke(Stroke::new(1.0_f32, if selected { GOLD } else { EDGE }));
-    let response = ui.add(button).on_hover_cursor(CursorIcon::PointingHand);
-    if let Some(icon)=icon{
-        response.widget_info(||WidgetInfo::labeled(WidgetType::Button,true,label));
-        icon.paint(ui.painter(),Rect::from_center_size(response.rect.center(),Vec2::splat(21.)),tint);
-        if selected || response.has_focus() || response.hovered(){
-            Tooltip::for_widget(&response).show(|ui|{ui.label(title(label,16.));});
-        }
-    }
+    let response = if let Some(icon) = icon {
+        let text = ui.painter().layout_no_wrap(label.to_owned(), face(17.), tint);
+        let (r, response) = ui.allocate_exact_size(vec2(text.size().x + 55., 36.), Sense::click());
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+        let highlight = selected || response.hovered() || response.has_focus();
+        let p = ui.painter();
+        p.rect(r, 3., if highlight {EDGE} else {INK},
+            Stroke::new(1.0_f32, if highlight {GOLD} else {EDGE}), StrokeKind::Inside);
+        icon.paint(p, Rect::from_center_size(r.left_center()+vec2(21.,0.),Vec2::splat(20.)), tint);
+        p.galley(r.left_center()+vec2(38.,-text.size().y/2.), text, tint);
+        response
+    } else {
+        ui.add(Button::new(title(label, 17.).color(tint))
+            .min_size(vec2(94.,34.))
+            .fill(if selected { EDGE } else { INK })
+            .stroke(Stroke::new(1.0_f32, if selected { GOLD } else { EDGE })))
+    }.on_hover_cursor(CursorIcon::PointingHand);
     if selected && (input.row != 0 || input.step != 0) {
         response.scroll_to_me(None);
     }
@@ -319,7 +337,7 @@ impl App {
                         let key = format!("edit-{id}");
                         let confirm_edit = net.confirm.as_ref() == Some(&key);
                         let enabled = net.editors.contains(id);
-                        let label = if enabled { "Revoke edits" } else if confirm_edit { "Confirm edits" } else { "Allow edits" };
+                        let label = if enabled { "Revoke remote edits" } else if confirm_edit { "Confirm remote edits" } else { "Allow remote edits" };
                         if action(ui, input, selected == idx + 1, label) {
                             if !net.confirmed.contains(id) {
                                 net.message = "Finish pairing first.".into();
@@ -368,6 +386,12 @@ impl App {
                 net.entry=Entry::AddDevice;
                 self.setting=start+3;
                 return;
+            }
+            if net.has_backup(){
+                ui.add_space(6.);
+                let applying = self.editor.busy && self.editor.saved.is_some_and(|s| s != self.editor.draft);
+                net.backup_row(ui,input,selected==idx,&self.friends,applying);
+                idx+=1;
             }
             let begin_edit = edit.is_some();
             if let Some((id, name)) = edit {
@@ -616,6 +640,19 @@ mod tests {
         render(&mut app, 0, true);
         assert_eq!(app.network.confirm.as_deref(), Some("test"));
         assert!(app.network.trusted.contains("test"));
+        app.network.reset_target();
+        app.network.paired.insert("test".into());
+        let before = app.network.rows();
+        app.network.confirmed.insert("test".into());
+        assert_eq!(app.network.rows(), before + 1);
+        app.setting = app.roster_len() - 1;
+        render(&mut app, 0, true);
+        assert!(app.network.confirm.is_none(), "Offline device cannot enable backups");
+        assert!(app.network.has_backup());
+        app.network.entry = Entry::Friend("friend".into());
+        assert!(!app.network.has_backup());
+        app.network.entry = Entry::Local;
+        assert_eq!(app.network.has_backup(), !cfg!(target_os = "macos"));
     }
 
     #[test]

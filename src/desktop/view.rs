@@ -253,7 +253,7 @@ impl App {
             if tab == Tab::Options {
                 self.previous_page = self.tab;
                 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-                { self.network = Default::default(); }
+                { self.network.reset_page(); }
             } else if self.tab != Tab::Options || self.previous_page != tab {
                 self.selected = None;
                 self.search.clear();
@@ -1412,6 +1412,8 @@ impl App {
         }
     }
     pub(super) fn show(&mut self, ctx: &Context, switcher: Option<&mut dyn FnMut(&mut Ui)>) {
+        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+        self.poll_backup(ctx);
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         self.friends.tick(ctx,&self.records);
         let blocked = self.note.is_none() && self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
@@ -1518,7 +1520,7 @@ impl App {
                             (
                                 "No saved chapters",
                                 if self.device_names.is_empty() {
-                                    "Open Settings on a gaming device to enable Save & Quit backups."
+                                    "Open Connections and select the gaming device to enable Save & Quit backups."
                                 } else {
                                     "Choose All Devices in Settings → Connections for paired saves."
                                 },

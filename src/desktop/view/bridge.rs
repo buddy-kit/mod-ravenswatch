@@ -58,15 +58,23 @@ impl App {
         if !self.src.configurable() {
             0
         } else if cfg!(target_os = "linux") {
-            9
+            if cfg!(feature = "buddy-plugin-ui") {
+                8
+            } else {
+                9
+            }
         } else {
-            7
+            if cfg!(feature = "buddy-plugin-ui") {
+                6
+            } else {
+                7
+            }
         }
     }
     pub(super) fn bridge_panel(&mut self, ui: &mut Ui, input: &Input, rows: usize) {
         if rows == 0 {
             ui.label(small(
-                "Select a gaming device to configure its overlay and backups.",
+                "Select a gaming device to configure its overlay and retention limits.",
             ));
             return;
         }
@@ -112,6 +120,10 @@ impl App {
         let editable = !self.editor.read_only && !self.editor.busy && self.editor.saved.is_some();
         let retry = !self.editor.busy && self.editor.saved.is_none();
         let order: &[usize] = match rows {
+            8 => &[0, 4, 5, 6, 7, 8, 2, 3],
+            6 => &[0, 6, 7, 8, 2, 3],
+            4 => &[0, 4, 2, 3],
+            3 => &[0, 2, 3],
             9 => &[0, 4, 5, 6, 7, 8, 1, 2, 3],
             7 => &[0, 6, 7, 8, 1, 2, 3],
             5 => &[0, 4, 1, 2, 3],
@@ -137,12 +149,13 @@ impl App {
             ui.available_width()
         };
 
+        let split_at = rows - if order.contains(&1) { 3 } else { 2 };
         let group = ui.horizontal_top(|ui| {
             let mut focus = None;
             let mut edit = |ui: &mut Ui| {
                 for (name, range) in [
-                    ("Overlay", 0..rows - 3),
-                    ("Run history & saves", rows - 3..rows),
+                    ("Overlay", 0..split_at),
+                    ("Run history & saves", split_at..rows),
                 ] {
                     if range.start > 0 {
                         ui.add_space(5.);
@@ -222,7 +235,7 @@ impl App {
         if self.editor.read_only {
             if self.editor.saved.is_some() {
                 ui.label(small(
-                    "Read only · Choose Allow edits in Connections on the gaming device.",
+                    "Read only · Choose Allow remote edits in Connections on the gaming device.",
                 ));
             }
             return;

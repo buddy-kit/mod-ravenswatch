@@ -157,6 +157,7 @@ impl Desktop {
             let enabled = self.editor.saved.is_some() && !self.editor.busy;
             let before = self.editor.draft;
             ui.add_enabled_ui(enabled, |ui| {
+                #[cfg(not(feature="buddy-plugin-ui"))]
                 ui.checkbox(
                     &mut self.editor.draft.backup_saves,
                     tr(

@@ -318,6 +318,10 @@ impl Friends {
             let _ = crate::library::atomic(&dir.join("device-icons.json"), &bytes);
         }
     }
+    pub(super) fn refresh_profile(&mut self, id: &str) {
+        self.profiles.remove(id);
+        self.checked = None;
+    }
     pub(super) fn check(&mut self, devices: &BTreeSet<String>, ctx: &Context) {
         self.profiles.retain(|id, _| devices.contains(id));
         let count = self.kinds.len();
