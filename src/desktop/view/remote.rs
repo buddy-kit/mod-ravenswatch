@@ -100,6 +100,7 @@ impl App {
                     overlay_controls,
                     vulkan,
                     running,
+                    ..
                 }) => {
                     self.editor.saved = Some(settings);
                     self.editor.draft = settings;
