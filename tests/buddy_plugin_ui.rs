@@ -316,6 +316,15 @@ fn upgrade_preserves_pairing_without_restoring_forgotten_devices() -> anyhow::Re
 
 #[test]
 fn shared_settings_roundtrip_with_game_manager() -> anyhow::Result<()> {
+    settings_roundtrip(false)
+}
+
+#[test]
+fn managed_settings_open_the_network_chooser() -> anyhow::Result<()> {
+    settings_roundtrip(true)
+}
+
+fn settings_roundtrip(managed: bool) -> anyhow::Result<()> {
     use egui::Key;
     let home = tempfile::tempdir()?;
     let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
@@ -363,22 +372,39 @@ fn shared_settings_roundtrip_with_game_manager() -> anyhow::Result<()> {
                 repeat: false,
                 modifiers: input.modifiers,
             });
-            api::request(
-                &mut send,
-                &Request::SettingsWindow {
-                    protocol: api::PROTOCOL,
-                    input,
-                    closing: false,
-                    multiple: true,
-                    general,
-                },
-            )?;
-            let (reply, change) = api::receive_settings(&mut recv)?;
+            let (reply, change, network) = if managed {
+                api::request(
+                    &mut send,
+                    &Request::NetworkWindow {
+                        protocol: api::PROTOCOL,
+                        input,
+                        closing: false,
+                        multiple: true,
+                        general,
+                        mode: api::NetworkMode::Disabled,
+                    },
+                )?;
+                api::receive_network(&mut recv)?
+            } else {
+                api::request(
+                    &mut send,
+                    &Request::SettingsWindow {
+                        protocol: api::PROTOCOL,
+                        input,
+                        closing: false,
+                        multiple: true,
+                        general,
+                    },
+                )?;
+                let (reply, change) = api::receive_settings(&mut recv)?;
+                (reply, change, false)
+            };
+            assert!(!managed || !reply.open_games);
             if let Some(new) = change {
                 changes.push((new.scale_step, new.prerelease));
                 general = new;
             }
-            opened += usize::from(reply.open_games);
+            opened += usize::from(if managed { network } else { reply.open_games });
         }
     }
     api::request(&mut send, &Request::Exit)?;
@@ -402,6 +428,8 @@ fn packaged_contract_matches_the_running_plugin() -> anyhow::Result<()> {
     }
     assert_eq!(metadata["protocol"], api::PROTOCOL);
     assert_eq!(window["shared_settings"], true);
+    assert_eq!(window["network_host_v1"], true);
+    assert_eq!(window["bridge_v1"], true);
     for axis in 0..2 {
         let dimension = |key: &str| window[key][axis].as_f64().unwrap();
         assert!(dimension("minimum") <= dimension("fit"));

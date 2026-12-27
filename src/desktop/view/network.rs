@@ -27,6 +27,8 @@ pub(in crate::desktop) struct Network {
     lookup: Option<JoinHandle<anyhow::Result<String>>>,
     invite_error: bool,
     incoming: Option<buddy_net::replica::PairRequest>,
+    checking: Option<JoinHandle<Option<buddy_net::replica::PairRequest>>>,
+    last_check: Option<Instant>,
     sending: Option<JoinHandle<anyhow::Result<bool>>>,
     names_changed: bool,
     name: String,
@@ -54,6 +56,9 @@ impl Network {
     }
     fn devices(&self) -> BTreeSet<&String> {
         self.readers.iter().chain(&self.following).chain(&self.trusted).collect()
+    }
+    pub(super) fn local_only(&mut self){
+        if self.entry!=Entry::Local || self.incoming.is_some() || self.invite.is_some() || self.publishing.is_some() {self.reset_page();}
     }
     pub(super) fn reset_page(&mut self) {
         let backup=std::mem::take(&mut self.backup);
@@ -250,8 +255,18 @@ impl App {
             if std::mem::take(&mut net.names_changed) || (pending && net.paired.is_subset(&net.confirmed)) {
                 self.device_names = crate::peers::names();
             }
-            let request = net.invite.as_ref().filter(|v| v.valid())
-                .and_then(|_| crate::peers::replica().ok()?.incoming_pair());
+            let mut request=None;
+            if net.invite.as_ref().is_some_and(Published::valid){
+                request=net.incoming.clone();
+                if let Some(task)=net.checking.take_if(|t|t.is_finished()){
+                    request=task.join().ok().flatten();
+                }
+                if net.checking.is_none() && net.last_check.is_none_or(|t|t.elapsed()>=Duration::from_millis(500)){
+                    net.last_check=Some(Instant::now());
+                    net.checking=Some(std::thread::spawn(crate::peers::host::pending));
+                }
+                ui.ctx().request_repaint_after(Duration::from_millis(250));
+            }
             let fresh = request != net.incoming;
             net.incoming = request;
             if let Some(req) = net.incoming.clone() {
@@ -273,9 +288,10 @@ impl App {
                 });
                 ui.ctx().request_repaint_after(Duration::from_millis(500));
                 if !fresh && let Some(accept) = answer {
-                    net.message = match crate::peers::replica().and_then(|r| r.answer_pair(&req, accept)) {
+                    net.message = match crate::peers::host::answer(&req,accept) {
                         Ok(()) => {
                             net.invite = None;
+                            net.checking=None;
                             net.incoming = None;
                             net.loaded = false;
                             net.load();

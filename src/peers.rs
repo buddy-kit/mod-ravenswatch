@@ -1,4 +1,6 @@
-//! Temporary native adapter until the Buddy host exposes recording RPC.
+//! Game-specific recording, catalog and settings adapters.
+pub(crate) mod host;
+pub use host::run as network_worker;
 pub(crate) mod catalog;
 pub(crate) mod notes;
 pub(crate) mod settings;
@@ -81,6 +83,7 @@ pub fn command(args: &[String]) -> Result<()> {
     Ok(())
 }
 pub fn background() {
+    if host::managed(){return;}
     let Ok(peer) = replica() else { return };
     if !peer.configured() && !peer.pairing_active() {
         return;
@@ -127,12 +130,14 @@ pub(crate) fn labels() -> std::collections::BTreeMap<String, String> {
 }
 
 pub(crate) fn invite() -> Result<buddy_net::invites::Published> {
+    if host::managed(){return runtime()?.block_on(host::client()?.invite());}
     let invite = runtime()?.block_on(replica()?.open_pairing())?;
     background();
     Ok(invite)
 }
 
 pub(crate) fn request_pair(id: &str, code: &str) -> Result<bool> {
+    if host::managed(){return runtime()?.block_on(host::client()?.pair(id,code,&local_name()));}
     let peer = replica()?;
     peer.prepare_pair_request()?;
     background();

@@ -13,11 +13,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .as_deref()
         .and_then(|s| s.to_str())
     {
+        Some("--buddy-network-v1") => return peers::network_worker().map_err(Into::into),
         Some("peers") => {
             return peers::command(&std::env::args().skip(2).collect::<Vec<_>>())
                 .map_err(Into::into);
         }
-        None | Some("play" | "desktop" | "--buddy-plugin-ui")
+        None | Some("desktop" | "--buddy-plugin-ui")
             if !std::env::args_os().any(|a| a == "--check" || a == "--library") =>
         {
             peers::background()

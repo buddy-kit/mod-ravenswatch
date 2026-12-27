@@ -8,6 +8,16 @@ Install [Buddy 0.2.0](https://github.com/buddy-kit/buddy/releases/tag/v0.2.0) fo
 
 The plugin packages include the desktop viewer and recorder executable. Installing a plugin alone does not configure Steam launch options or Windows shortcuts. Keep an existing working launcher. For a fresh SteamOS setup see the [combined installer instructions](BUDDY-PLUGIN.md#steamos-preview-installer). macOS is a viewer for paired devices and local archives.
 
+## Networking
+
+Choose how Buddy syncs on first launch or in **Settings → General → Networking**.
+
+- **Always available** starts at sign-in. Choose this on Steam Deck to follow runs from another computer while the desktop app is closed.
+- **While Buddy is open** runs sync with the desktop app. This is the recommended Windows setting.
+- **Disabled** keeps local recording and existing pairings. Sync resumes when you enable networking again.
+
+Background sync requires a supported login service. Approve it in System Settings if macOS asks. You can change modes independently on each device. Friend sharing requires the desktop app.
+
 ## Playing and watching
 
 Launch Ravenswatch with the installed SteamOS launch option or the Windows **Ravenswatch with Buddy** shortcut. The Rust Buddy Bridge runs alongside the game, feeds the HUD and archives runs independently of the desktop window. The viewer can stay closed, including on Steam Deck.
