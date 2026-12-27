@@ -118,7 +118,9 @@ impl App {
                             } else {
                                 prefs.prerelease = !prefs.prerelease;
                             }
-                            buddy_plugin_api::update_general(ui.ctx(), prefs);
+                            if buddy_plugin_api::general(ui.ctx()) != Some(prefs) {
+                                buddy_plugin_api::update_general(ui.ctx(), prefs);
+                            }
                         }
                     }
                     ui.label(small(match self.setting {

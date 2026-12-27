@@ -6,6 +6,10 @@
 
 - **CLI** — Inspect experimental marker positions and component activity in new recordings, separately from confirmed historical reveal events.
 
+### Fixed
+
+- **Desktop** — Avoid redundant Buddy preference updates at minimum and maximum interface scale.
+
 ## [0.5.1] - 2026-12-27
 
 Reroll suggestions now stay hidden until replacement choices arrive. SteamOS players can switch plugin versions without changing Steam launch options after updating the combined launcher.
