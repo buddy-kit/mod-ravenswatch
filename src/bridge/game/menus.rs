@@ -679,6 +679,9 @@ impl Menus {
         if kind != Kind::Dialogue {
             publish_menu(row);
         }
+        let stars = row.get("rerolls").and_then(|v| v.as_u64());
+        // A debit can arrive while the menu is still being rediscovered.
+        self.roll.observe_balance(stars);
         let Some(sample) = self.find(g, hero, row) else {
             if kind != Kind::Dialogue {
                 let reason = if self.located.is_some() || kind == Kind::Talent {
@@ -706,7 +709,6 @@ impl Menus {
             return;
         };
         // A free reroll can change the cards without changing the balance.
-        let stars = row.get("rerolls").and_then(|v| v.as_u64());
         let menu = self.located.or(self.last_ui);
         if !self
             .pending
@@ -774,15 +776,28 @@ struct Roll {
     index: u64,
     stars: Option<u64>,
     change: Option<(u64, u64)>,
+    awaiting_replacement: bool,
 }
 
 impl Roll {
+    fn observe_balance(&mut self, stars: Option<u64>) {
+        if self.hand.is_some() && let Some(balance) = stars {
+            if self.stars.is_some_and(|before| balance < before) {
+                self.awaiting_replacement = true;
+            } else if !self.awaiting_replacement {
+                self.stars = Some(balance);
+            }
+        }
+    }
+
     fn publish(&mut self, hand: &Row, stars: Option<u64>, row: &mut Row) -> bool {
+        self.observe_balance(stars);
         if self.hand.as_ref() == Some(hand) {
-            if matches!((self.stars,stars),(Some(before),Some(after)) if after<before) {
+            if self.awaiting_replacement {
                 return false;
             }
         } else {
+            self.awaiting_replacement = false;
             self.change = self.stars.zip(stars);
             self.index += 1;
             self.hand = Some(hand.clone());
