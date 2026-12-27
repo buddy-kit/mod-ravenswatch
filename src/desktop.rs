@@ -173,11 +173,14 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
             paths.import_preferences(&src.root)
         };
         let state = crate::steam::game_anchor().ok();
+        let cache = paths.artwork();
+        let stamp = || crate::paths::artwork::textures(&cache).join("Jd").metadata()?.modified();
+        let mut loaded = stamp().ok();
         let artwork = || {
             let game = std::env::var_os("RW_BUDDY_GAME_DIR")
                 .map(PathBuf::from)
                 .or_else(|| state.as_ref()?.ancestors().nth(3).map(PathBuf::from));
-            crate::hud::icons::Icons::combined(game.into_iter().chain([paths.artwork()]))
+            crate::hud::icons::Icons::combined(game.into_iter(), &cache)
         };
         let _ = reply.send(Reply::Artwork(Box::new(artwork())));
         while let Ok(request) = requests.recv() {
@@ -206,6 +209,11 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
                         return Ok(());
                     }
                     Request::Scan => {
+                        let current = stamp().ok();
+                        if loaded != current {
+                            loaded = current;
+                            let _ = reply.send(Reply::Artwork(Box::new(artwork())));
+                        }
                         if src.local
                             && let Some(path) = &state
                         {
