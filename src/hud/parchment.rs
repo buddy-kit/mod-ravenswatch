@@ -79,10 +79,8 @@ mod tests {
     use super::*;
     #[test]
     fn edges_are_stable_and_translucent_at_each_scale() {
-        let font = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("data/germania-one/GermaniaOne-Regular.ttf");
         for width in [1280, 1920, 3840] {
-            let renderer = Renderer::new(width, Some(&font)).unwrap();
+            let renderer = Renderer::new(width, None).unwrap();
             let img = renderer.background(224, 212);
             assert_eq!(img, renderer.background(224, 212));
             assert!(img.pixels().any(|p| p[3] > 0 && p[3] < BACKGROUND_ALPHA));

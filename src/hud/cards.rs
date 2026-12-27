@@ -324,9 +324,8 @@ mod chapter_tests {
 
     #[test]
     fn chapter_titles_fit_the_idle_overlay() {
-        let font = std::path::Path::new("data/germania-one/GermaniaOne-Regular.ttf");
         for width in [1280, 1920, 3840] {
-            let mut renderer = Renderer::new(width, Some(font)).unwrap();
+            let mut renderer = Renderer::new(width, None).unwrap();
             for (chapter, title) in [
                 (1, "Dark Hills"),
                 (2, "Storm Island"),

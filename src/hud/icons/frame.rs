@@ -133,13 +133,10 @@ pub(in crate::hud) fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
 
     #[test]
     fn frame_stays_inside_slot_and_unknown_tiers_have_no_tab() {
-        let path =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("data/germania-one/GermaniaOne-Regular.ttf");
-        let fonts = Fonts::load(Some(&path)).unwrap();
+        let fonts = Fonts::load(None).unwrap();
         let artwork = image::RgbaImage::from_pixel(128, 128, image::Rgba([8, 44, 99, 255]));
         let empty = Rgba([15, 22, 34, crate::hud::BACKGROUND_ALPHA]);
         for side in [109, 128] {
