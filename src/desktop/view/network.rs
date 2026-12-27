@@ -181,18 +181,23 @@ fn action(ui: &mut Ui, input: &Input, selected: bool, label: &str) -> bool {
         _=>None,
     };
     let tint=if selected { GOLD } else { PAPER };
-    let button=if icon.is_some(){Button::new("").min_size(vec2(38.,38.))}else{
-        Button::new(title(label, 17.).color(tint)).min_size(vec2(94.,34.))
-    }.fill(if selected { EDGE } else { INK })
-        .stroke(Stroke::new(1.0_f32, if selected { GOLD } else { EDGE }));
-    let response = ui.add(button).on_hover_cursor(CursorIcon::PointingHand);
-    if let Some(icon)=icon{
-        response.widget_info(||WidgetInfo::labeled(WidgetType::Button,true,label));
-        icon.paint(ui.painter(),Rect::from_center_size(response.rect.center(),Vec2::splat(21.)),tint);
-        if selected || response.has_focus() || response.hovered(){
-            Tooltip::for_widget(&response).show(|ui|{ui.label(title(label,16.));});
-        }
-    }
+    let response = if let Some(icon) = icon {
+        let text = ui.painter().layout_no_wrap(label.to_owned(), face(17.), tint);
+        let (r, response) = ui.allocate_exact_size(vec2(text.size().x + 55., 36.), Sense::click());
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+        let highlight = selected || response.hovered() || response.has_focus();
+        let p = ui.painter();
+        p.rect(r, 3., if highlight {EDGE} else {INK},
+            Stroke::new(1.0_f32, if highlight {GOLD} else {EDGE}), StrokeKind::Inside);
+        icon.paint(p, Rect::from_center_size(r.left_center()+vec2(21.,0.),Vec2::splat(20.)), tint);
+        p.galley(r.left_center()+vec2(38.,-text.size().y/2.), text, tint);
+        response
+    } else {
+        ui.add(Button::new(title(label, 17.).color(tint))
+            .min_size(vec2(94.,34.))
+            .fill(if selected { EDGE } else { INK })
+            .stroke(Stroke::new(1.0_f32, if selected { GOLD } else { EDGE })))
+    }.on_hover_cursor(CursorIcon::PointingHand);
     if selected && (input.row != 0 || input.step != 0) {
         response.scroll_to_me(None);
     }
