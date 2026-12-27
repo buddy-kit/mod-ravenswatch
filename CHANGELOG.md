@@ -2,7 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- **CLI** — Replay audits distinguish Gold, Combat, Cursed and Mirror room reveals in recordings with map marker events.
+
 ### Fixed
+
+- **In-game** — Keep old choices hidden after spending a Star even if the balance disappears or briefly reverts during the reroll.
 
 - **Desktop** — Distinguish devices with matching names even on narrow screens and keep a single selection when switching between mouse and controller.
 
