@@ -49,18 +49,18 @@ pub(crate) fn stock_paths() -> HashMap<String, String> {
         .collect()
 }
 
+pub(crate) fn game_map(game: &Path) -> Result<HashMap<String, String>> {
+    match std::fs::File::open(game.join("asset_map.json")) {
+        Ok(f) => Ok(serde_json::from_reader(f)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+            && game.join("Ravenswatch.exe").is_file() => Ok(stock_paths()),
+        Err(e) => Err(e.into()),
+    }
+}
+
 impl Icons {
     pub fn load(game: &Path) -> Result<Self> {
-        let map: HashMap<String, String> = match std::fs::File::open(game.join("asset_map.json")) {
-            Ok(f) => serde_json::from_reader(f)?,
-            Err(e)
-                if e.kind() == std::io::ErrorKind::NotFound
-                    && game.join("Ravenswatch.exe").is_file() =>
-            {
-                stock_paths()
-            }
-            Err(e) => return Err(e.into()),
-        };
+        let map = game_map(game)?;
         let root = game.join("DarkTalesResources/_Cooking");
         let files: HashMap<_, _> = map
             .into_iter()

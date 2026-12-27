@@ -4,7 +4,19 @@ use std::{collections::BTreeMap, path::Path};
 
 pub(crate) type Map = BTreeMap<String, String>;
 
+#[cfg(feature = "desktop")]
+pub(crate) fn names() -> std::collections::BTreeSet<String> {
+    crate::hud::icons::catalog()
+        .into_values()
+        .chain(["HUD/Object_Frame_00_Power_Up".into(), "HUD/AstralBonus_Frame".into()])
+        .map(|name| format!("Ui/{name}.png.Texture.dxt"))
+        .collect()
+}
+
 pub(crate) fn key(name: &str) -> String {
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    return format!("Jd/{}", buddy_net::assets::Assets::cache_name(name));
+    #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
     format!("Jd/{}", blake3::hash(name.as_bytes()).to_hex())
 }
 
