@@ -26,6 +26,7 @@ APP = Path.home() / "Applications/buddy"
 ENTRY = DATA / "applications/buddy.desktop"
 STATE = APP / ".buddy-install.json"
 PENDING = APP / ".steam-requested"
+NETWORK = DATA / "buddy/platform-v1/network-v1.json"
 PLUGIN = DATA / "buddy/platform-v1/plugins/ravenswatch"
 GAME_FILES = ("manifest.json", "buddy-window.json", "buddy-icon.png", "buddy-theme.css", "buddy-heading.ttf", "ravenswatch-buddy",
               "vulkan/buddy.json", "vulkan/libdk2b_vulkan_layer.so")
@@ -181,8 +182,7 @@ def install_plugin(state):
 
 
 def remove_files(state):
-    mode = DATA / "buddy/platform-v1/network-v1.json"
-    if mode.is_file() and (APP / "buddy").is_file() and json.loads(mode.read_text()) == "standalone":
+    if NETWORK.is_file() and (APP / "buddy").is_file() and json.loads(NETWORK.read_text()) == "standalone":
         subprocess.run([str(APP / "buddy"), "--shutdown"], timeout=20, check=True)
     unregister(state.get("plugin"))
     bridge = APP / "ravenswatch-buddy"
@@ -236,30 +236,81 @@ COMPONENTS = {
 }
 
 
-def component_choices():
-    prompt = f"Install or update in {APP}\nClose the game and viewer before updating."
+MODES = {
+    "standalone": "Always available — Start at sign-in",
+    "embedded": "While Buddy is open — Stop when you quit",
+    "disabled": "Disabled — Local recordings only",
+}
+
+
+def picker(prompt, options, action, single=False):
+    kind = "--radiolist" if single else "--checklist"
+    rows = [(key, label, not single or i == 0) for i, (key, label) in enumerate(options.items())]
     if shutil.which("zenity"):
-        rows = [item for key, label in COMPONENTS.items() for item in ("TRUE", key, label)]
+        items = [item for key, label, selected in rows
+                 for item in ("TRUE" if selected else "FALSE", key, label)]
         result = subprocess.run([
-            "zenity", "--list", "--checklist", "--title", NAME, "--text", prompt,
-            "--no-markup", "--width=520", "--height=320", "--ok-label=Install",
-            "--hide-header", "--column=Install", "--column=ID", "--column=Component",
-            "--hide-column=2", "--print-column=2", "--separator=|", *rows,
+            "zenity", "--list", kind, "--title", NAME, "--text", prompt,
+            "--no-markup", "--width=560", "--height=270", f"--ok-label={action}",
+            "--hide-header", "--column=Select", "--column=ID", "--column=Option",
+            "--hide-column=2", "--print-column=2", "--separator=|", *items,
         ], text=True, capture_output=True)
         if result.returncode == 1:
             raise SystemExit(0)
         if result.returncode == 0:
             return result.stdout.strip().split("|")
-    rows = [item for key, label in COMPONENTS.items() for item in (key, label, "on")]
-    return dialog("--separate-output", "--checklist", prompt, *rows).splitlines()
+    items = [item for key, label, selected in rows
+             for item in (key, label, "on" if selected else "off")]
+    if single:
+        return [dialog(kind, prompt, *items)]
+    return dialog("--separate-output", kind, prompt, *items).splitlines()
+
+
+def service_available():
+    try:
+        return subprocess.run([
+            "systemctl", "--user", "--no-pager", "--no-ask-password", "show", "--property=Version",
+        ], capture_output=True, timeout=3).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def network_choice():
+    prompt = "When should Buddy sync with your devices?"
+    options = MODES.copy()
+    if not service_available():
+        del options["standalone"]
+        prompt += "\nBackground sync needs a systemd user session."
+    else:
+        prompt += "\nChange later in Settings → General → Networking."
+    selected = picker(prompt, options, "Install", single=True)
+    if len(selected) != 1 or selected[0] not in options:
+        raise ValueError("Choose one networking mode.")
+    return selected[0]
 
 
 def choose(args):
-    opts = component_choices()
+    ask = not NETWORK.exists() and "BUDDY_DATA_DIR" not in os.environ
+    prompt = f"Install or update in {APP}\nClose the game and viewer before updating."
+    opts = picker(prompt, COMPONENTS, "Continue" if ask else "Install")
     for key in COMPONENTS:
         setattr(args, key, key in opts)
     if not args.desktop:
         args.steam = False
+    if ask and (args.desktop or args.overlay):
+        return network_choice()
+    return None
+
+
+def configure_network(mode):
+    try:
+        subprocess.run([str(APP / "buddy"), "--network-mode", mode], check=True,
+                       capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError) as error:
+        detail = error.stderr.strip() if isinstance(error, subprocess.CalledProcessError) else str(error)
+        return ("Networking setup failed. Open Buddy → Settings → General → Networking "
+                f"to try again.\n{detail[-400:]}")
+    return "Networking · " + MODES[mode].split(" — ")[0]
 
 
 def setup(args, gui):
@@ -295,8 +346,7 @@ def setup(args, gui):
             dialog("--msgbox", msg)
         return
 
-    if gui:
-        choose(args)
+    mode = choose(args) if gui else None
     if not (args.overlay or args.desktop):
         raise ValueError("Select the desktop application or the overlay.")
     if args.desktop and ENTRY.exists() and ENTRY.read_bytes() != desktop():
@@ -350,6 +400,8 @@ def setup(args, gui):
         notes.append("Launch Ravenswatch normally in Steam. Buddy starts automatically.")
     elif args.overlay:
         notes.append("One manual step remains. Set the Ravenswatch launch command in Steam. Keep any custom options.")
+    if mode:
+        notes.append(configure_network(mode))
     print("\n".join(notes))
     if args.overlay:
         line = game_options()
