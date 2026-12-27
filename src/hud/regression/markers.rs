@@ -78,8 +78,23 @@ impl Markers {
                     let expected = self.pending.remove(&owner);
                     let label = match bits {
                         "big+,small+,display+,detected-" if expected.as_deref() == Some(asset) => {
-                            if asset == "Thieves_Stashes_Mirror_Room_Minimap_Marker" {
-                                *counts.entry("mirror_reveals").or_default() += 1;
+                            let room = match asset {
+                                "Thieves_Stashes_Mirror_Room_Minimap_Marker" => {
+                                    Some("mirror_reveals")
+                                }
+                                "Thieves_Stashes_Gold_Room_Minimap_Marker" => {
+                                    Some("gold_room_reveals")
+                                }
+                                "Thieves_Stashes_Combat_Room_Minimap_Marker" => {
+                                    Some("combat_room_reveals")
+                                }
+                                "Thieves_Stashes_Cursed_Room_Minimap_Marker" => {
+                                    Some("cursed_room_reveals")
+                                }
+                                _ => None,
+                            };
+                            if let Some(key) = room {
+                                *counts.entry(key).or_default() += 1;
                             }
                             "named_reveals"
                         }
@@ -125,5 +140,31 @@ fn display_needs_matching_owner_asset_and_generation() {
             counts.get("mirror_reveals").copied().unwrap_or_default(),
             expected
         );
+    }
+}
+
+#[test]
+fn room_types_require_a_complete_transition() {
+    for (room, key) in [
+        ("Gold", "gold_room_reveals"),
+        ("Combat", "combat_room_reveals"),
+        ("Cursed", "cursed_room_reveals"),
+    ] {
+        let asset = format!("Thieves_Stashes_{room}_Room_Minimap_Marker");
+        let mut state = Markers::default();
+        let mut counts = BTreeMap::new();
+        let events = format!(
+            "1:reveal:8:-:-:tracking:{asset}:big-,small-,display-,detected-:-:-|2:state:8:-:-:-:{asset}:big+,small+,display+,detected-:-:-"
+        );
+        for drops in [1, 0, 0] {
+            let row = serde_json::json!({"combat_run":1,"map_generation":1,"map_signals":events,"map_signal_drops":drops});
+            state.observe(row.as_object().unwrap(), &mut counts);
+            assert_eq!(
+                counts.get(key).copied().unwrap_or_default(),
+                usize::from(drops == 0)
+            );
+        }
+        assert_eq!(counts["named_reveals"], 1);
+        assert!(!counts.contains_key("mirror_reveals"));
     }
 }

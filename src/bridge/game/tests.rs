@@ -440,6 +440,33 @@ fn native_chest_invalidates_on_free_reroll_and_close() {
 }
 
 #[test]
+fn paid_chest_reroll_hides_old_cards_even_if_the_debit_appears_only_once() {
+    let mut g = reward_menu(2);
+    g.q(0x22000, 0x23000);
+    g.q(0x22008, 0x24000);
+    g.offer_item(0x23000, "Reduce_All_DS_Price");
+    g.offer_item(0x24000, "Dash_Gain_Charge");
+    g.offer_item(0x25000, "Reduce_Dash_CD");
+    let mut menus = menus::Menus::default();
+    let mut read = |g: &Fixture, stars: Option<u64>| {
+        let mut row = json!({"hero_name":"Pied Piper","hero_count":1,"game_session_size":1,
+            "level":2,"talent_count":1,"rerolls":stars,"skill_menu":0,"item_menu":1,"shop":0});
+        menus.observe(g, LOCAL, row.as_object_mut().unwrap());
+        row
+    };
+    read(&g, Some(2));
+    assert_eq!(read(&g, Some(2))["roll_index"], 1);
+    for balance in [Some(1), None, None, Some(2), Some(2)] {
+        assert!(read(&g, balance).get("stock_probe").is_none());
+    }
+    g.q(0x22000, 0x25000);
+    assert!(read(&g, Some(1)).get("stock_probe").is_none());
+    let replacement = read(&g, Some(1));
+    assert_eq!(replacement["roll_index"], 2);
+    assert_eq!(replacement["stock_probe"], "Reduce_Dash_CD|Dash_Gain_Charge");
+}
+
+#[test]
 fn native_sandman_uses_only_bound_viewers_and_agreeing_sold_flags() {
     let mut g = Fixture::new();
     g.0.resize(0x50000, 0);

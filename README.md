@@ -121,6 +121,8 @@ For offline diagnostics, `inspect --state file.json` accepts a single JSON snaps
 
 Run `ravenswatch-buddy regression <recordings-directory>` to inspect solo and co-op menus. Each entry under `menus` reports the opening time and milliseconds until confirmed contents. A null delay means the recording has no confirmed contents for that opening. New captures distinguish searching, retrying, unverified data and waiting for a matching second sample. The timings measure Bridge recognition. They exclude rendering time. Starting menus wait for the actual cards, and local co-op picks require matching inventory or talent changes.
 
+Use `ravenswatch-buddy regression --summary` to scan local and paired recordings together. For older recordings with map events, the room counts under `marker_events` require a matching hidden-to-visible transition for the same marker on the same map. Missing counts do not establish that a room was absent. The current Bridge does not record live map markers.
+
 ## Build from source
 
 Use stable Rust, Python 3 and a C compiler. Run `bash package.sh` on x86-64 Linux or `bash package.sh --macos` on macOS with Xcode command line tools. The Mac build installs pinned DMG tools in a Python virtual environment under `target/`.
