@@ -1,4 +1,4 @@
-use super::{companion, compose};
+use super::{Capture, companion, compose};
 use crate::Result;
 use image::RgbaImage;
 use rustix::fs::inotify::{self, CreateFlags, ReadFlags, WatchFlags};
@@ -82,11 +82,11 @@ impl Watcher {
                     frame: (hud, pos),
                 } in rx
                 {
-                    let result = std::fs::create_dir_all(output.parent().unwrap())
-                        .map_err(Into::into)
-                        .and_then(|_| compose(&source, &output, &hud, pos, size));
-                    match result {
-                        Ok(()) => eprintln!("Buddy screenshot saved to {}", output.display()),
+                    match compose(&source, &output, &hud, pos, size) {
+                        Ok(Capture::AlreadyVisible) => {}
+                        Ok(Capture::Saved) => {
+                            eprintln!("Buddy screenshot saved to {}", output.display())
+                        }
                         Err(e) => eprintln!("Buddy screenshot skipped: {e}"),
                     }
                 }
@@ -128,7 +128,7 @@ impl Watcher {
                 self.pending.remove(&source)
             };
             if frame.is_some() {
-                crate::bookmarks::SHOT.store(true,std::sync::atomic::Ordering::Relaxed);
+                crate::bookmarks::SHOT.store(true, std::sync::atomic::Ordering::Relaxed);
             }
             if let Some(frame) = frame
                 && self
@@ -165,11 +165,21 @@ fn steam_write_keeps_initial_panel_and_ignores_old_shots() {
         .unwrap();
     drop(file);
     watcher.poll((0, 0));
+    assert!(crate::bookmarks::screenshot());
     let out = companion(&dir, name).unwrap();
     watcher.pixels = Some(RgbaImage::from_pixel(8, 8, white).into());
+    let captured = "2071280_20261217000003_1.png";
+    RgbaImage::from_pixel(32, 32, white)
+        .save(dir.join(captured))
+        .unwrap();
+    watcher.poll((0, 0));
+    assert!(crate::bookmarks::screenshot());
+    assert!(!crate::bookmarks::screenshot());
+    // A later queued save acts as a barrier for the skipped screenshot.
     let moved = "2071280_20261217000002_1.jpg";
     fs::rename(old, dir.join(moved)).unwrap();
     watcher.poll((0, 0));
+    assert!(crate::bookmarks::screenshot());
     drop(watcher);
     for _ in 0..100 {
         if super::read(&companion(&dir, moved).unwrap()).is_ok() {
@@ -179,6 +189,8 @@ fn steam_write_keeps_initial_panel_and_ignores_old_shots() {
     }
     assert!(super::read(&companion(&dir, moved).unwrap()).is_ok());
     assert_eq!(*super::read(&out).unwrap().get_pixel(4, 4), white);
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 4);
+    assert!(!companion(&dir, captured).unwrap().exists());
+    assert!(dir.join(captured).is_file());
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 5);
     fs::remove_dir_all(dir).unwrap();
 }

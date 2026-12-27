@@ -24,35 +24,50 @@ fn read(path: &Path) -> Result<RgbaImage> {
     Ok(reader.decode()?.into_rgba8())
 }
 
-// Steam can capture after the Vulkan layer. Test opaque lettering rather
-// than the translucent panel, whose colour depends on the game behind it.
+// Compare opaque lettering directly. At reduced opacity, check the contrast
+// of glyph edges against the panel because the background changes their RGB.
 fn already_visible(game: &RgbaImage, hud: &RgbaImage, pos: (i32, i32)) -> bool {
     let (mut sampled, mut matching) = (0u64, 0u64);
+    let (mut edges, mut aligned) = (0u64, 0u64);
+    let brightness = |p: &image::Rgba<u8>| i32::from(p[0]) + i32::from(p[1]) + i32::from(p[2]);
     for (x, y, px) in hud.enumerate_pixels() {
-        if px[3] < 250 || px[0].max(px[1]).max(px[2]) < 160 {
+        if px[3] < 48 || px[0].max(px[1]).max(px[2]) < 160 {
             continue;
         }
-        let (Some(x), Some(y)) = (x.checked_add_signed(pos.0), y.checked_add_signed(pos.1)) else {
+        let (Some(gx), Some(gy)) = (x.checked_add_signed(pos.0), y.checked_add_signed(pos.1))
+        else {
             continue;
         };
-        let Some(actual) = game.get_pixel_checked(x, y) else {
+        let Some(actual) = game.get_pixel_checked(gx, gy) else {
             continue;
         };
-        sampled += 1;
-        if (0..3).all(|c| actual[c].abs_diff(px[c]) <= 10) {
-            matching += 1
+        if px[3] >= 250 {
+            sampled += 1;
+            if (0..3).all(|c| actual[c].abs_diff(px[c]) <= 10) {
+                matching += 1;
+            }
+        } else if let Some(neighbor) = hud.get_pixel_checked(x + 2, y)
+            && neighbor[3] >= px[3] / 2
+            && brightness(px) - brightness(neighbor) >= 300
+            && let Some(background) = game.get_pixel_checked(gx + 2, gy)
+        {
+            edges += 1;
+            if brightness(actual) - brightness(background) >= i32::from(px[3]) / 2 {
+                aligned += 1;
+            }
         }
     }
-    sampled >= 64 && matching * 10 >= sampled * 9
+    if sampled >= 64 {
+        matching * 10 >= sampled * 9
+    } else {
+        edges >= 64 && aligned * 5 >= edges * 4
+    }
 }
 
-fn save(mut game: RgbaImage, hud: &RgbaImage, pos: (i32, i32), output: &Path) -> Result<()> {
+fn save(game: RgbaImage, output: &Path) -> Result<()> {
     let format = ImageFormat::from_path(output)?;
     if !matches!(format, ImageFormat::Png | ImageFormat::Jpeg) {
         return Err("Choose a PNG or JPEG output".into());
-    }
-    if !already_visible(&game, hud, pos) {
-        imageops::overlay(&mut game, hud, pos.0.into(), pos.1.into());
     }
     // Floating-point alpha blending can round an opaque screenshot down to 254.
     let game = image::DynamicImage::ImageRgba8(game).into_rgb8();
@@ -99,7 +114,7 @@ pub(crate) fn render(
     at: Option<[u16; 2]>,
 ) -> Result<()> {
     let panel = Panel::from(snapshot).ok_or("Screenshot requires a fresh snapshot")?;
-    let game = read(source)?;
+    let mut game = read(source)?;
     let (width, height) = (game.width() as u16, game.height() as u16);
     if width < 640 || height < 360 {
         return Err("Screenshot too small".into());
@@ -118,7 +133,11 @@ pub(crate) fn render(
     if pos.0 as u32 + hud.width() > game.width() || pos.1 as u32 + hud.height() > game.height() {
         return Err("Panel would extend beyond the screenshot".into());
     }
-    save(game, &hud, pos, output)
+    // An explicit CLI export always produces the requested file.
+    if !already_visible(&game, &hud, pos) {
+        imageops::overlay(&mut game, &hud, pos.0.into(), pos.1.into());
+    }
+    save(game, output)
 }
 
 #[cfg(any(test, target_os = "linux"))]
@@ -151,41 +170,55 @@ fn companion(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
 }
 
 #[cfg(any(test, target_os = "linux"))]
+#[derive(Debug, PartialEq, Eq)]
+enum Capture {
+    AlreadyVisible,
+    Saved,
+}
+
+#[cfg(any(test, target_os = "linux"))]
 fn compose(
     source: &Path,
     output: &Path,
     hud: &RgbaImage,
     pos: (i32, i32),
     size: (u16, u16),
-) -> Result<()> {
+) -> Result<Capture> {
     if !source.symlink_metadata()?.is_file() {
         return Err("Expected a regular screenshot".into());
     }
-    let game = read(source)?;
+    let mut game = read(source)?;
     let (w, h) = (u32::from(size.0), u32::from(size.1));
     // Steam can pad a Gamescope capture by two scanlines (3840×2162).
-    if game.dimensions() == (w, h)
-        || (game.width() == w && h >= 360 && (h..=h + 2).contains(&game.height()))
-    {
-        return save(game, hud, pos, output);
+    let native = game.width() == w
+        && (game.height() == h || (h >= 360 && (h..=h + 2).contains(&game.height())));
+    let scaled;
+    let (hud, pos) = if native {
+        (hud, pos)
+    } else {
+        if game.width() * h != game.height() * w || w == 0 || h == 0 {
+            return Err("Screenshot and HUD aspect ratios differ".into());
+        }
+        let scale = game.width() as f32 / w as f32;
+        let adjust = |v: f32| (v * scale).round();
+        scaled = imageops::resize(
+            hud,
+            adjust(hud.width() as f32) as u32,
+            adjust(hud.height() as f32) as u32,
+            imageops::FilterType::Triangle,
+        );
+        (
+            &scaled,
+            (adjust(pos.0 as f32) as i32, adjust(pos.1 as f32) as i32),
+        )
+    };
+    if already_visible(&game, hud, pos) {
+        return Ok(Capture::AlreadyVisible);
     }
-    if game.width() * h != game.height() * w || w == 0 || h == 0 {
-        return Err("Screenshot and HUD aspect ratios differ".into());
-    }
-    let scale = game.width() as f32 / w as f32;
-    let adjust = |v: f32| (v * scale).round();
-    let scaled = imageops::resize(
-        hud,
-        adjust(hud.width() as f32) as u32,
-        adjust(hud.height() as f32) as u32,
-        imageops::FilterType::Triangle,
-    );
-    save(
-        game,
-        &scaled,
-        (adjust(pos.0 as f32) as i32, adjust(pos.1 as f32) as i32),
-        output,
-    )
+    imageops::overlay(&mut game, hud, pos.0.into(), pos.1.into());
+    std::fs::create_dir_all(output.parent().ok_or("Missing screenshot directory")?)?;
+    save(game, output)?;
+    Ok(Capture::Saved)
 }
 
 #[cfg(test)]
@@ -204,6 +237,43 @@ mod tests {
         imageops::overlay(&mut game, &hud, 8, 8);
         assert!(already_visible(&game, &hud, (8, 8)));
         assert!(!already_visible(&game, &hud, (20, 20)));
+    }
+
+    #[test]
+    fn captured_hud_skips_companion_even_with_opacity_padding_or_scaling() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("original.png");
+        let output = dir.path().join("Buddy/copy.png");
+        for (opacity, width, height) in [
+            (255, 640, 360),
+            (255, 640, 362),
+            (255, 1280, 720),
+            (128, 640, 360),
+            (51, 640, 360),
+        ] {
+            let hud = RgbaImage::from_fn(48, 36, |x, y| {
+                if x % 8 < 4 && y % 8 < 6 {
+                    Rgba([245, 220, 140, opacity])
+                } else {
+                    Rgba([40, 35, 29, (u16::from(opacity) * 4 / 5) as u8])
+                }
+            });
+            let background = RgbaImage::from_pixel(width, height, Rgba([62, 94, 120, 255]));
+            background.save(&source).unwrap();
+            let size = (640, 360);
+            assert_eq!(
+                compose(&source, &output, &hud, (42, 12), size).unwrap(),
+                Capture::Saved
+            );
+            let captured = std::fs::read(&output).unwrap();
+            std::fs::rename(&output, &source).unwrap();
+            assert_eq!(
+                compose(&source, &output, &hud, (42, 12), size).unwrap(),
+                Capture::AlreadyVisible
+            );
+            assert!(!output.exists());
+            assert_eq!(std::fs::read(&source).unwrap(), captured);
+        }
     }
 
     #[test]

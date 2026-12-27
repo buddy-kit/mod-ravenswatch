@@ -550,11 +550,11 @@ const HELP: [(&str, &str); 9] = [
     ),
     (
         "Screenshot copies",
-        "Keep Steam’s original and save a copy with Buddy. Requires the overlay and Steam PNG copies. Auto uses your configured folder. On falls back to ~/.screenshots.",
+        "Save a copy only if Steam missed the overlay. Requires Steam PNG copies. Auto uses your configured folder. On falls back to ~/.screenshots.",
     ),
     (
         "Renderer",
-        "Automatic chooses the native overlay. Vulkan draws in the game and falls back to native if unavailable.",
+        "Vulkan draws in the game and falls back to the native overlay. Automatic uses the native overlay.",
     ),
     ("Opacity", "Adjust the visibility of the overlay."),
     (
