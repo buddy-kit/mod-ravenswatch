@@ -24,12 +24,36 @@ fn read(path: &Path) -> Result<RgbaImage> {
     Ok(reader.decode()?.into_rgba8())
 }
 
+// Steam can capture after the Vulkan layer. Test opaque lettering rather
+// than the translucent panel, whose colour depends on the game behind it.
+fn already_visible(game: &RgbaImage, hud: &RgbaImage, pos: (i32, i32)) -> bool {
+    let (mut sampled, mut matching) = (0u64, 0u64);
+    for (x, y, px) in hud.enumerate_pixels() {
+        if px[3] < 250 || px[0].max(px[1]).max(px[2]) < 160 {
+            continue;
+        }
+        let (Some(x), Some(y)) = (x.checked_add_signed(pos.0), y.checked_add_signed(pos.1)) else {
+            continue;
+        };
+        let Some(actual) = game.get_pixel_checked(x, y) else {
+            continue;
+        };
+        sampled += 1;
+        if (0..3).all(|c| actual[c].abs_diff(px[c]) <= 10) {
+            matching += 1
+        }
+    }
+    sampled >= 64 && matching * 10 >= sampled * 9
+}
+
 fn save(mut game: RgbaImage, hud: &RgbaImage, pos: (i32, i32), output: &Path) -> Result<()> {
     let format = ImageFormat::from_path(output)?;
     if !matches!(format, ImageFormat::Png | ImageFormat::Jpeg) {
         return Err("Choose a PNG or JPEG output".into());
     }
-    imageops::overlay(&mut game, hud, pos.0.into(), pos.1.into());
+    if !already_visible(&game, hud, pos) {
+        imageops::overlay(&mut game, hud, pos.0.into(), pos.1.into());
+    }
     // Floating-point alpha blending can round an opaque screenshot down to 254.
     let game = image::DynamicImage::ImageRgba8(game).into_rgb8();
     let encode = |file: File| -> Result<()> {
@@ -168,6 +192,19 @@ fn compose(
 mod tests {
     use super::*;
     use image::Rgba;
+
+    #[test]
+    fn captured_overlay_is_not_blended_twice() {
+        let mut game = RgbaImage::from_pixel(50, 50, Rgba([40, 40, 40, 255]));
+        let mut hud = RgbaImage::from_pixel(24, 24, Rgba([80, 80, 80, 180]));
+        for i in 0..100 {
+            hud.put_pixel(i % 10, i / 10, Rgba([245, 220, 140, 255]));
+        }
+        assert!(!already_visible(&game, &hud, (8, 8)));
+        imageops::overlay(&mut game, &hud, 8, 8);
+        assert!(already_visible(&game, &hud, (8, 8)));
+        assert!(!already_visible(&game, &hud, (20, 20)));
+    }
 
     #[test]
     fn only_steam_screenshots_for_ravenswatch() {
