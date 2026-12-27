@@ -21,8 +21,11 @@ use super::{
     App, Request, Tab,
     input::Input,
     review::{self, Kind, Run, clock, hero, num, text},
-    source::{ALL_DEVICES, Source},
 };
+#[cfg(any(test, all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
+use super::source::Source;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+use super::source::ALL_DEVICES;
 use crate::{coach::Row, combat, items};
 use eframe::egui::{Frame, *};
 use serde_json::Value;
@@ -1012,8 +1015,9 @@ fn setting_index(current: usize, last: usize, input: &Input) -> usize {
     }
 }
 
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 #[test]
-fn settings_cards_share_one_column_at_handheld_and_wide_sizes() {
+fn connections_cards_never_overlap_at_handheld_and_wide_sizes() {
     use eframe::egui;
     let tmp = crate::library::tests::Temp::new();
     let ctx = egui::Context::default();
@@ -1052,16 +1056,18 @@ fn settings_cards_share_one_column_at_handheld_and_wide_sizes() {
                 _ => None,
             })
             .collect();
-        let data = cards.last().unwrap();
-        assert!((cards[0].left() - data.left()).abs() < 1., "{cards:?}");
-        assert!(
-            (cards.iter().map(|r| r.right()).fold(0., f32::max) - data.right()).abs() < 1.,
-            "{cards:?}"
-        );
-        assert!(
-            data.width() <= 1041. && (data.center().x - width / 2.).abs() < 1.,
-            "{cards:?}"
-        );
+        assert_eq!(cards.len(), 3, "{cards:?}");
+        let bounds = cards.iter().copied().reduce(Rect::union).unwrap();
+        assert!(bounds.width() <= 1041. && (bounds.center().x - width / 2.).abs() < 1., "{cards:?}");
+        for (i, card) in cards.iter().enumerate() {
+            assert!(cards[..i].iter().all(|other| !card.intersects(*other)), "{cards:?}");
+        }
+        if bounds.width() >= 690. {
+            assert_eq!(cards[0].top(), cards[2].top());
+            assert_eq!(cards[0].right(), cards[1].right());
+        } else {
+            assert!(cards.iter().all(|r| r.left() == bounds.left()));
+        }
     }
 }
 
@@ -1314,6 +1320,7 @@ impl App {
         }
     }
 
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
     fn libraries(&self) -> Vec<(String, String, bool)> {
         let mut rows = vec![("All Devices".into(), ALL_DEVICES.into(), self.src.combined())];
         if !cfg!(target_os = "macos") {

@@ -30,6 +30,15 @@ pub(super) struct Perspective {
 fn label(s: &str) -> bool {
     !s.trim().is_empty() && s.len() <= 96 && !s.chars().any(char::is_control)
 }
+pub(super) fn damage(row: &Row) -> Option<u64> {
+    let totals = combat::damage_totals(row);
+    totals
+        .verified
+        .or_else(|| (totals.combined > 0.).then_some(totals.combined))
+        .or_else(|| row.get("damage")?.as_f64().filter(|n| *n >= 0.))
+        .map(|n| n as u64)
+}
+
 impl Perspective {
     fn valid(&self) -> bool {
         label(&self.hero)
@@ -40,6 +49,18 @@ impl Perspective {
             && self.objects.len() <= 64
             && self.objects.iter().all(|(s, _)| label(s))
     }
+    pub(super) fn coop(run: &Run) -> bool {
+        run.save.is_none()
+            && run.frames.iter().rev().any(|f| {
+                f.row(0).is_some_and(|r| {
+                    matches!(
+                        num(r, "game_session_size").or_else(|| num(r, "reported_players")),
+                        Some(2..=4)
+                    )
+                })
+            })
+    }
+
     pub fn from_run(run: &Run, archive: bool) -> Option<Self> {
         if run.save.is_some() || run.archived != archive || run.frames.is_empty() {
             return None;
@@ -48,14 +69,7 @@ impl Perspective {
         let last = run.at(end);
         let row = last.row(0)?;
         // An ally label or a transient extra actor alone cannot authorize an export.
-        if !run.frames.iter().rev().any(|f| {
-            f.row(0).is_some_and(|r| {
-                matches!(
-                    num(r, "game_session_size").or_else(|| num(r, "reported_players")),
-                    Some(2..=4)
-                )
-            })
-        }) {
+        if !Self::coop(run) {
             return None;
         }
         let mut samples = vec![];
@@ -80,11 +94,7 @@ impl Perspective {
                 level: num(r, "level"),
                 chapter: num(r, "chapter"),
                 hp: num(r, "hp"),
-                damage: r
-                    .get("damage")
-                    .and_then(Value::as_f64)
-                    .filter(|n| *n >= 0.)
-                    .map(|n| n.round() as u64),
+                damage: damage(r),
             });
         }
         let p = Self {
@@ -486,6 +496,13 @@ mod tests {
         std::fs::write(dir.recordings().join("clock.jsonl"), data).unwrap();
         (*review::Index::default().scan(&dir.0).unwrap().remove(0)).clone()
     }
+    #[test]
+    fn compared_damage_uses_the_same_breakdown_as_history() {
+        let row = serde_json::json!({"dealt_attack":35.5,"dealt_power":10.});
+        assert_eq!(damage(row.as_object().unwrap()), Some(45));
+        assert_eq!(damage(&Row::new()), None);
+    }
+
     #[test]
     fn only_selected_coop_stats_cross_the_boundary() {
         let mut r = run(1);

@@ -312,6 +312,7 @@ pub struct App {
     search: String,
     local_device_name: String,
     device_names: std::collections::BTreeMap<String, String>,
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
     sources: Vec<String>,
     #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
     picker: Option<String>,
@@ -377,6 +378,7 @@ impl App {
             device_names: crate::peers::labels(),
             #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
             device_names: Default::default(),
+            #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
             sources: Vec::new(),
             #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
             picker: None,

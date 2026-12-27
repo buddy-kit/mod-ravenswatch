@@ -155,7 +155,7 @@ impl App {
         let run = self
             .records
             .iter()
-            .find(|r| self.matches(r) && r.save.is_none())
+            .find(|r| self.matches(r) && Perspective::coop(r))
             .cloned();
         let f = &mut self.friends;
         let pick = self.setting;
@@ -185,9 +185,8 @@ impl App {
                 } else {
                     ui.label(small("Select a co-op run in Run History."));
                 }
-                ui.label(small(
-                    "Only share the selected run with someone who played it with you.",
-                ));
+                section(ui, "Share this run", None);
+                ui.label(small("Only share with a teammate who played this run."));
                 let live = f.publishing.contains_key(&id);
                 let replay = f.offers.contains_key(&id) || f.at_finish.contains_key(&id);
                 if input.row != 0 || input.step != 0 {
@@ -242,6 +241,7 @@ impl App {
                         }
                     }
                 }
+                section(ui, "Receive from friend", None);
                 for (i, (label, on)) in [
                     ("Receive live stats", c.receive_live),
                     ("Keep latest replay summary", c.receive_replay),
@@ -262,6 +262,9 @@ impl App {
                             contact.live = None;
                         } else {
                             contact.receive_replay = !on;
+                            if on {
+                                contact.replay = None;
+                            }
                         }
                         f.save();
                     }
@@ -291,6 +294,9 @@ impl App {
                 }
                 if f.at_finish.contains_key(&id) {
                     ui.label(small("Summary queued · Keep Buddy open."));
+                }
+                if c.receive_live && c.live.is_none() {
+                    ui.label(small("Waiting for live stats…"));
                 }
                 if let Some((_, p)) = &c.live {
                     compare(ui, "Live stats", p, run.as_deref());
@@ -375,6 +381,7 @@ impl App {
 }
 fn compare(ui: &mut Ui, label: &str, p: &Perspective, run: Option<&Run>) {
     let Some(s) = p.samples.last() else { return };
+    let run = run.filter(|r| !r.frames.is_empty());
     if p.samples.len() > 1 {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.), Sense::hover());
         let points = p
@@ -382,16 +389,46 @@ fn compare(ui: &mut Ui, label: &str, p: &Perspective, run: Option<&Run>) {
             .iter()
             .filter_map(|s| s.damage.map(|v| (s.ms, v)))
             .collect::<Vec<_>>();
-        let peak = points.iter().map(|(_, n)| *n).max().unwrap_or(0).max(1);
-        for pair in points.windows(2) {
-            let xy = |(ms, n): (u64, u64)| {
-                pos2(
-                    rect.left() + rect.width() * (ms as f32 / s.ms.max(1) as f32),
-                    rect.bottom() - rect.height() * (n as f32 / peak as f32),
-                )
-            };
-            ui.painter()
-                .line_segment([xy(pair[0]), xy(pair[1])], Stroke::new(1.5_f32, MINT));
+        let local = run
+            .map(|r| {
+                p.samples
+                    .iter()
+                    .filter(|s| s.ms <= r.end())
+                    .filter_map(|s| {
+                        let frame = r.at(s.ms);
+                        if frame.gap {
+                            return None;
+                        }
+                        Some((s.ms, friends::damage(frame.row(0)?)?))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let peak = points
+            .iter()
+            .chain(&local)
+            .map(|(_, n)| *n)
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        let xy = |(ms, n): (u64, u64)| {
+            pos2(
+                rect.left() + rect.width() * (ms as f32 / s.ms.max(1) as f32),
+                rect.bottom() - rect.height() * (n as f32 / peak as f32),
+            )
+        };
+        for (samples, color) in [(&points, MINT), (&local, GOLD)] {
+            for pair in samples.windows(2) {
+                ui.painter()
+                    .line_segment([xy(pair[0]), xy(pair[1])], Stroke::new(1.5_f32, color));
+            }
+        }
+        if !local.is_empty() {
+            ui.horizontal(|ui| {
+                ui.label(small("Friend").color(MINT));
+                ui.label(small("Selected run").color(GOLD));
+                ui.label(small("Damage by elapsed time"));
+            });
         }
     }
     ui.add_space(8.);
@@ -403,14 +440,14 @@ fn compare(ui: &mut Ui, label: &str, p: &Perspective, run: Option<&Run>) {
         metric(s.hp),
         metric(s.damage)
     )));
-    if let Some(run) = run.filter(|r| !r.frames.is_empty()) {
+    if let Some(run) = run {
         let frame = run.at(s.ms.min(run.end()));
         if let Some(row) = frame.row(0) {
             ui.label(small(format!(
                 "Selected · {} at {}   Damage {}",
                 hero(row),
                 clock(frame.ms),
-                metric(num(row, "damage"))
+                metric(friends::damage(row))
             )));
         }
     }
