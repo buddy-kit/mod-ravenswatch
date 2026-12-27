@@ -103,7 +103,6 @@ fn reply(peer: &str, data: &[u8]) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&response)?)
 }
 
-#[cfg(target_os = "macos")]
 pub(crate) fn fetch(id: &str, change: Option<(Preferences, Preferences)>) -> Result<Response> {
     let request = change.map_or(Request::Read, |(expected, value)| Request::Apply {
         expected,
@@ -158,6 +157,7 @@ fn edits_require_permission_and_current_values() -> Result<()> {
 pub(crate) struct Profile {
     pub device: Device,
     pub writable: Option<bool>,
+    pub backup: Option<bool>,
 }
 
 pub(crate) async fn profile(id: &str) -> Option<Profile> {
@@ -165,10 +165,14 @@ pub(crate) async fn profile(id: &str) -> Option<Profile> {
     let bytes = SERVICE.request(&peer, id, br#""Read""#).await.ok()?;
     match serde_json::from_slice(&bytes) {
         Ok(Response::Current {
-            device, writable, ..
+            device,
+            writable,
+            settings,
+            ..
         }) => Some(Profile {
             device,
             writable: Some(writable),
+            backup: Some(settings.backup_saves),
         }),
         Ok(Response::Viewer) => {
             let device = SERVICE
@@ -180,6 +184,7 @@ pub(crate) async fn profile(id: &str) -> Option<Profile> {
             Some(Profile {
                 device,
                 writable: None,
+                backup: None,
             })
         }
         _ => Some(Profile::default()),

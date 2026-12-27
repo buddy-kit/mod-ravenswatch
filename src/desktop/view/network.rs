@@ -1,5 +1,6 @@
 pub(super) mod friends;
 mod roster;
+mod backup;
 use roster::Entry;
 use super::*;
 use buddy_net::invites::{self, Published};
@@ -9,6 +10,7 @@ use std::{collections::BTreeSet, thread::JoinHandle, time::Duration};
 #[derive(Default)]
 pub(in crate::desktop) struct Network {
     entry:Entry,
+    backup: backup::Backup,
     loaded: bool,
     trusted: BTreeSet<String>,
     readers: BTreeSet<String>,
@@ -53,6 +55,17 @@ impl Network {
     fn devices(&self) -> BTreeSet<&String> {
         self.readers.iter().chain(&self.following).chain(&self.trusted).collect()
     }
+    pub(super) fn reset_page(&mut self) {
+        let backup=std::mem::take(&mut self.backup);
+        *self=Self{backup,..Default::default()};
+    }
+    fn has_backup(&self) -> bool {
+        match &self.entry {
+            Entry::Local => !cfg!(target_os="macos"),
+            Entry::Device(id) => self.confirmed.contains(id),
+            _=>false,
+        }
+    }
     pub(super) fn rows(&self) -> usize {
         if self.incoming.is_some() {
             return 2;
@@ -64,7 +77,7 @@ impl Network {
             Entry::AddFriend=>return 4,
             Entry::Friend(_)=>return 5,
         };
-        actions+if self.editing {3}else{0}
+        actions+usize::from(self.has_backup())+if self.editing {3}else{0}
     }
     fn reset_target(&mut self) {
         self.editing = false;
@@ -324,7 +337,7 @@ impl App {
                         let key = format!("edit-{id}");
                         let confirm_edit = net.confirm.as_ref() == Some(&key);
                         let enabled = net.editors.contains(id);
-                        let label = if enabled { "Revoke edits" } else if confirm_edit { "Confirm edits" } else { "Allow edits" };
+                        let label = if enabled { "Revoke remote edits" } else if confirm_edit { "Confirm remote edits" } else { "Allow remote edits" };
                         if action(ui, input, selected == idx + 1, label) {
                             if !net.confirmed.contains(id) {
                                 net.message = "Finish pairing first.".into();
@@ -373,6 +386,12 @@ impl App {
                 net.entry=Entry::AddDevice;
                 self.setting=start+3;
                 return;
+            }
+            if net.has_backup(){
+                ui.add_space(6.);
+                let applying = self.editor.busy && self.editor.saved.is_some_and(|s| s != self.editor.draft);
+                net.backup_row(ui,input,selected==idx,&self.friends,applying);
+                idx+=1;
             }
             let begin_edit = edit.is_some();
             if let Some((id, name)) = edit {

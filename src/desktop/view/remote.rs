@@ -26,13 +26,13 @@ impl App {
         if peers.is_empty() {
             self.editor = Default::default();
             self.editor.read_only = true;
-            self.setting = setting_index(self.setting.min(4), 4, input);
+            self.setting = setting_index(self.setting.min(7), 8, input);
             ui.label(small(if self.network.paired.is_empty() {
-                "Pair a gaming device in Connections to see its overlay and backup settings."
+                "Pair a gaming device in Connections to see its overlay and retention settings."
             } else {
                 "Waiting for a paired gaming device. Keep Buddy open on both devices."
             }));
-            self.bridge_panel(ui, input, 9);
+            self.bridge_panel(ui, input, 8);
             return;
         }
         let current = self

@@ -25,6 +25,14 @@ impl Source {
             return Err("Select this device first".into());
         }
         let dir = &crate::paths::current()?.config;
+        #[cfg(feature = "buddy-plugin-ui")]
+        let change = match change {
+            Some(value) => Some(Preferences {
+                backup_saves: Preferences::read(dir)?.backup_saves,
+                ..value
+            }),
+            None => None,
+        };
         if let Some(value) = change {
             value.write(dir)?
         }
@@ -162,10 +170,10 @@ impl Source {
 impl Editor {
     pub fn remote_rows(&self) -> usize {
         match (self.screenshots, self.overlay_controls) {
-            (true, true) => 9,
-            (false, true) => 7,
-            (true, false) => 5,
-            (false, false) => 4,
+            (true, true) => 8,
+            (false, true) => 6,
+            (true, false) => 4,
+            (false, false) => 3,
         }
     }
 }
