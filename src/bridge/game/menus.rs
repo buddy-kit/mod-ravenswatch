@@ -781,7 +781,9 @@ struct Roll {
 
 impl Roll {
     fn observe_balance(&mut self, stars: Option<u64>) {
-        if self.hand.is_some() && let Some(balance) = stars {
+        if self.hand.is_some()
+            && let Some(balance) = stars
+        {
             if self.stars.is_some_and(|before| balance < before) {
                 self.awaiting_replacement = true;
             } else if !self.awaiting_replacement {
@@ -829,6 +831,27 @@ fn a_debit_blocks_old_cards_until_a_replacement_is_confirmed() {
         assert_eq!(row["roll_stars_before"], 3);
         assert_eq!(row["roll_stars_after"], 1);
     }
+}
+
+#[test]
+fn debit_between_confirmations_survives_missing_or_stale_balances() {
+    let mut roll = Roll::default();
+    let mut hand = Row::new();
+    hand.insert("offer_1".into(), "A".into());
+    assert!(roll.publish(&hand, None, &mut Row::new()));
+    assert!(roll.publish(&hand, Some(2), &mut Row::new()));
+    roll.observe_balance(Some(1));
+    for balance in [None, Some(2), Some(1)] {
+        assert!(!roll.publish(&hand, balance, &mut Row::new()));
+    }
+    hand.insert("offer_1".into(), "B".into());
+    let mut row = Row::new();
+    assert!(roll.publish(&hand, Some(1), &mut row));
+    assert_eq!(row["roll_stars_before"], 2);
+    assert_eq!(row["roll_stars_after"], 1);
+    hand.insert("offer_1".into(), "C".into());
+    assert!(roll.publish(&hand, Some(1), &mut row));
+    assert_eq!(row["roll_index"], 3);
 }
 
 #[test]
