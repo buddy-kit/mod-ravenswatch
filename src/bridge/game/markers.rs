@@ -33,7 +33,7 @@ struct Observation {
     state_words: BTreeMap<&'static str, u32>,
 }
 
-fn position(g: &impl Image, entity: u64) -> Option<[i32; 3]> {
+pub(super) fn position(g: &impl Image, entity: u64) -> Option<[i32; 3]> {
     let bytes = g.bytes::<12>(entity + 0x2e0)?;
     let mut xyz = [0; 3];
     for (coord, chunk) in xyz.iter_mut().zip(bytes.as_chunks::<4>().0) {
@@ -340,7 +340,11 @@ impl Probe {
                 .is_none_or(|(t, _)| now.duration_since(t) >= Duration::from_secs(1)))
             && let Some(xyz) = local_position(g, hero)
         {
-            if event || self.last_position.is_none_or(|(_, last)| last != xyz) {
+            // Remote heroes can move while the local player stands still.
+            if event
+                || row.contains_key("party_rows")
+                || self.last_position.is_none_or(|(_, last)| last != xyz)
+            {
                 row.insert("marker_hero_xyz".into(), xyz.into());
             }
             self.last_position = Some((now, xyz));

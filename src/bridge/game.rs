@@ -420,6 +420,9 @@ impl Reader {
                 // Capture the interaction point even if the player pauses between movement samples.
                 row.insert("marker_hero_xyz".into(), xyz.into());
             }
+            if row.contains_key("marker_hero_xyz") && row.contains_key("party_rows") {
+                self.allies.positions(game, hero, row);
+            }
             if self.menus.needs_roster()
                 && row.get("skill_menu") == Some(&1.into())
                 && row.get("item_menu") == Some(&0.into())

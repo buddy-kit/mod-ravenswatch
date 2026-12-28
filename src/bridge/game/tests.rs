@@ -1700,3 +1700,49 @@ fn gameplay_scan_primes_later_dialogue_without_publishing_a_menu() {
     assert_eq!(confirmed["selection_context"], "Refugee_Scenario_Old_Man_4");
     assert!(poll().get("menu_search_blocks").is_none());
 }
+
+#[test]
+fn ally_map_sample_requires_the_same_session_and_epoch_even_without_score() {
+    let mut g = coop_fixture();
+    let mut tracker = allies::Tracker::default();
+    let mut row = json!({"game_session_size":2,"hero_count":2,"marker_hero_xyz":[1,2,3]});
+    for _ in 0..2 {
+        tracker.observe(&g, LOCAL, row.as_object_mut().unwrap());
+    }
+    let sample = |g: &Fixture, mut r: serde_json::Value| {
+        tracker.positions(g, LOCAL, r.as_object_mut().unwrap());
+        assert_eq!(r["marker_hero_xyz"], json!([1, 2, 3]));
+        assert!(r["party_rows"][1].get("damage").is_none());
+        r["party_rows"][1].get("marker_hero_xyz").cloned()
+    };
+    g.f(0x232e0, -9.8);
+    g.f(0x232e4, 12.);
+    g.f(0x232e8, 24.);
+    assert_eq!(sample(&g, row.clone()), Some(json!([-10, 12, 24])));
+    let mut stale = row.clone();
+    stale["party_rows"][1]["epoch"] = json!(999);
+    assert_eq!(sample(&g, stale), None);
+    g.f(0x232e8, f32::NAN);
+    assert_eq!(sample(&g, row.clone()), None);
+    g.f(0x232e8, 24.);
+    g.q(0x21dd0, 0);
+    assert_eq!(sample(&g, row), None);
+}
+
+#[test]
+fn stationary_local_hero_still_provides_a_clock_for_other_players() {
+    let g = coop_fixture();
+    let mut probe = markers::Probe::default();
+    let now = std::time::Instant::now();
+    for ms in [0, 500, 1000] {
+        let mut row = json!({"party_rows":[{},{"slot":1}]});
+        probe.observe(
+            &g,
+            LOCAL,
+            row.as_object_mut().unwrap(),
+            now + std::time::Duration::from_millis(ms),
+            &mut Default::default(),
+        );
+        assert_eq!(row.get("marker_hero_xyz").is_some(), ms != 500);
+    }
+}
