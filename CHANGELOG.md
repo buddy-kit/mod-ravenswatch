@@ -18,6 +18,7 @@
 
 ### Changed
 
+- **Desktop** — The plugin description now highlights run history, on-device build recommendations and save backups.
 - **In-game** — New Linux and SteamOS profiles use Vulkan when the bundled layer is available. Existing settings stay unchanged, and the native overlay remains available as a fallback.
 - **In-game** — Skip the extra screenshot file when Steam already captured Buddy. Screenshots still mark the Chronicle, and captures missing the overlay still get a separate copy.
 - **Desktop** — With the updated Buddy app, manage Ravenswatch versions from one game card and follow download progress. On Windows, the app uses the selected game’s icon. [Buddy #8](https://github.com/buddy-kit/buddy/pull/8)
