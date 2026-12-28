@@ -92,7 +92,7 @@ fn track_shards_through_room_exit_even_after_the_marker_vanishes() {
         json!({"play_ms":8000,"marker_hero_xyz":[-352,2,184],"shards":361,"marker_probe":{"id":34,"change":"display_off",
             "sample":{"kind":"gold_room","asset":"Gold","xyz":[0,0,0],"display":false,"small":false,"big":false}}}),
         json!({"play_ms":10000,"marker_hero_xyz":[-356,4,173],"shards":416}),
-        json!({"play_ms":11000,"marker_hero_xyz":[43,20,-6],"shards":416}),
+        json!({"play_ms":11000,"marker_hero_xyz":[43,20,-6],"shards":435}),
     ]);
     assert_eq!(result.len(), 2);
     assert_eq!(result[0].evidence, "native_inside_room");
@@ -114,4 +114,29 @@ fn separate_camp_elevation_boss_cleanup_and_ordinary_healing() {
     assert_eq!(result[0].evidence, "native_nearby_menu");
     assert_eq!(result[1].evidence, "native_nearby_position");
     assert_eq!(result[2].evidence, "native_boss_transition");
+}
+
+#[test]
+fn key_transition_requires_matching_watch_position_and_state() {
+    let key = "Collectible_Ingredient_Key";
+    let start = json!({"play_ms":9000,"marker_hero_xyz":[1,0,1],"marker_probe":{"id":4,"change":"initial",
+        "sample":{"asset":key,"xyz":[0,0,0],"big":true,"small":true,"display":true,"state_words":{"detected":1}}}});
+    let mut end = off("key", key);
+    end["marker_probe"]["sample"]["state_words"] = json!({"detected":0});
+    assert_eq!(
+        report([start.clone(), end.clone()])[0].evidence,
+        "native_nearby_key_transition"
+    );
+    for (field, value) in [
+        ("/id", json!(5)),
+        ("/sample/xyz", json!([1, 0, 1])),
+        ("/sample/state_words/detected", json!(1)),
+    ] {
+        let mut changed = end.clone();
+        *changed["marker_probe"].pointer_mut(field).unwrap() = value;
+        assert_eq!(
+            report([start.clone(), changed])[0].evidence,
+            "native_nearby_position"
+        );
+    }
 }

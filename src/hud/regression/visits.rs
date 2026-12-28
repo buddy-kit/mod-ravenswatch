@@ -31,7 +31,8 @@ struct Interior {
     kind: &'static str,
     center: Point,
     entry: u64,
-    shards: Option<f64>,
+    entry_shards: Option<f64>,
+    last_inside: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -361,7 +362,7 @@ impl Visits {
             && let Some(index) = self.doubles.iter().position(|(t, _)| {
                 self.recent
                     .iter()
-                    .any(|(u, p)| t.abs_diff(*u) <= ACTION_TOLERANCE+1000 && near(*p, xyz, kind))
+                    .any(|(u, p)| t.abs_diff(*u) <= ACTION_TOLERANCE + 1000 && near(*p, xyz, kind))
             })
         {
             doubled_item = self.doubles.remove(index).map(|(_, item)| item);
@@ -388,9 +389,10 @@ impl Visits {
         counts: &mut BTreeMap<&'static str, usize>,
         out: &mut Vec<Observation>,
     ) {
-        if let Some(room) = &self.inside
+        if let Some(room) = &mut self.inside
             && distance(room.center, p) <= 80 * 80
         {
+            room.last_inside = shards;
             return;
         }
         if let Some(room) = self.inside.take()
@@ -404,7 +406,10 @@ impl Visits {
                 evidence: "native_interior_exit",
                 near_ms_ago: None,
                 doubled_item: None,
-                shard_delta: shards.zip(room.shards).map(|(end, start)| end - start),
+                shard_delta: room
+                    .last_inside
+                    .zip(room.entry_shards)
+                    .map(|(end, start)| end - start),
             });
         }
         if let Some(&(center, kind)) = self
@@ -416,7 +421,8 @@ impl Visits {
                 center,
                 kind,
                 entry: now,
-                shards,
+                entry_shards: shards,
+                last_inside: None,
             });
         }
     }
