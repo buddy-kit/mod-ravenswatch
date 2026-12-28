@@ -153,6 +153,7 @@ struct Watch {
     id: u64,
     last: Observation,
     confirmed: Option<Observation>,
+    checked: u64,
 }
 
 #[derive(Default)]
@@ -181,8 +182,16 @@ pub(super) struct Probe {
 }
 
 impl Probe {
+    fn finish_if_drained(&mut self) {
+        if self.pages.is_empty() && self.cursor == self.buffer.len() {
+            self.finished = self.passes;
+        }
+    }
+
     fn load_slice(&mut self, g: &impl Image, hero: u64, now: Instant) -> bool {
         if self.pages.is_empty() {
+            // A long pass can restart within this same tick.
+            self.finish_if_drained();
             if self.restart.is_some_and(|t| now < t) {
                 return false;
             }
@@ -283,6 +292,7 @@ impl Probe {
                 id: self.sequence,
                 last,
                 confirmed: None,
+                checked: self.ticks,
             });
             break;
         }
@@ -302,6 +312,7 @@ impl Probe {
         self.last = Some(now);
         let start = Instant::now();
         self.ticks += 1;
+        self.prioritize_watch(now);
         // A watch must never confirm itself twice in the same poll.
         for i in 0..self.watches.len().min(4) {
             if i > 0 && start.elapsed() >= BUDGET / 2 {
@@ -330,9 +341,7 @@ impl Probe {
             self.last_position = Some((now, xyz));
         }
         self.discover(g, hero, now, start, menus);
-        if self.pages.is_empty() && self.cursor == self.buffer.len() {
-            self.finished = self.passes;
-        }
+        self.finish_if_drained();
         if self.ticks % 100 == 1 {
             row.insert(
                 "marker_scan".into(),
@@ -344,6 +353,40 @@ impl Probe {
                     "pass_bytes": self.pass_bytes, "pass_attempted": self.pass_attempted
                 }),
             );
+        }
+    }
+
+    // Leave the first slot in round-robin order. Promote at most one watch
+    // before polling, so it cannot confirm twice in a single tick.
+    fn prioritize_watch(&mut self, now: Instant) {
+        if self.watches.len() <= 4 {
+            return;
+        }
+        let hero = self
+            .last_position
+            .filter(|(t, _)| now.duration_since(*t) <= Duration::from_secs(2));
+        let next = self
+            .watches
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter_map(|(i, w)| {
+                let pending = w.confirmed.as_ref() != Some(&w.last);
+                let near = hero.is_some_and(|(_, xyz)| {
+                    xyz.into_iter()
+                        .zip(w.last.xyz)
+                        .map(|(a, b)| i64::from(a - b).pow(2))
+                        .sum::<i64>()
+                        <= 32 * 32
+                });
+                (pending || near).then_some((!pending, w.checked, i))
+            })
+            .min();
+        if let Some((_, _, i)) = next
+            && i > 1
+        {
+            let watch = self.watches.remove(i).unwrap();
+            self.watches.insert(1, watch);
         }
     }
 
@@ -381,8 +424,39 @@ impl Probe {
                 self.locations.insert((next.asset, next.xyz));
                 return;
             }
+            watch.checked = self.ticks;
             watch.last = next;
             self.watches.push_back(watch);
         }
     }
+}
+
+#[test]
+fn rollover_counts_the_previous_pass_only_after_draining_its_last_slice() {
+    struct Pages;
+    impl Image for Pages {
+        fn base(&self) -> u64 {
+            0x140000000
+        }
+        fn regions(&self) -> Vec<Region> {
+            std::iter::once(0x10000..0x100000).collect()
+        }
+        fn copy(&self, _: u64, _: &mut [u8]) -> bool {
+            true
+        }
+    }
+    let mut probe = Probe::default();
+    let now = Instant::now();
+    loop {
+        assert!(probe.load_slice(&Pages, 0x11000, now));
+        if probe.pages.is_empty() {
+            break;
+        }
+        probe.cursor = probe.buffer.len();
+    }
+    probe.finish_if_drained();
+    assert_eq!(probe.finished, 0);
+    probe.cursor = probe.buffer.len();
+    assert!(probe.load_slice(&Pages, 0x11000, now + Duration::from_secs(31)));
+    assert_eq!((probe.passes, probe.finished), (2, 1));
 }
