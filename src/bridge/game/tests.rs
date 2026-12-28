@@ -593,6 +593,8 @@ fn native_camp_requires_a_live_dialogue_and_known_scenario() {
     );
     assert!(!observe(&g, 1, 1).contains_key("unrecognized_scenario"));
     let unknown = observe(&g, 1, 1);
+    assert_eq!(unknown["scenario_observed"], true);
+    assert!(!observe(&g, 1, 1).contains_key("scenario_observed"));
     assert!(
         !unknown.contains_key("selection_screen") && !unknown.contains_key("selection_context")
     );

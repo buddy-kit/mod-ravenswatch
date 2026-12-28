@@ -412,9 +412,11 @@ impl Reader {
             }
             self.allies.observe(game, hero, row);
             self.menus.observe(game, hero, row);
-            if self.scene.is_some() && self.flags == [Some(0); 4] && !row.contains_key("selection_screen") {
+            if self.scene.is_some() && self.flags == [Some(0); 4]
+                && !row.contains_key("selection_screen") && !row.contains_key("unrecognized_scenario")
+            {
                 self.markers.observe(game, hero, row, std::time::Instant::now(), &mut self.menus);
-            } else if row.contains_key("menu_search_blocks")
+            } else if (row.contains_key("menu_search_blocks") || row.contains_key("scenario_observed"))
                 && let Some(xyz) = markers::local_position(game, hero)
             {
                 // Capture the interaction point even if the player pauses between movement samples.

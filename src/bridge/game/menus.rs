@@ -417,6 +417,7 @@ pub(super) struct Menus {
     candidates: Vec<u64>,
     discovery: Option<std::time::Instant>,
     discovery_ms: Option<u64>,
+    unknown: Option<String>,
     search_blocks: u32,
     block: Vec<u8>,
 }
@@ -745,7 +746,15 @@ impl Menus {
             || sample.contains_key("selection_context")
             || sample.contains_key("unrecognized_scenario");
         if dialogue {
-            if sample.contains_key("unrecognized_scenario") {
+            if let Some(id) = sample.get("unrecognized_scenario").and_then(|v| v.as_str()) {
+                // Capture one interaction point without publishing an unsupported choice.
+                if self.unknown.as_deref() != Some(id) {
+                    self.unknown = Some(id.to_owned());
+                    row.insert("scenario_observed".into(), true.into());
+                    if self.discovery.is_some() {
+                        self.record_search(row);
+                    }
+                }
                 row.extend(sample);
                 return;
             }
@@ -771,6 +780,12 @@ impl Menus {
         if crate::party::menu_owner(row) {
             row.insert("local_menu".into(), true.into());
         }
+        self.unknown = None;
+        self.record_search(row);
+        row.extend(sample);
+    }
+
+    fn record_search(&mut self, row: &mut Row) {
         if let Some(start) = self.discovery.take() {
             self.discovery_ms = Some(start.elapsed().as_millis() as u64);
             row.insert("menu_search_blocks".into(), self.search_blocks.into());
@@ -778,7 +793,6 @@ impl Menus {
         if let Some(ms) = self.discovery_ms {
             row.insert("menu_discovery_ms".into(), ms.into());
         }
-        row.extend(sample);
     }
 }
 
