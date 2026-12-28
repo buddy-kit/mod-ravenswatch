@@ -2,40 +2,33 @@
 
 ## [Unreleased]
 
-### Added
-- **Installer** — Install Buddy and Ravenswatch together on Windows, SteamOS and Mac. The game manager still supports the four plugin ZIPs.
-- **In-game** — Record the local hero’s position alongside map changes and identify the Leprechaun Cauldron, Orchard and Round Table entrance.
-- **CLI** — Distinguish markers first seen on the map from those observed through a full hidden, displayed and hidden cycle.
-- **In-game** — Record stable locations for known map objects such as Wells, chests and Grimoires even when their minimap flags are unavailable. Diagnostics now explain why the scanner rejected candidates.
-- **Desktop** — See device connection status in the header and device menu. A separate checkmark identifies the selected library.
-- **Desktop + In-game** — Choose background sync, sync while Buddy is open or offline use in General. Paired devices can follow runs with the gaming device’s viewer closed. Local recording and existing pairings survive mode changes.
+## [0.6.0] - 2026-12-28
 
-- **Desktop** — Identify paired devices by their hardware and OS, see online status alongside names, and focus Rename and Forget icons with a controller. Remote editing permissions appear in device details.
-- **Desktop + In-game** — Bookmark moments with M, Mark or a SteamOS screenshot. The stick-click chord stays available for Buddy. Edit notes in the Chronicle and sync them with paired devices.
-- **Desktop** — Compare a shared co-op replay with the selected run on one damage chart. See which friends and paired devices are online. The header is now the only library selector.
-- **Desktop** — Group likely shard thefts in the Chronicle. Select the entry for hit count and duration, including in existing recordings.
-- **Desktop** — Browse devices and friends separately in Connections. Exchange friend codes to share live co-op stats or a selected replay summary without giving access to private libraries.
-- **CLI** — Inspect experimental marker positions and component activity in new recordings, separately from confirmed historical reveal events.
+Install Ravenswatch Buddy in one step, follow a live run from another device and bookmark the moments worth revisiting. Build recommendations run on your device and work offline.
+
+### Added
+
+- **Installer** — Download a Windows setup, SteamOS desktop installer or Mac disk image with Buddy 0.3.0 included. Existing Buddy users can still install or update through Your games. ([#54](https://github.com/buddy-kit/mod-ravenswatch/pull/54))
+- **Desktop + In-game** — Choose background sync, sync while Buddy is open or local recording only. Changing modes preserves your pairings. ([#45](https://github.com/buddy-kit/mod-ravenswatch/pull/45))
+- **Desktop** — See which devices are online and switch libraries in the header. Connections shows each device’s hardware, OS and permissions. ([#43](https://github.com/buddy-kit/mod-ravenswatch/pull/43), [#46](https://github.com/buddy-kit/mod-ravenswatch/pull/46))
+- **Desktop** — Share live co-op stats or a selected replay summary with a friend and compare damage. Sharing is opt-in. Friends have no access to your private recordings, saves or settings. ([#38](https://github.com/buddy-kit/mod-ravenswatch/pull/38), [#41](https://github.com/buddy-kit/mod-ravenswatch/pull/41))
+- **Desktop + In-game** — Bookmark with Mark, M or a configured SteamOS screenshot. Add notes in the Chronicle and sync them between your devices. Stick-click bookmarking is disabled. ([#42](https://github.com/buddy-kit/mod-ravenswatch/pull/42), [#54](https://github.com/buddy-kit/mod-ravenswatch/pull/54))
+- **Desktop** — Review likely shard thefts as a group with hit count and duration. ([#39](https://github.com/buddy-kit/mod-ravenswatch/pull/39))
+- **CLI** — Inspect experimental map markers and local hero positions in new recordings. A marker change alone cannot confirm a visit or a cleared room. ([#49](https://github.com/buddy-kit/mod-ravenswatch/pull/49), [#52](https://github.com/buddy-kit/mod-ravenswatch/pull/52))
 
 ### Changed
-- **Desktop** — Use compact body text and Ravenswatch colors in Buddy’s footer. Keep game switching and download progress visible.
 
-- **Desktop** — The plugin description now highlights run history, on-device build recommendations and save backups.
-- **In-game** — New Linux and SteamOS profiles use Vulkan when the bundled layer is available. Existing settings stay unchanged, and the native overlay remains available as a fallback.
-- **In-game** — Skip the extra screenshot file when Steam already captured Buddy. Screenshots still mark the Chronicle, and captures missing the overlay still get a separate copy.
-- **Desktop** — With the updated Buddy app, manage Ravenswatch versions from one game card and follow download progress. On Windows, the app uses the selected game’s icon. [Buddy #8](https://github.com/buddy-kit/buddy/pull/8)
-- **Installer** — Choose background sync, app-only sync or local recording during SteamOS setup. Updates keep your choice. Adding Buddy to Steam now includes library artwork automatically and preserves custom images.
-- **Desktop** — Manage Save & Quit backups and remote editing permissions in Connections under Device details. Rename, Forget and Remove friend now show both icons and labels.
+- **Desktop** — Manage versions and track downloads in Buddy’s game manager. The footer now matches Ravenswatch. ([#50](https://github.com/buddy-kit/mod-ravenswatch/pull/50), [#54](https://github.com/buddy-kit/mod-ravenswatch/pull/54))
+- **Desktop** — Manage Save & Quit backups and remote edits under Connections → Device details. Restore on the original device. Restoring replaces the entire profile, including ranks and unlocks. ([#44](https://github.com/buddy-kit/mod-ravenswatch/pull/44))
+- **Installer** — Choose networking during SteamOS setup. Adding Buddy to Steam includes artwork and preserves custom images. Keep the stable launcher when switching versions. ([#47](https://github.com/buddy-kit/mod-ravenswatch/pull/47))
+- **In-game** — New SteamOS and Linux installations prefer the bundled Vulkan overlay. Existing preferences stay intact. Skip the extra screenshot copy when Steam already captured Buddy. ([#51](https://github.com/buddy-kit/mod-ravenswatch/pull/51))
 
 ### Fixed
-- **In-game** — Resume crowded map scans where they stopped so nearby objects are less likely to be skipped. Use spare scan time to check more of the map between menu interactions.
-- **Desktop** — Restore missing icons and portraits on paired viewers. One cache reuses valid artwork from previous versions and across gaming devices.
-- **Desktop** — Keep the Ravenswatch icon inside the standard macOS margins in the Dock and app switcher.
 
-- **In-game** — Keep Sandman prices and balances together and show the full damage and cooldown tradeoff for cursed Power and Special items.
+- **Desktop** — Recover missing artwork from paired devices, reuse cached icons across devices and restore Mac app icon margins. ([#48](https://github.com/buddy-kit/mod-ravenswatch/pull/48), [#46](https://github.com/buddy-kit/mod-ravenswatch/pull/46))
+- **In-game** — Keep Sandman prices and balances together and show the full damage and cooldown tradeoff. Center short hints even when system fonts are missing. ([#40](https://github.com/buddy-kit/mod-ravenswatch/pull/40), [#37](https://github.com/buddy-kit/mod-ravenswatch/pull/37))
 
-- **In-game** — Keep shortened hints centered and use the bundled font when system fonts are unavailable.
-- **Desktop** — Avoid redundant Buddy preference updates at minimum and maximum interface scale.
+[Full comparison](https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.1...v0.6.0)
 
 ## [0.5.1] - 2026-12-27
 
@@ -275,7 +268,8 @@ Windows x64 support debuts in this release with an experimental installer and a 
 - **Installer** — Drag-to-install disk image for Apple silicon Macs.
 - **Desktop + In-game** — Opt-in chapter backups, local whole-profile recovery, and separate retention settings for runs and saves.
 
-[Unreleased]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/buddy-kit/mod-ravenswatch/compare/ddb1f0f1ee5f151d3e5338ab3d0ef5d2a63fcd49...v0.5.0
 [0.4.2]: https://github.com/pegasd/mod-ravenswatch-buddy/compare/v0.4.1...v0.4.2

@@ -18,7 +18,9 @@ cat <<EOF
 
 ### Installation
 
-Install [Buddy 0.2.0](https://github.com/buddy-kit/buddy/releases/tag/v0.2.0), refresh **Your games** and select **Ravenswatch**. Keep the existing game launcher. Plugin archives do not configure Steam launch options or Windows shortcuts.
+Download the **.desktop** file for SteamOS, **-setup.exe** for Windows x64, or **.dmg** for Mac (aarch64 for Apple silicon, x86_64 for Intel). Each includes [Buddy 0.3.0](https://github.com/buddy-kit/buddy/releases/tag/v0.3.0). Mac is a viewer for paired gaming devices.
+
+Already using Buddy? Refresh **Your games** and select **Ravenswatch**. Keep the existing game launcher. ZIP updates leave Steam launch options and Windows shortcuts alone.
 
 [Setup and backup guide](https://github.com/buddy-kit/mod-ravenswatch/blob/v$version/README.md)
 EOF
