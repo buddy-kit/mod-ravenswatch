@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- **Installer** — Install Buddy and Ravenswatch together on Windows, SteamOS and Mac. The game manager still supports the four plugin ZIPs.
 - **In-game** — Record the local hero’s position alongside map changes and identify the Leprechaun Cauldron, Orchard and Round Table entrance.
 - **CLI** — Distinguish markers first seen on the map from those observed through a full hidden, displayed and hidden cycle.
 - **In-game** — Record stable locations for known map objects such as Wells, chests and Grimoires even when their minimap flags are unavailable. Diagnostics now explain why the scanner rejected candidates.
@@ -10,13 +11,14 @@
 - **Desktop + In-game** — Choose background sync, sync while Buddy is open or offline use in General. Paired devices can follow runs with the gaming device’s viewer closed. Local recording and existing pairings survive mode changes.
 
 - **Desktop** — Identify paired devices by their hardware and OS, see online status alongside names, and focus Rename and Forget icons with a controller. Remote editing permissions appear in device details.
-- **Desktop + In-game** — Bookmark moments with M, both stick clicks or a SteamOS screenshot. Edit notes in the Chronicle and sync them with paired devices.
+- **Desktop + In-game** — Bookmark moments with M, Mark or a SteamOS screenshot. The stick-click chord stays available for Buddy. Edit notes in the Chronicle and sync them with paired devices.
 - **Desktop** — Compare a shared co-op replay with the selected run on one damage chart. See which friends and paired devices are online. The header is now the only library selector.
 - **Desktop** — Group likely shard thefts in the Chronicle. Select the entry for hit count and duration, including in existing recordings.
 - **Desktop** — Browse devices and friends separately in Connections. Exchange friend codes to share live co-op stats or a selected replay summary without giving access to private libraries.
 - **CLI** — Inspect experimental marker positions and component activity in new recordings, separately from confirmed historical reveal events.
 
 ### Changed
+- **Desktop** — Use compact body text and Ravenswatch colors in Buddy’s footer. Keep game switching and download progress visible.
 
 - **Desktop** — The plugin description now highlights run history, on-device build recommendations and save backups.
 - **In-game** — New Linux and SteamOS profiles use Vulkan when the bundled layer is available. Existing settings stay unchanged, and the native overlay remains available as a fallback.

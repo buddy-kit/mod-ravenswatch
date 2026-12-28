@@ -29,7 +29,9 @@ PENDING = APP / ".steam-requested"
 NETWORK = DATA / "buddy/platform-v1/network-v1.json"
 PLUGIN = DATA / "buddy/platform-v1/plugins/ravenswatch"
 GAME_FILES = ("manifest.json", "buddy-window.json", "buddy-icon.png", "buddy-theme.css", "buddy-heading.ttf", "ravenswatch-buddy",
-              "vulkan/buddy.json", "vulkan/libdk2b_vulkan_layer.so")
+              "vulkan/buddy.json", "vulkan/libdk2b_vulkan_layer.so", "README.md", "CHANGELOG.md",
+              "licenses/LICENSE-Tabler.txt", "licenses/ThirdPartyNotices.txt", "licenses/VulkanNotices.txt",
+              "licenses/GermaniaOne-OFL.txt", ".buddy-install.json")
 FILES = (
     "buddy", "licenses/HostNotices.txt", "licenses/VulkanNotices.txt", "viewer.sh", "steam.sh",
     "install.sh", "uninstall.sh", "buddy_setup.py", "steam_art.py", "launch_options.py", "steam_live.py",
@@ -99,14 +101,14 @@ def unregister(version):
     link = plugin_dir(version)
     if link.is_symlink() or not link.is_dir() or not (link / ".buddy-bundle").is_file():
         return
-    if (link / "vulkan").is_symlink():
-        raise ValueError("Unexpected linked Vulkan directory.")
+    if any((link / folder).is_symlink() for folder in ("vulkan", "licenses")):
+        raise ValueError("Unexpected linked plugin directory.")
     active = PLUGIN / "active"
     if active.is_file() and not active.is_symlink() and active.read_text().strip() == version:
         active.unlink()
     for name in (*GAME_FILES, ".buddy-bundle"):
         (link / name).unlink(missing_ok=True)
-    for folder in (link / "vulkan", link, PLUGIN):
+    for folder in (link / "vulkan", link / "licenses", link, PLUGIN):
         with contextlib.suppress(OSError):
             folder.rmdir()
 
@@ -153,12 +155,23 @@ def write_launcher(bridge, state):
     state["launcher_sha256"] = hashlib.sha256(content).hexdigest()
 
 
+def catalog_copy(link):
+    receipt = link / ".buddy-install.json"
+    return (not link.is_symlink() and not receipt.is_symlink() and receipt.is_file()
+            and not (link / ".buddy-bundle").exists()
+            and json.loads(receipt.read_bytes()) == json.loads((SOURCE / ".buddy-install.json").read_bytes())
+            and all((link / name).is_file() and not (link / name).is_symlink() for name in GAME_FILES))
+
+
 def install_plugin(state):
     version = json.loads((SOURCE / "manifest.json").read_text())["version"]
     link = plugin_dir(version)
     active = PLUGIN / "active"
     bridge = APP / "ravenswatch-buddy"
-    if link.is_symlink() or (link.exists() and (
+    if any((link / folder).is_symlink() for folder in ("vulkan", "licenses")):
+        raise ValueError("Unexpected linked plugin directory.")
+    reuse = catalog_copy(link)
+    if link.is_symlink() or (link.exists() and not reuse and (
             state.get("plugin") != version or not (link / ".buddy-bundle").is_file())):
         raise ValueError("This Ravenswatch version is already managed by another installer.")
     if bridge.is_symlink() or bridge.exists():
@@ -167,13 +180,12 @@ def install_plugin(state):
     if active.is_symlink() or (active.exists() and active.read_text().strip() not in
                                (version, state.get("plugin"))):
         raise ValueError("Another Ravenswatch plugin is active. Remove it before installing.")
-    if (link / "vulkan").is_symlink():
-        raise ValueError("Unexpected linked Vulkan directory.")
     install_files(state.get("installed"))
-    link.mkdir(parents=True, exist_ok=True)
-    for name in GAME_FILES:
-        write(link / name, (SOURCE / name).read_bytes(), 0o755 if name == bridge.name else 0o644)
-    write(link / ".buddy-bundle", version.encode())
+    if not reuse:
+        link.mkdir(parents=True, exist_ok=True)
+        for name in GAME_FILES:
+            write(link / name, (SOURCE / name).read_bytes(), 0o755 if name == bridge.name else 0o644)
+        write(link / ".buddy-bundle", version.encode())
     write_launcher(bridge, state)
     write(active, version.encode())
     if state.get("plugin") != version:

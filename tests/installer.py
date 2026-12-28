@@ -282,6 +282,21 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
         self.assertFalse((plugin / "active").exists())
         self.assertEqual(recording.read_text(), "test")
 
+    def test_catalog_copy_keeps_ownership_and_pairings(self):
+        self.command("--desktop")
+        root = self.home / ".local/share/buddy/platform-v1"
+        plugin = root / "plugins/ravenswatch"
+        active = plugin / (plugin / "active").read_text().strip()
+        receipt = json.loads((active / ".buddy-install.json").read_bytes())
+        self.assertTrue(all((active / f).is_file() for f in receipt["files"]))
+        (active / ".buddy-bundle").unlink()
+        (root / "pairings.json").write_text("preserved")
+        self.command("--desktop")
+        self.assertFalse((active / ".buddy-bundle").exists())
+        self.command("--yes", script=self.app / "uninstall.sh")
+        self.assertTrue((active / "manifest.json").is_file())
+        self.assertEqual((root / "pairings.json").read_text(), "preserved")
+
     def test_layer_install_rejects_linked_directory(self):
         self.command("--desktop")
         plugin = self.home / ".local/share/buddy/platform-v1/plugins/ravenswatch"

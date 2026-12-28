@@ -492,8 +492,6 @@ pub(crate) fn capture_until(
             }
         }
     });
-    #[cfg(all(feature="desktop",any(windows,target_os="linux")))]
-    let mut chord=crate::desktop::input::game_bookmark();
     loop {
         let done = stop.load(Ordering::Relaxed);
         let mut sample = profile.sample_recording(state, true)?;
@@ -554,15 +552,14 @@ pub(crate) fn capture_until(
             }
             watcher.observe(row);
         }
-        let shot=crate::bookmarks::screenshot();
-        #[cfg(all(feature="desktop",any(windows,target_os="linux")))]
-        let manual=chord();
-        #[cfg(not(all(feature="desktop",any(windows,target_os="linux"))))]
-        let manual=false;
-        if (shot || manual) && !status && let Some(a)=&active
-            && let Some(part)=continuity::id(&a.path)
+        if crate::bookmarks::screenshot()
+            && !status
+            && let Some(a) = &active
+            && let Some(part) = continuity::id(&a.path)
         {
-            let note=crate::bookmarks::Note::new(part.into(),a.start.elapsed().as_millis() as u64,if shot {"Screenshot"}else{""});
+            let note = crate::bookmarks::Note::new(
+                part.into(), a.start.elapsed().as_millis() as u64, "Screenshot"
+            );
             match note.write(&root){
                 Ok(())=>if let Ok(mut last)=crate::bookmarks::LAST.lock(){*last=Some(Instant::now())},
                 Err(e)=>eprintln!("Bookmark: {e}"),

@@ -73,7 +73,6 @@ impl Action {
         let [a, b, x, y, triggers] = device.labels();
         let pad = device.pad();
         match self {
-            Bookmark if pad => ("Bookmark", "Hold L3 + R3", &[]),
             Bookmark => ("Bookmark", "M", &[]),
             HelpKey if pad => ("Toggle help", device.menu(), &[16]),
             HelpKey => ("Toggle help  (or ?)", "F1", &[0]),
@@ -346,6 +345,7 @@ impl App {
                         for action in actions
                             .iter()
                             .copied()
+                            .filter(|action| !device.pad() || *action != Bookmark)
                             .chain((cfg!(feature = "buddy-plugin-ui") && self.tab != Tab::Options).then_some(Devices))
                             .chain(party.then_some(Player))
                             .chain([HelpKey])

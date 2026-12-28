@@ -57,7 +57,7 @@ func draw() {
     }
     polygon([(268,200),(280,207),(292,200),(280,193)], gold)
     polygon([(285,200),(350,202),(338,216),(372,200),(338,184),(350,198)], gold)
-    center("Drag Ravenswatch Buddy to Applications", 65, .systemFont(ofSize: 15, weight: .medium), paper)
+    center("Drag Buddy to Applications", 65, .systemFont(ofSize: 15, weight: .medium), paper)
 }
 
 for scale in 1...2 {
