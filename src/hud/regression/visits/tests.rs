@@ -140,3 +140,23 @@ fn key_transition_requires_matching_watch_position_and_state() {
         );
     }
 }
+
+#[test]
+fn avalon_corridor_counts_only_after_entering_the_room() {
+    let surface = json!({"play_ms":1000,"marker_hero_xyz":[-125,26,-88],"shards":1038,"map_tiles":{"entries":[
+        {"name":"Avalon_Thieves_Stashes_Combat_Room_Underground_01","interior":true,"xyz":[360,0,750]}]}});
+    let corridor = json!({"play_ms":2000,"marker_hero_xyz":[401,0,793],"shards":1038});
+    let center = json!({"play_ms":7000,"marker_hero_xyz":[365,0,760],"shards":1083});
+    let last = json!({"play_ms":8000,"marker_hero_xyz":[376,0,731],"shards":1123});
+    let outside = json!({"play_ms":9000,"marker_hero_xyz":[-125,28,-68],"shards":1139});
+    let mut delayed = off("combat_room", "Thieves_Stashes_Combat_Room_Minimap_Marker");
+    delayed["marker_probe"]["sample"]["xyz"] = json!([-125, 26, -80]);
+    assert!(report([surface.clone(), corridor.clone(), outside.clone()]).is_empty());
+    let mut other = delayed.clone();
+    other["marker_probe"]["sample"]["xyz"] = json!([100, 0, 100]);
+    let result = report([surface, corridor, center, last, outside, other, delayed]);
+    assert_eq!(result.len(), 3);
+    assert_eq!(result[0].shard_delta, Some(85.));
+    assert_eq!(result[1].evidence, "native_no_nearby_sample");
+    assert_eq!(result[2].evidence, "native_recent_room_exit");
+}
