@@ -5,7 +5,7 @@ mod sweep;
 use super::{Image, Region, menus, resource, valid};
 use crate::coach::Row;
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -13,6 +13,7 @@ const BUDGET: Duration = Duration::from_millis(1);
 const SLICES_PER_TICK: usize = 6;
 const INSPECTIONS_PER_TICK: usize = 48;
 const LIMIT: usize = 64;
+const LOCATION_LIMIT: usize = 128;
 const STEP: Duration = Duration::from_millis(100);
 
 #[derive(Clone, PartialEq, serde::Serialize)]
@@ -45,7 +46,7 @@ fn position(g: &impl Image, entity: u64) -> Option<[i32; 3]> {
     Some(xyz)
 }
 
-fn local_position(g: &impl Image, hero: u64) -> Option<[i32; 3]> {
+pub(super) fn local_position(g: &impl Image, hero: u64) -> Option<[i32; 3]> {
     let bound = super::binding(g, hero)?;
     let xyz = position(g, bound.entity)?;
     (super::binding(g, hero) == Some(bound)).then_some(xyz)
@@ -167,6 +168,7 @@ pub(super) struct Probe {
     pass_bytes: u64,
     pass_attempted: u64,
     watches: VecDeque<Watch>,
+    locations: BTreeSet<(String, [i32; 3])>,
     sequence: u64,
     ticks: u64,
     scanned: u64,
@@ -175,6 +177,7 @@ pub(super) struct Probe {
     lost: u64,
     failed_pages: u64,
     passes: u64,
+    finished: u64,
 }
 
 impl Probe {
@@ -210,7 +213,14 @@ impl Probe {
         true
     }
 
-    fn discover(&mut self, g: &impl Image, hero: u64, now: Instant, start: Instant) {
+    fn discover(
+        &mut self,
+        g: &impl Image,
+        hero: u64,
+        now: Instant,
+        start: Instant,
+        menus: &mut menus::Menus,
+    ) {
         let needle = (g.base() + super::ENTITY).to_le_bytes();
         let find = memchr::memmem::Finder::new(&needle);
         let mut slices = 0;
@@ -221,6 +231,9 @@ impl Probe {
                     break;
                 }
                 slices += 1;
+                if start.elapsed() < BUDGET {
+                    menus.prime_selection(g, self.buffer_start, &self.buffer);
+                }
                 continue;
             }
             // Resume dense pages next tick. A buffered match is only a hint.
@@ -236,30 +249,53 @@ impl Probe {
             }
             inspected += 1;
             self.inspected += 1;
-            let candidate = read(g, entity).and_then(|obs| {
-                // Keep capacity for markers that can report live state changes.
-                if !obs.has_signal() && self.watches.len() >= LIMIT - 16 {
-                    return Err("location_limit");
+            let last = match read(g, entity) {
+                Ok(obs) => obs,
+                Err(reason) => {
+                    *self.rejected.entry(reason).or_default() += 1;
+                    continue;
                 }
-                Ok(obs)
-            });
-            match candidate {
-                Err(reason) => *self.rejected.entry(reason).or_default() += 1,
-                Ok(last) => {
-                    self.sequence += 1;
-                    self.watches.push_back(Watch {
-                        entity,
-                        id: self.sequence,
-                        last,
-                        confirmed: None,
-                    });
-                    break;
+            };
+            if !last.has_signal() {
+                let key = (last.asset.clone(), last.xyz);
+                if self.locations.contains(&key)
+                    || self.watches.iter().any(|w| {
+                        !w.last.has_signal() && w.last.asset == last.asset && w.last.xyz == last.xyz
+                    })
+                {
+                    continue;
+                }
+                if self.locations.len()
+                    + self.watches.iter().filter(|w| !w.last.has_signal()).count()
+                    >= LOCATION_LIMIT
+                {
+                    *self.rejected.entry("location_limit").or_default() += 1;
+                    continue;
                 }
             }
+            if self.watches.len() >= LIMIT {
+                *self.rejected.entry("watch_limit").or_default() += 1;
+                continue;
+            }
+            self.sequence += 1;
+            self.watches.push_back(Watch {
+                entity,
+                id: self.sequence,
+                last,
+                confirmed: None,
+            });
+            break;
         }
     }
 
-    pub(super) fn observe(&mut self, g: &impl Image, hero: u64, row: &mut Row, now: Instant) {
+    pub(super) fn observe(
+        &mut self,
+        g: &impl Image,
+        hero: u64,
+        row: &mut Row,
+        now: Instant,
+        menus: &mut menus::Menus,
+    ) {
         if self.last.is_some_and(|t| now.duration_since(t) < STEP) {
             return;
         }
@@ -293,14 +329,16 @@ impl Probe {
             }
             self.last_position = Some((now, xyz));
         }
-        if self.watches.len() < LIMIT {
-            self.discover(g, hero, now, start);
+        self.discover(g, hero, now, start, menus);
+        if self.pages.is_empty() && self.cursor == self.buffer.len() {
+            self.finished = self.passes;
         }
         if self.ticks % 100 == 1 {
             row.insert(
                 "marker_scan".into(),
                 serde_json::json!({
                     "bytes": self.scanned, "tracked": self.watches.len(), "candidates":self.sequence,
+                    "capacity": LIMIT, "locations": self.locations.len(), "passes_finished": self.finished,
                     "inspected":self.inspected, "rejected": self.rejected, "lost":self.lost,
                     "failed_pages":self.failed_pages, "passes_started":self.passes,
                     "pass_bytes": self.pass_bytes, "pass_attempted": self.pass_attempted
@@ -337,6 +375,11 @@ impl Probe {
                     "marker_probe".into(),
                     serde_json::json!({"id":watch.id,"change":change,"sample":next}),
                 );
+            }
+            // A confirmed coordinate cannot report activity. Rediscover changes on later passes.
+            if watch.confirmed.is_some() && !next.has_signal() {
+                self.locations.insert((next.asset, next.xyz));
+                return;
             }
             watch.last = next;
             self.watches.push_back(watch);

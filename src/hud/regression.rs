@@ -2,6 +2,7 @@ mod files;
 mod markers;
 mod native;
 mod signals;
+mod visits;
 use super::Panel;
 use crate::{
     Result, Snapshot,
@@ -20,6 +21,8 @@ use std::{
 struct Report {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     marker_events: BTreeMap<&'static str, usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    map_observations: Vec<visits::Observation>,
     frames: usize,
     fresh: usize,
     signals: BTreeSet<&'static str>,
@@ -521,6 +524,8 @@ struct MenuRead {
     opened_ms: u64,
     confirmed_ms: Option<u64>,
     last_wait: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search_blocks: Option<u64>,
 }
 
 fn menu_read(
@@ -564,6 +569,7 @@ fn menu_read(
             opened_ms: elapsed,
             confirmed_ms: None,
             last_wait: None,
+            search_blocks: None,
         });
         *active = key;
     }
@@ -576,6 +582,7 @@ fn menu_read(
                 read.opened_ms = read.opened_ms.min(elapsed.saturating_sub(discovery));
             }
             read.confirmed_ms = elapsed.checked_sub(read.opened_ms);
+            read.search_blocks = number(row, "menu_search_blocks");
         } else {
             read.last_wait = text(row, "menu_wait").map(str::to_owned);
         }
@@ -645,6 +652,7 @@ fn party_timing_counts_misses_and_waits_for_the_actual_hand() {
 
 fn audit(input: impl BufRead) -> Result<Report> {
     let mut markers = markers::Markers::default();
+    let mut visits = visits::Visits::default();
     let mut active_menu = None;
     let mut replay = Replay::default();
     let mut player = heroes::Player::default();
@@ -653,6 +661,7 @@ fn audit(input: impl BufRead) -> Result<Report> {
         replay.report.frames += 1;
         let Snapshot::Fresh(mut row) = event.snapshot else {
             markers.gap();
+            visits = visits::Visits::default();
             active_menu = None;
             player.gap(&event.snapshot);
             replay.finale.gap();
@@ -677,6 +686,11 @@ fn audit(input: impl BufRead) -> Result<Report> {
         );
         player.observe(&mut row);
         markers.observe(&row, &mut replay.report.marker_events);
+        visits.observe(
+            &row,
+            &mut replay.report.marker_events,
+            &mut replay.report.map_observations,
+        );
         signals::observe(&row, &mut replay.report.signals);
         if combat::missing_counter(&row) {
             replay.report.signals.insert("unavailable_damage_counter");

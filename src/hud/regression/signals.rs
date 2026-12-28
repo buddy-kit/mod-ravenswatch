@@ -48,7 +48,18 @@ pub(super) fn observe(row: &Row, seen: &mut BTreeSet<&'static str>) {
         {
             seen.insert("native_scan_pass_attempted");
         }
+        if scan["capacity"]
+            .as_u64()
+            .is_some_and(|n| n > 0 && scan["tracked"] == n)
+            || scan["rejected"]["watch_limit"]
+                .as_u64()
+                .is_some_and(|n| n > 0)
+        {
+            seen.insert("native_marker_capacity_reached");
+        }
         for (field, label) in [
+            ("passes_finished", "native_scan_pass_finished"),
+            ("locations", "native_cached_locations"),
             ("inspected", "native_entities_inspected"),
             ("candidates", "native_marker_candidates"),
             ("lost", "native_marker_watch_lost"),

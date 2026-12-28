@@ -413,7 +413,12 @@ impl Reader {
             self.allies.observe(game, hero, row);
             self.menus.observe(game, hero, row);
             if self.scene.is_some() && self.flags == [Some(0); 4] && !row.contains_key("selection_screen") {
-                self.markers.observe(game, hero, row, std::time::Instant::now());
+                self.markers.observe(game, hero, row, std::time::Instant::now(), &mut self.menus);
+            } else if row.contains_key("menu_search_blocks")
+                && let Some(xyz) = markers::local_position(game, hero)
+            {
+                // Capture the interaction point even if the player pauses between movement samples.
+                row.insert("marker_hero_xyz".into(), xyz.into());
             }
             if self.menus.needs_roster()
                 && row.get("skill_menu") == Some(&1.into())
