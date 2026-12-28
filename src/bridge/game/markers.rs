@@ -145,6 +145,7 @@ pub(super) struct Probe {
     last: Option<Instant>,
     restart: Option<Instant>,
     last_position: Option<(Instant, [i32; 3])>,
+    tiles: super::tiles::Probe,
     pages: sweep::Sweep,
     buffer: Vec<u8>,
     buffer_start: u64,
@@ -261,7 +262,12 @@ impl Probe {
                 break;
             }
         }
-        let event = row.contains_key("marker_probe") || self.ticks % 100 == 1;
+        if start.elapsed() < BUDGET / 2 {
+            self.tiles.observe(g, hero, row, now, start);
+        }
+        let event = row.contains_key("marker_probe")
+            || row.contains_key("map_tiles")
+            || self.ticks % 100 == 1;
         if (event
             || self
                 .last_position

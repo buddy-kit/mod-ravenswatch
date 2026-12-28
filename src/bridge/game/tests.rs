@@ -1563,3 +1563,5 @@ fn hero_map_samples_follow_motion_and_marker_edges_only_for_a_valid_local_owner(
     g.q(CC + 8, 0x21000);
     assert_eq!(tick(&g, 5600), None);
 }
+
+mod tile_tests;

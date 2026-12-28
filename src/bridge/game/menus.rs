@@ -76,7 +76,7 @@ pub(super) fn members(g: &impl Image, entity: u64) -> Option<Vec<u64>> {
 }
 // Closed controllers can survive in the heap. Require the current client UI,
 // its live scene, and the same session as the local hero.
-fn client_scene(g: &impl Image, hero: u64) -> Option<u64> {
+pub(super) fn client_scene(g: &impl Image, hero: u64) -> Option<u64> {
     let owner = super::owner(g, hero)?;
     let session = g.ptr(hero + 0x1dd0)?;
     let scene = g.ptr(owner + 0x30)?;
