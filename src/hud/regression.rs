@@ -23,6 +23,8 @@ struct Report {
     marker_events: BTreeMap<&'static str, usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     map_observations: Vec<visits::Observation>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    unmapped_corpses: BTreeMap<String, CorpseProbe>,
     frames: usize,
     fresh: usize,
     signals: BTreeSet<&'static str>,
@@ -519,6 +521,57 @@ impl Replay {
 }
 
 #[derive(Serialize)]
+struct CorpseProbe {
+    elapsed_ms: u64,
+    chapter: Option<u64>,
+    play_ms: Option<u64>,
+    hero_xyz: Option<[i64; 3]>,
+    discovery_ms: Option<u64>,
+}
+
+fn record_corpse(report: &mut Report, row: &Row, elapsed_ms: u64) {
+    let Some(id) = text(row, "unrecognized_scenario") else {
+        return;
+    };
+    if report.unmapped_corpses.len() < 32
+        && id.starts_with("Refugee_Scenario_Corpse_")
+        && id.len() <= 100
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && !report.unmapped_corpses.contains_key(id)
+    {
+        report.unmapped_corpses.insert(
+            id.into(),
+            CorpseProbe {
+                elapsed_ms,
+                chapter: number(row, "chapter"),
+                play_ms: number(row, "play_ms"),
+                hero_xyz: row.get("marker_hero_xyz").and_then(markers::coordinates),
+                discovery_ms: number(row, "menu_discovery_ms"),
+            },
+        );
+        report.signals.insert("unmapped_corpse");
+    }
+}
+
+#[test]
+fn unknown_corpse_keeps_only_the_first_observation_and_never_guesses_a_reward() {
+    let mut report = Report::default();
+    for (ms, id) in [
+        (1, "Refugee_Scenario_Other"),
+        (2, "Refugee_Scenario_Corpse_Unknown"),
+        (3, "Refugee_Scenario_Corpse_Unknown"),
+    ] {
+        let row = serde_json::json!({"unrecognized_scenario":id,"marker_hero_xyz":[1,2,3]});
+        record_corpse(&mut report, row.as_object().unwrap(), ms);
+    }
+    assert_eq!(report.unmapped_corpses.len(), 1);
+    let probe = &report.unmapped_corpses["Refugee_Scenario_Corpse_Unknown"];
+    assert_eq!(probe.elapsed_ms, 2);
+    assert_eq!(probe.hero_xyz, Some([1, 2, 3]));
+    assert!(!report.signals.contains("corpse_offer"));
+}
+
+#[derive(Serialize)]
 struct MenuRead {
     kind: &'static str,
     opened_ms: u64,
@@ -691,6 +744,7 @@ fn audit(input: impl BufRead) -> Result<Report> {
             &mut replay.report.marker_events,
             &mut replay.report.map_observations,
         );
+        record_corpse(&mut replay.report, &row, event.elapsed_ms);
         signals::observe(&row, &mut replay.report.signals);
         if combat::missing_counter(&row) {
             replay.report.signals.insert("unavailable_damage_counter");

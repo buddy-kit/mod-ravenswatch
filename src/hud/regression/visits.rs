@@ -20,6 +20,7 @@ pub(super) struct Visits {
     keepers: BTreeMap<Point, bool>,
     interiors: Vec<(Point, &'static str)>,
     inside: Option<Interior>,
+    exit: Option<(u64, &'static str, Point)>,
 }
 
 struct Hand {
@@ -31,6 +32,8 @@ struct Interior {
     kind: &'static str,
     center: Point,
     entry: u64,
+    surface: Option<Point>,
+    reached_center: bool,
     entry_shards: Option<f64>,
     last_inside: Option<f64>,
 }
@@ -125,6 +128,9 @@ fn interior(tile: &serde_json::Value) -> Option<(Point, &'static str)> {
         return None;
     }
     let name = tile["name"].as_str()?;
+    if name == "Underground_Tree_Quest_Round_Table_Room" {
+        return Some((coordinates(&tile["xyz"])?, "round_table_entrance"));
+    }
     let (_, room) = name.split_once("_Thieves_Stashes_")?;
     let (label, _) = room.split_once("_Room_Underground_")?;
     let kind = match label {
@@ -238,8 +244,8 @@ impl Visits {
             if self.recent.len() == 128 {
                 self.recent.pop_front();
             }
-            self.recent.push_back((now, p));
             self.room(now, p, chapter, stats.shards, counts, out);
+            self.recent.push_back((now, p));
             for (&center, seen) in &mut self.keepers {
                 if !*seen
                     && distance(p, center) <= 100
@@ -333,8 +339,17 @@ impl Visits {
             || number(row, "is_boss_awake") == Some(1)
         {
             "native_boss_transition"
-        } else if self.inside.as_ref().is_some_and(|room| room.kind == kind) {
+        } else if self
+            .inside
+            .as_ref()
+            .is_some_and(|room| room.reached_center && room.kind == kind)
+        {
             "native_inside_room"
+        } else if self.exit.is_some_and(|(t, k, entrance)| {
+            k == kind && now - t <= 2 * WINDOW && distance(entrance, xyz) <= 12 * 12
+        }) {
+            self.exit = None;
+            "native_recent_room_exit"
         } else if proximity.is_none() {
             "native_no_nearby_sample"
         } else if is_key && prior_key == Some(xyz) && sample["state_words"]["detected"] == 0 {
@@ -392,12 +407,15 @@ impl Visits {
         if let Some(room) = &mut self.inside
             && distance(room.center, p) <= 80 * 80
         {
+            room.reached_center |= distance(room.center, p) <= 40 * 40;
             room.last_inside = shards;
             return;
         }
         if let Some(room) = self.inside.take()
+            && room.reached_center
             && now > room.entry
         {
+            self.exit = room.surface.map(|entrance| (now, room.kind, entrance));
             *counts.entry("native_interior_exit").or_default() += 1;
             out.push(Observation {
                 chapter,
@@ -412,18 +430,31 @@ impl Visits {
                     .map(|(end, start)| end - start),
             });
         }
-        if let Some(&(center, kind)) = self
+        // A teleport can land in the approach corridor. Keep its balance only
+        // if a later position confirms the room and the entrance was unique.
+        let surface = self.recent.back().and_then(|&(t, prev)| {
+            (now - t <= 3000 && distance(prev, p) > 160 * 160).then_some(prev)
+        });
+        let mut candidates = self
             .interiors
             .iter()
-            .find(|(q, _)| distance(*q, p) <= 40 * 40)
+            .filter(|(q, _)| distance(*q, p) <= 80 * 80);
+        if let Some(&(center, kind)) = candidates.next()
+            && candidates.next().is_none()
         {
-            self.inside = Some(Interior {
-                center,
-                kind,
-                entry: now,
-                entry_shards: shards,
-                last_inside: None,
-            });
+            let reached_center = distance(center, p) <= 40 * 40;
+            if reached_center || surface.is_some() {
+                self.exit = None;
+                self.inside = Some(Interior {
+                    center,
+                    kind,
+                    entry: now,
+                    surface,
+                    reached_center,
+                    entry_shards: shards,
+                    last_inside: None,
+                });
+            }
         }
     }
 }

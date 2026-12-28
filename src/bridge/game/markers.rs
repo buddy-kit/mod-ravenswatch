@@ -33,7 +33,7 @@ struct Observation {
     state_words: BTreeMap<&'static str, u32>,
 }
 
-fn position(g: &impl Image, entity: u64) -> Option<[i32; 3]> {
+pub(super) fn position(g: &impl Image, entity: u64) -> Option<[i32; 3]> {
     let bytes = g.bytes::<12>(entity + 0x2e0)?;
     let mut xyz = [0; 3];
     for (coord, chunk) in xyz.iter_mut().zip(bytes.as_chunks::<4>().0) {
@@ -153,6 +153,7 @@ struct Watch {
     id: u64,
     last: Observation,
     confirmed: Option<Observation>,
+    checked: u64,
 }
 
 #[derive(Default)]
@@ -164,6 +165,7 @@ pub(super) struct Probe {
     pages: sweep::Sweep,
     buffer: Vec<u8>,
     buffer_start: u64,
+    prime_pending: bool,
     cursor: usize,
     pass_bytes: u64,
     pass_attempted: u64,
@@ -181,8 +183,16 @@ pub(super) struct Probe {
 }
 
 impl Probe {
+    fn finish_if_drained(&mut self) {
+        if self.pages.is_empty() && self.cursor == self.buffer.len() {
+            self.finished = self.passes;
+        }
+    }
+
     fn load_slice(&mut self, g: &impl Image, hero: u64, now: Instant) -> bool {
         if self.pages.is_empty() {
+            // A long pass can restart within this same tick.
+            self.finish_if_drained();
             if self.restart.is_some_and(|t| now < t) {
                 return false;
             }
@@ -196,6 +206,7 @@ impl Probe {
             self.passes += 1;
             self.pages = sweep::Sweep::new(ranges);
         }
+        self.pages.prioritize(self.tiles.live_entities());
         let Some(page) = self.pages.next_slice() else {
             return false;
         };
@@ -206,6 +217,7 @@ impl Probe {
         self.buffer.resize(n as usize, 0);
         if g.copy(page.start, &mut self.buffer) {
             self.scanned += n;
+            self.prime_pending = true;
         } else {
             self.failed_pages += 1;
             self.buffer.clear();
@@ -231,9 +243,11 @@ impl Probe {
                     break;
                 }
                 slices += 1;
-                if start.elapsed() < BUDGET {
-                    menus.prime_selection(g, self.buffer_start, &self.buffer);
-                }
+                continue;
+            }
+            // If copying exhausted the budget, prime the retained slice next tick.
+            if std::mem::take(&mut self.prime_pending) {
+                menus.prime_selection(g, self.buffer_start, &self.buffer);
                 continue;
             }
             // Resume dense pages next tick. A buffered match is only a hint.
@@ -283,6 +297,7 @@ impl Probe {
                 id: self.sequence,
                 last,
                 confirmed: None,
+                checked: self.ticks,
             });
             break;
         }
@@ -302,6 +317,7 @@ impl Probe {
         self.last = Some(now);
         let start = Instant::now();
         self.ticks += 1;
+        self.prioritize_watch(now);
         // A watch must never confirm itself twice in the same poll.
         for i in 0..self.watches.len().min(4) {
             if i > 0 && start.elapsed() >= BUDGET / 2 {
@@ -324,15 +340,17 @@ impl Probe {
                 .is_none_or(|(t, _)| now.duration_since(t) >= Duration::from_secs(1)))
             && let Some(xyz) = local_position(g, hero)
         {
-            if event || self.last_position.is_none_or(|(_, last)| last != xyz) {
+            // Remote heroes can move while the local player stands still.
+            if event
+                || row.contains_key("party_rows")
+                || self.last_position.is_none_or(|(_, last)| last != xyz)
+            {
                 row.insert("marker_hero_xyz".into(), xyz.into());
             }
             self.last_position = Some((now, xyz));
         }
         self.discover(g, hero, now, start, menus);
-        if self.pages.is_empty() && self.cursor == self.buffer.len() {
-            self.finished = self.passes;
-        }
+        self.finish_if_drained();
         if self.ticks % 100 == 1 {
             row.insert(
                 "marker_scan".into(),
@@ -341,9 +359,44 @@ impl Probe {
                     "capacity": LIMIT, "locations": self.locations.len(), "passes_finished": self.finished,
                     "inspected":self.inspected, "rejected": self.rejected, "lost":self.lost,
                     "failed_pages":self.failed_pages, "passes_started":self.passes,
+                    "tile_slices": self.pages.priority_reads,
                     "pass_bytes": self.pass_bytes, "pass_attempted": self.pass_attempted
                 }),
             );
+        }
+    }
+
+    // Leave the first slot in round-robin order. Promote at most one watch
+    // before polling, so it cannot confirm twice in a single tick.
+    fn prioritize_watch(&mut self, now: Instant) {
+        if self.watches.len() <= 4 {
+            return;
+        }
+        let hero = self
+            .last_position
+            .filter(|(t, _)| now.duration_since(*t) <= Duration::from_secs(2));
+        let next = self
+            .watches
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter_map(|(i, w)| {
+                let pending = w.confirmed.as_ref() != Some(&w.last);
+                let near = hero.is_some_and(|(_, xyz)| {
+                    xyz.into_iter()
+                        .zip(w.last.xyz)
+                        .map(|(a, b)| i64::from(a - b).pow(2))
+                        .sum::<i64>()
+                        <= 32 * 32
+                });
+                (pending || near).then_some((!pending, w.checked, i))
+            })
+            .min();
+        if let Some((_, _, i)) = next
+            && i > 1
+        {
+            let watch = self.watches.remove(i).unwrap();
+            self.watches.insert(1, watch);
         }
     }
 
@@ -381,8 +434,39 @@ impl Probe {
                 self.locations.insert((next.asset, next.xyz));
                 return;
             }
+            watch.checked = self.ticks;
             watch.last = next;
             self.watches.push_back(watch);
         }
     }
+}
+
+#[test]
+fn rollover_counts_the_previous_pass_only_after_draining_its_last_slice() {
+    struct Pages;
+    impl Image for Pages {
+        fn base(&self) -> u64 {
+            0x140000000
+        }
+        fn regions(&self) -> Vec<Region> {
+            std::iter::once(0x10000..0x100000).collect()
+        }
+        fn copy(&self, _: u64, _: &mut [u8]) -> bool {
+            true
+        }
+    }
+    let mut probe = Probe::default();
+    let now = Instant::now();
+    loop {
+        assert!(probe.load_slice(&Pages, 0x11000, now));
+        if probe.pages.is_empty() {
+            break;
+        }
+        probe.cursor = probe.buffer.len();
+    }
+    probe.finish_if_drained();
+    assert_eq!(probe.finished, 0);
+    probe.cursor = probe.buffer.len();
+    assert!(probe.load_slice(&Pages, 0x11000, now + Duration::from_secs(31)));
+    assert_eq!((probe.passes, probe.finished), (2, 1));
 }

@@ -156,6 +156,31 @@ impl Tracker {
         }
     }
 
+    // Use only peers validated by observe on this same frame. Check identity
+    // again after the coordinate read, without affecting health or menu data.
+    pub(super) fn positions(&self, game: &impl Image, local: u64, row: &mut Row) {
+        let Some((owner, session, count)) = self.context else {
+            return;
+        };
+        let Some(rows) = row.get_mut("party_rows").and_then(Value::as_array_mut) else {
+            return;
+        };
+        if owner != local || rows.len() != count || self.peers.len() + 1 != count {
+            return;
+        }
+        for (i, p) in self.peers.iter().enumerate() {
+            let peer = &mut rows[i + 1];
+            if peer["slot"] == i + 1
+                && peer["epoch"] == self.epoch
+                && let Some(xyz) = super::markers::position(game, p.entity)
+                && identify(game, p.controller, session) == Some(*p)
+                && game.ptr(local + 0x1dd0) == Some(session)
+            {
+                peer["marker_hero_xyz"] = xyz.into();
+            }
+        }
+    }
+
     fn discover(&mut self, game: &impl Image, local: u64, session: u64, needed: usize, owner: u64) {
         if self.retry.is_some_and(|t| Instant::now() < t) {
             return;

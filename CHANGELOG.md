@@ -4,15 +4,20 @@
 
 ### Added
 
+- **In-game** — Record validated ally positions alongside local map samples, including when you stand still.
+- **CLI** — Locate unfamiliar corpse encounters in replay diagnostics by chapter, time and position when available.
 - **CLI** — Inspect experimental chapter layouts in new Bridge recordings. The regression summary separates placed tiles and interiors from marker changes and reports missing or partial reads. These diagnostics do not reveal locations in the overlay.
 - **CLI** — Compare map changes with nearby menus, stat changes and key activity. Review doubled chest rewards and net shard changes inside Thieves’ Rooms.
 
 ### Changed
 
+- **In-game** — Prioritize confirmed tile locations and nearby or changing map markers within the existing scan budget.
 - **In-game** — Reuse gameplay scans to find selection menus earlier and record how much searching each confirmed menu required.
 
 ### Fixed
 
+- **CLI** — Include shard gains in the approach to a confirmed Thieves’ Room and associate delayed entrance markers with recent exits.
+- **In-game** — Count completed map scans even when the next pass starts immediately. Keep menu hints when a read takes the rest of a scan tick.
 - **In-game** — Keep scanning the chapter when the marker list fills up. Confirmed landmarks with coordinates alone now free space for interactive objects.
 
 ## [0.6.0] - 2026-12-28

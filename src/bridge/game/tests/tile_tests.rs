@@ -163,3 +163,20 @@ fn a_large_roster_spans_ticks_and_requires_a_second_matching_pass() {
     assert_eq!(entries.len(), 151);
     assert_eq!(entries[149]["name"], "Thieves_Stashes_Combat_Room");
 }
+
+#[test]
+fn only_stable_live_entities_at_the_placed_position_seed_search() {
+    let mut g = map();
+    let mut p = tiles::Probe::default();
+    let now = Instant::now();
+    sample(&mut p, &g, now);
+    assert!(p.live_entities().next().is_none());
+    g.f(0x3b2e0, -40.);
+    g.f(0x3b2e4, -4.);
+    g.f(0x3b2e8, 30.);
+    sample(&mut p, &g, now + Duration::from_secs(31));
+    assert_eq!(p.live_entities().collect::<Vec<_>>(), [0x3b000]);
+    g.q(COMPONENT + 8, BODY);
+    sample(&mut p, &g, now + Duration::from_secs(62));
+    assert!(p.live_entities().next().is_none());
+}

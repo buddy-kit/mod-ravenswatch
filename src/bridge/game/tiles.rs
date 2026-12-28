@@ -32,6 +32,8 @@ fn list(g: &impl Image, address: u64, limit: usize) -> Read<List> {
 
 #[derive(PartialEq, serde::Serialize)]
 struct Tile {
+    #[serde(skip)]
+    entity: Option<u64>,
     name: String,
     interior: bool,
     live: bool,
@@ -80,6 +82,7 @@ fn tile(g: &impl Image, addr: u64, interior: bool) -> Read<Option<Tile>> {
     let settings = ptr(8);
     let live = valid(entity) && g.typed(entity, super::ENTITY);
     Ok(Some(Tile {
+        entity: live.then_some(entity),
         name: name.into(),
         interior,
         live,
@@ -236,6 +239,18 @@ pub(super) struct Probe {
 }
 
 impl Probe {
+    // Allocator hints only. These addresses never enter the recording.
+    pub(super) fn live_entities(&self) -> impl Iterator<Item = u64> + '_ {
+        self.previous
+            .iter()
+            .filter(|_| self.published)
+            .flat_map(|c| &c.tiles)
+            .filter_map(|t| {
+                t.entity
+                    .filter(|_| t.entity_xyz.is_some() && t.entity_xyz == t.xyz)
+            })
+    }
+
     pub(super) fn observe(
         &mut self,
         g: &impl Image,

@@ -39,6 +39,19 @@ pub(super) fn observe(row: &Row, seen: &mut BTreeSet<&'static str>) {
         .is_some()
     {
         seen.insert("native_hero_position");
+        if row
+            .get("party_rows")
+            .and_then(|p| p.as_array())
+            .is_some_and(|peers| {
+                peers.iter().enumerate().skip(1).take(3).any(|(slot, p)| {
+                    p["slot"] == slot
+                        && p["epoch"].is_u64()
+                        && super::markers::coordinates(&p["marker_hero_xyz"]).is_some()
+                })
+            })
+        {
+            seen.insert("native_ally_position");
+        }
     }
     if let Some(scan) = row.get("marker_scan") {
         if scan["pass_bytes"]
@@ -58,6 +71,7 @@ pub(super) fn observe(row: &Row, seen: &mut BTreeSet<&'static str>) {
             seen.insert("native_marker_capacity_reached");
         }
         for (field, label) in [
+            ("tile_slices", "native_prioritized_tiles"),
             ("passes_finished", "native_scan_pass_finished"),
             ("locations", "native_cached_locations"),
             ("inspected", "native_entities_inspected"),
@@ -253,4 +267,23 @@ fn placement_diagnostics_do_not_count_as_reveals() {
             "native_tile_entity_position"
         ])
     );
+}
+
+#[test]
+fn ally_routes_need_a_valid_slot_epoch_and_matching_local_sample() {
+    let mut row =
+        serde_json::json!({"party_rows":[{},{"slot":1,"epoch":0,"marker_hero_xyz":[5,1,7]}]});
+    let found = |r: &serde_json::Value| {
+        let mut seen = BTreeSet::new();
+        observe(r.as_object().unwrap(), &mut seen);
+        seen.contains("native_ally_position")
+    };
+    assert!(!found(&row));
+    row["marker_hero_xyz"] = serde_json::json!([7, 0, 1]);
+    assert!(found(&row));
+    row["party_rows"][1]["slot"] = 2.into();
+    assert!(!found(&row));
+    row["party_rows"][1]["slot"] = 1.into();
+    row["party_rows"][1]["epoch"] = serde_json::Value::Null;
+    assert!(!found(&row));
 }

@@ -84,6 +84,7 @@ pub(super) fn may_have_marker(asset: &str) -> bool {
                     | "chest"
                     | "quest"
                     | "refugee"
+                    | "corpse"
             )
         })
         || name.contains("baba_yaga_eye")
