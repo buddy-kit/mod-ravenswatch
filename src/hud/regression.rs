@@ -524,6 +524,8 @@ struct MenuRead {
     opened_ms: u64,
     confirmed_ms: Option<u64>,
     last_wait: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search_blocks: Option<u64>,
 }
 
 fn menu_read(
@@ -567,6 +569,7 @@ fn menu_read(
             opened_ms: elapsed,
             confirmed_ms: None,
             last_wait: None,
+            search_blocks: None,
         });
         *active = key;
     }
@@ -579,6 +582,7 @@ fn menu_read(
                 read.opened_ms = read.opened_ms.min(elapsed.saturating_sub(discovery));
             }
             read.confirmed_ms = elapsed.checked_sub(read.opened_ms);
+            read.search_blocks = number(row, "menu_search_blocks");
         } else {
             read.last_wait = text(row, "menu_wait").map(str::to_owned);
         }

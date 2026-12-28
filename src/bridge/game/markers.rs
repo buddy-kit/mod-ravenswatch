@@ -46,7 +46,7 @@ fn position(g: &impl Image, entity: u64) -> Option<[i32; 3]> {
     Some(xyz)
 }
 
-fn local_position(g: &impl Image, hero: u64) -> Option<[i32; 3]> {
+pub(super) fn local_position(g: &impl Image, hero: u64) -> Option<[i32; 3]> {
     let bound = super::binding(g, hero)?;
     let xyz = position(g, bound.entity)?;
     (super::binding(g, hero) == Some(bound)).then_some(xyz)
@@ -213,7 +213,14 @@ impl Probe {
         true
     }
 
-    fn discover(&mut self, g: &impl Image, hero: u64, now: Instant, start: Instant) {
+    fn discover(
+        &mut self,
+        g: &impl Image,
+        hero: u64,
+        now: Instant,
+        start: Instant,
+        menus: &mut menus::Menus,
+    ) {
         let needle = (g.base() + super::ENTITY).to_le_bytes();
         let find = memchr::memmem::Finder::new(&needle);
         let mut slices = 0;
@@ -224,6 +231,9 @@ impl Probe {
                     break;
                 }
                 slices += 1;
+                if start.elapsed() < BUDGET {
+                    menus.prime_selection(g, self.buffer_start, &self.buffer);
+                }
                 continue;
             }
             // Resume dense pages next tick. A buffered match is only a hint.
@@ -278,7 +288,14 @@ impl Probe {
         }
     }
 
-    pub(super) fn observe(&mut self, g: &impl Image, hero: u64, row: &mut Row, now: Instant) {
+    pub(super) fn observe(
+        &mut self,
+        g: &impl Image,
+        hero: u64,
+        row: &mut Row,
+        now: Instant,
+        menus: &mut menus::Menus,
+    ) {
         if self.last.is_some_and(|t| now.duration_since(t) < STEP) {
             return;
         }
@@ -312,7 +329,7 @@ impl Probe {
             }
             self.last_position = Some((now, xyz));
         }
-        self.discover(g, hero, now, start);
+        self.discover(g, hero, now, start, menus);
         if self.pages.is_empty() && self.cursor == self.buffer.len() {
             self.finished = self.passes;
         }

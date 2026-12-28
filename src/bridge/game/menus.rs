@@ -417,6 +417,7 @@ pub(super) struct Menus {
     candidates: Vec<u64>,
     discovery: Option<std::time::Instant>,
     discovery_ms: Option<u64>,
+    search_blocks: u32,
     block: Vec<u8>,
 }
 
@@ -443,6 +444,17 @@ impl Menus {
                 .is_some_and(|list| list.contains(&address))
         {
             self.candidates.push(address);
+        }
+    }
+
+    // Check already-read marker pages for a bounded number of UI hints.
+    pub(super) fn prime_selection(&mut self, g: &impl Image, address: u64, block: &[u8]) {
+        if self.candidates.len() >= Self::MAX_HINTS {
+            return;
+        }
+        let needle = (g.base() + SELECTION).to_le_bytes();
+        for offset in memchr::memmem::find_iter(block, &needle).take(2) {
+            self.prime(g, address + offset as u64);
         }
     }
 
@@ -592,6 +604,7 @@ impl Menus {
             if range.is_empty() {
                 self.ranges.pop();
             }
+            self.search_blocks = self.search_blocks.saturating_add(1);
             if !g.copy(start, &mut self.block[..n]) {
                 continue;
             }
@@ -760,6 +773,7 @@ impl Menus {
         }
         if let Some(start) = self.discovery.take() {
             self.discovery_ms = Some(start.elapsed().as_millis() as u64);
+            row.insert("menu_search_blocks".into(), self.search_blocks.into());
         }
         if let Some(ms) = self.discovery_ms {
             row.insert("menu_discovery_ms".into(), ms.into());
