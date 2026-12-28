@@ -111,7 +111,6 @@ struct Sample {
 
 #[cfg(not(target_arch = "wasm32"))]
 struct Pad {
-    chord: crate::bookmarks::Hold,
     controller: Controller,
     connected: bool,
     held: [bool; 2],
@@ -123,7 +122,6 @@ struct Pad {
 impl Pad {
     fn new() -> Option<Self> {
         Some(Self {
-            chord:Default::default(),
             controller: Controller::new()?,
             connected: false,
             held: [false; 2],
@@ -143,7 +141,6 @@ impl Pad {
             family,
         }) = self.controller.sample()
         else {
-            self.chord.pressed(false);
             self.connected = false;
             if device.pad() {
                 *device = Device::Keys;
@@ -158,10 +155,6 @@ impl Pad {
         let old = self.previous;
         let pages = trigger_edges(&mut self.held, triggers);
         self.previous = keys;
-        if self.chord.pressed(focused && keys[7] && keys[8]) {
-            *device=family;
-            input.bookmark=true;
-        }
         if !focused {
             return;
         }
@@ -437,12 +430,4 @@ fn trigger_navigation_requires_release_before_repeating() {
     ] {
         assert_eq!(trigger_edges(&mut held, sample), expected);
     }
-}
-
-
-#[cfg(any(windows,target_os="linux"))]
-pub(crate) fn game_bookmark() -> impl FnMut() -> bool {
-    let mut pad = Controller::new();
-    let mut hold = crate::bookmarks::Hold::default();
-    move || hold.pressed(pad.as_mut().and_then(Controller::sample).is_some_and(|s|s.keys[7] && s.keys[8]))
 }

@@ -61,33 +61,6 @@ pub fn read(root: &Path) -> Vec<Note> {
         .collect()
 }
 
-#[cfg(any(feature = "desktop", test))]
-#[derive(Default)]
-pub struct Hold {
-    since: Option<std::time::Instant>,
-    fired: bool,
-}
-#[cfg(any(feature = "desktop", test))]
-impl Hold {
-    pub fn pressed(&mut self, down: bool) -> bool {
-        if !down {
-            *self = Self::default();
-            return false;
-        }
-        if self
-            .since
-            .get_or_insert_with(std::time::Instant::now)
-            .elapsed()
-            .as_millis()
-            >= 650
-            && !self.fired
-        {
-            self.fired = true;
-            return true;
-        }
-        false
-    }
-}
 pub static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 pub fn recent() -> bool {
     LAST.lock()
@@ -99,7 +72,7 @@ pub fn screenshot() -> bool {
 }
 
 #[test]
-fn edits_are_separate_and_chord_requires_release() {
+fn edits_are_separate_and_reject_invalid_parts() {
     let tmp = library::tests::Temp::new();
     let mut n = Note::new("run-20261227-031929-803475".into(), 400, "Screenshot");
     n.write(&tmp.0).unwrap();
@@ -108,11 +81,4 @@ fn edits_are_separate_and_chord_requires_release() {
     assert_eq!(read(&tmp.0), [n.clone()]);
     n.part = "../bad".into();
     assert!(n.write(&tmp.0).is_err());
-    let mut h = Hold::default();
-    assert!(!h.pressed(true));
-    h.since = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
-    assert!(h.pressed(true));
-    assert!(!h.pressed(true));
-    assert!(!h.pressed(false));
-    assert!(!h.pressed(true));
 }
