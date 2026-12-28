@@ -5,6 +5,15 @@
 ### Added
 
 - **CLI** — Inspect experimental chapter layouts in new Bridge recordings. The regression summary separates placed tiles and interiors from marker changes and reports missing or partial reads. These diagnostics do not reveal locations in the overlay.
+- **CLI** — Compare map changes with nearby menus, stat changes and key activity. Review doubled chest rewards and net shard changes inside Thieves’ Rooms.
+
+### Changed
+
+- **In-game** — Reuse gameplay scans to find selection menus earlier and record how much searching each confirmed menu required.
+
+### Fixed
+
+- **In-game** — Keep scanning the chapter when the marker list fills up. Confirmed landmarks with coordinates alone now free space for interactive objects.
 
 ## [0.6.0] - 2026-12-28
 
