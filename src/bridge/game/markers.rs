@@ -165,6 +165,7 @@ pub(super) struct Probe {
     pages: sweep::Sweep,
     buffer: Vec<u8>,
     buffer_start: u64,
+    prime_pending: bool,
     cursor: usize,
     pass_bytes: u64,
     pass_attempted: u64,
@@ -205,6 +206,7 @@ impl Probe {
             self.passes += 1;
             self.pages = sweep::Sweep::new(ranges);
         }
+        self.pages.prioritize(self.tiles.live_entities());
         let Some(page) = self.pages.next_slice() else {
             return false;
         };
@@ -215,6 +217,7 @@ impl Probe {
         self.buffer.resize(n as usize, 0);
         if g.copy(page.start, &mut self.buffer) {
             self.scanned += n;
+            self.prime_pending = true;
         } else {
             self.failed_pages += 1;
             self.buffer.clear();
@@ -240,9 +243,11 @@ impl Probe {
                     break;
                 }
                 slices += 1;
-                if start.elapsed() < BUDGET {
-                    menus.prime_selection(g, self.buffer_start, &self.buffer);
-                }
+                continue;
+            }
+            // If copying exhausted the budget, prime the retained slice next tick.
+            if std::mem::take(&mut self.prime_pending) {
+                menus.prime_selection(g, self.buffer_start, &self.buffer);
                 continue;
             }
             // Resume dense pages next tick. A buffered match is only a hint.
@@ -350,6 +355,7 @@ impl Probe {
                     "capacity": LIMIT, "locations": self.locations.len(), "passes_finished": self.finished,
                     "inspected":self.inspected, "rejected": self.rejected, "lost":self.lost,
                     "failed_pages":self.failed_pages, "passes_started":self.passes,
+                    "tile_slices": self.pages.priority_reads,
                     "pass_bytes": self.pass_bytes, "pass_attempted": self.pass_attempted
                 }),
             );
