@@ -6,7 +6,7 @@
   "platform_api": 1,
   "protocol": 1,
   "description": "Ravenswatch run history, on-device build recommendations and save backups for Buddy.",
-  "author": "Ravenswatch Buddy contributors",
+  "author": "PegaS",
   "homepage": "https://github.com/buddy-kit/mod-ravenswatch",
   "cargo": {
     "features": "desktop,buddy-plugin-ui",
