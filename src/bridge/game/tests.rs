@@ -1565,3 +1565,32 @@ fn hero_map_samples_follow_motion_and_marker_edges_only_for_a_valid_local_owner(
 }
 
 mod tile_tests;
+
+#[test]
+fn marker_state_word_does_not_override_the_display_or_presence_flag() {
+    let mut g = map_fixture(
+        "Thieves_Stashes_Combat_Room_Minimap_Marker",
+        "State Hero Presence Detected",
+    );
+    let mut probe = markers::Probe::default();
+    let mut now = std::time::Instant::now();
+    let mut sample = |g: &Fixture| {
+        let mut row = crate::coach::Row::new();
+        now += std::time::Duration::from_millis(150);
+        probe.observe(g, LOCAL, &mut row, now);
+        row.remove("marker_probe")
+    };
+    let part = 0x22000;
+    let first = (0..8).find_map(|_| sample(&g)).unwrap();
+    assert!(first["sample"].get("state_words").is_none());
+    g.q(part, g.base()+0xf32fa8);
+    g.q(part+0x48,1);
+    assert!(sample(&g).is_none());
+    let changed = sample(&g).unwrap();
+    assert_eq!(changed["change"],"activity");
+    assert_eq!(changed["sample"]["detected"],false);
+    assert_eq!(changed["sample"]["state_words"],json!({"detected":1}));
+    g.q(part+0x48,0x18000);
+    assert!(sample(&g).is_none());
+    assert!(sample(&g).unwrap()["sample"].get("state_words").is_none());
+}

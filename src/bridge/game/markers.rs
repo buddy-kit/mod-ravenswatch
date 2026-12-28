@@ -28,6 +28,8 @@ struct Observation {
     display: Option<bool>,
     detected: Option<bool>,
     activated: Option<bool>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    state_words: BTreeMap<&'static str, u32>,
 }
 
 fn position(g: &impl Image, entity: u64) -> Option<[i32; 3]> {
@@ -72,6 +74,7 @@ fn read(g: &impl Image, entity: u64) -> Result<Observation, &'static str> {
         display: None,
         detected: None,
         activated: None,
+        state_words: BTreeMap::new(),
     };
     let mut owner = None;
     for (i, &part) in parts.iter().enumerate() {
@@ -85,14 +88,25 @@ fn read(g: &impl Image, entity: u64) -> Result<Observation, &'static str> {
         let Some(name) = g.label(settings + 0xe8) else {
             continue;
         };
-        let slot = match name.as_str() {
-            "Hero Presence Big Minimap Marker" | "Minimap Big Marker" => &mut obs.big,
-            "Hero Presence Small Minimap Marker" | "Minimap Small Marker" => &mut obs.small,
-            "State Minimap Marker Displayed" => &mut obs.display,
-            "State Hero Presence Detected" => &mut obs.detected,
-            "State Teleporter Activated" => &mut obs.activated,
+        let (slot, role) = match name.as_str() {
+            "Hero Presence Big Minimap Marker" | "Minimap Big Marker" => (&mut obs.big, "big"),
+            "Hero Presence Small Minimap Marker" | "Minimap Small Marker" => {
+                (&mut obs.small, "small")
+            }
+            "State Minimap Marker Displayed" => (&mut obs.display, "display"),
+            "State Hero Presence Detected" => (&mut obs.detected, "detected"),
+            "State Teleporter Activated" => (&mut obs.activated, "activated"),
             _ => continue,
         };
+        // The component's active bit and its state value may diverge.
+        // Preserve only binary samples, without assuming polarity.
+        if role != "big"
+            && role != "small"
+            && g.typed(part, 0xf32fa8)
+            && let Some(value @ 0..=1) = g.word(part + 0x48)
+        {
+            obs.state_words.insert(role, value);
+        }
         obs.identity.3.push((i, part, settings));
         let enabled = g.bytes::<1>(part + 0x64).ok_or("state")?[0] & 8 != 0;
         if slot.replace(enabled).is_some() {
