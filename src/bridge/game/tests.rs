@@ -1594,3 +1594,73 @@ fn marker_state_word_does_not_override_the_display_or_presence_flag() {
     assert!(sample(&g).is_none());
     assert!(sample(&g).unwrap()["sample"].get("state_words").is_none());
 }
+
+#[test]
+fn static_teleport_positions_release_slots_and_survive_rescans() {
+    let mut g = map_fixture("Baba_Yaga_Flock", "Interaction");
+    let mut probe = markers::Probe::default();
+    let start = std::time::Instant::now();
+    let mut samples = Vec::new();
+    for tick in 0..=500 {
+        if tick == 300 {
+            // Same coordinates, now an actual activation component.
+            g.put(0x24000, b"Map/6x6_Teleporter_01.entity.ot\0");
+            g.put(0x27000, b"State Teleporter Activated\0");
+            g.put(0x22064, &[8]);
+        }
+        let mut row = crate::coach::Row::new();
+        probe.observe(
+            &g,
+            LOCAL,
+            &mut row,
+            start + std::time::Duration::from_millis(tick * 150),
+        );
+        if let Some(p) = row.remove("marker_probe") {
+            samples.push(p);
+        }
+        if tick == 200 || tick == 500 {
+            let scan = &row["marker_scan"];
+            assert_eq!(scan["tracked"], u64::from(tick == 500));
+            assert_eq!(scan["locations"], 1);
+            assert!(scan["passes_finished"].as_u64().unwrap() >= 1);
+        }
+    }
+    assert_eq!(samples.len(), 2);
+    assert_eq!(samples[0]["sample"]["asset"], "Baba_Yaga_Flock");
+    assert_eq!(samples[1]["sample"]["kind"], "teleporter");
+    assert_eq!(samples[1]["sample"]["activated"], true);
+}
+
+#[test]
+fn marker_sweep_finishes_and_reports_overflow_with_full_watch_list() {
+    let mut g = map_fixture("Health_Fountain", "Minimap Big Marker");
+    g.0.resize(0x110000, 0);
+    for i in 0..65 {
+        let entity = 0x30000 + 0x1000 * i;
+        let part = entity + 0x500;
+        g.q(entity, g.base() + ENTITY);
+        g.q(entity + 0x28, 0x23000);
+        g.q(entity + 0x190, entity + 0x400);
+        g.q(entity + 0x198, 1);
+        g.q(entity + 0x400, part);
+        g.q(part + 8, entity);
+        g.q(part + 0x10, 0x26000);
+        g.f(entity + 0x2e0, i as f32);
+    }
+    let mut probe = markers::Probe::default();
+    let start = std::time::Instant::now();
+    let mut row = crate::coach::Row::new();
+    for tick in 0..=300 {
+        row.clear();
+        probe.observe(
+            &g,
+            LOCAL,
+            &mut row,
+            start + std::time::Duration::from_millis(tick * 150),
+        );
+    }
+    let scan = &row["marker_scan"];
+    assert_eq!(scan["tracked"], 64);
+    assert!(scan["rejected"]["watch_limit"].as_u64().unwrap() >= 2);
+    assert!(scan["passes_finished"].as_u64().unwrap() >= 1);
+}
