@@ -1,6 +1,6 @@
 # Ravenswatch plugin for Buddy
 
-This repository is the standalone plugin, preserving the upstream Ravenswatch Buddy recorder, analytics and original egui review. The fork's code and license notices remain intact; its legacy packaging scripts remain available for standalone installation if needed. The Buddy host starts the independent executable, rather than using unstable Rust dynamic-library ABI.
+Buddy runs the Ravenswatch recorder and egui viewer as a separate executable. The combined installers and game manager use the same plugin API and recording format.
 
 ## Discovery
 
@@ -8,9 +8,9 @@ This repository is the standalone plugin, preserving the upstream Ravenswatch Bu
 
 Original report support is available as the `report-index` feature (headless archive parser) and through `plugin::ReportViewer` (`desktop`, same renderer on native and WASM). These modules retain the existing report archive integration. The general Buddy host must implement the report transport and WASM composition contract; the standalone executable itself does not send reports merely by being discovered or launched.
 
-## Experimental embedded UI process
+## Embedded UI process
 
-`ravenswatch-buddy --buddy-plugin-ui` uses the original Ravenswatch desktop view, fonts and theme in its own egui Context and serves Buddy SDK frame protocol v1 over stdin/stdout. An explicit `--library PATH` may follow to open an imported recording library. This is a frame-only experimental UI adapter; native secondary viewports, clipboard/output commands and the host report service are not yet carried by this transport. Launch the standalone viewer for its full native capabilities; the default CLI behavior remains unchanged. No Rust dynamic-library ABI is used.
+`ravenswatch-buddy --buddy-plugin-ui` uses the original Ravenswatch desktop view, fonts and theme in its own egui Context and serves Buddy SDK frame protocol v1 over stdin/stdout. An explicit `--library PATH` may follow to open an imported recording library. This is a frame-only UI adapter. Native secondary viewports, clipboard/output commands and the host report service are not yet carried by this transport. Launch the standalone viewer for its full native capabilities; the default CLI behavior remains unchanged. No Rust dynamic-library ABI is used.
 
 ## Release contract
 
@@ -25,17 +25,17 @@ Supported targets:
 
 The shared Buddy release wrapper generates root `manifest.json`, a uniform `buddy-plugin-ravenswatch-<version>-<target>.zip` for every platform, checksums, and `plugin-release.json`. The host can install from those archives without depending on Ravenswatch-specific package formats. Use the exact immutable Buddy commit or tag; no source checkout is needed at runtime.
 
-Both workflows pin the same Buddy source revision for plugin API 1. The host can read the packaged buddy-theme.css and buddy-heading.ttf when Ravenswatch is active.
-Keep the reusable release workflow separate from that source pin. Review both
-before tagging. Migration builds have no published version of their own.
+The release workflow pins Buddy v0.3.0 for the host, API 1 crates and reusable workflow. The game manager and footer use `buddy-theme.css`. Footer text uses the regular body font at 13 points. `buddy-heading.ttf` is reserved for headings.
 
-## SteamOS preview installer
+`scripts/build-installer.py` consumes that target’s exact ZIP. Windows Setup and the Mac app include the archive and compile its release descriptor into the host. First installation checks the pinned digest and handshake. A completed install respects later version choices. SteamOS extracts the same files with a catalog receipt and uses a stable launcher. Only the ZIPs enter `plugin-release.json`. Installers and ZIPs both appear in `SHA256SUMS`.
 
-Check out the pinned Buddy revision in the sibling directory `../Buddy`. Run `bash package.sh` with the Linux x86-64 Rust target and linker configured. Copy the generated `.desktop` file from the Cargo target directory to the SteamOS desktop. Make it executable, open it in Desktop Mode and follow the prompts. Leave Steam running. Setup uses the existing local Steam UI when available and offers a copyable launch command otherwise. Decky is optional.
+## SteamOS installer
+
+Check out the pinned Buddy revision in the sibling directory `../Buddy`. Run `bash package.sh` with the Linux x86-64 Rust target and linker configured. Copy the generated `.desktop` file from the `target/dist/<version>/` directory to the SteamOS desktop. Make it executable, open it in Desktop Mode and follow the prompts. Leave Steam running. Setup uses the existing local Steam UI when available and offers a copyable launch command otherwise. Decky is optional.
 
 The installer puts the host in `~/Applications/buddy`. The stable `ravenswatch-buddy` launcher reads Buddy’s active version at every Steam launch and runs the matching plugin under `$XDG_DATA_HOME/buddy/platform-v1/plugins/ravenswatch` (defaults to `~/.local/share` for the data root). If the plugin is missing, Steam still launches Ravenswatch without the overlay or recording. For an older version-specific symlink, rerun the matching combined installer with the updated launcher before switching plugin versions. It leaves other games and recording libraries alone. Use the installed `uninstall.sh` to remove this bundle. Remove the non-Steam shortcut in Steam afterwards.
 
-## Native window preview
+## Native window and game manager
 
 The native package includes `buddy-window.json` and `buddy-icon.png`. Buddy uses the macOS-specific raven for the running Dock tile and the standard raven for other native windows. With the pinned SDK the last installed game opens directly. A single installed game needs no chooser. Use **Settings → General → Manage games** to switch, or the crest when multiple games are available. Returning from game management keeps the current viewer alive. Native window requests add clipboard output, repaint scheduling and close negotiation. The older Render protocol remains available.
 
@@ -49,7 +49,7 @@ Use the triggers (L2/R2) or Tab and Shift+Tab to switch main pages. In Settings,
 
 - **General** controls interface scale, beta versions, networking and game management in Buddy Kit. Changes save immediately. Scale is limited by the available window size.
 - **Connections** pairs devices and controls sharing, remote edits and automatic backups. Select a library in the header.
-- **Ravenswatch** controls the local overlay, screenshot copies on Linux and retention. Use Apply before restarting the game. When viewing a synced or archived library, configure Bridge on the gaming device.
+- **Ravenswatch** controls the local overlay, screenshot copies on Linux and retention. Apply changes and restart only when prompted. When viewing a synced or archived library, configure Bridge on the gaming device.
 
 ## Recording and artwork sync
 
@@ -104,7 +104,9 @@ metadata remain readable in existing caches. Fresh sync skips those formats.
 
 Original recorder/viewer upstream: [pegasd/mod-ravenswatch-buddy](https://github.com/pegasd/mod-ravenswatch-buddy). The new plugin homepage is [buddy-kit/mod-ravenswatch](https://github.com/buddy-kit/mod-ravenswatch).
 
-The existing CI verifies Rust builds and tests independently and does not publish the old standalone installer on new plugin-version tags.
+## Field checks
+
+On 28 December 2026 a Chapter 1 Melusine recording on SteamOS contained five tracked markers. A Cursed Room marker appeared after a Vision Tower activation and switched off about 250 ms after the note count rose from one to four following combat. A Grimoire and Cauldron first appeared later in the sample. This is one observation. Marker activity alone cannot establish discovery, a visit or completion. Local hero position correlation still needs live calibration. Keep these probes out of recommendations.
 
 ## Marker diagnostics
 

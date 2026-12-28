@@ -1,12 +1,18 @@
 # Ravenswatch Buddy
 
-An unofficial in-game overlay and desktop run viewer for Ravenswatch. Get suggestions during choices, track damage, and revisit your build at any point in a recorded run.
+Review your Ravenswatch runs, get on-device build recommendations and back up solo saves. Recommendations work offline without an API key. This is an unofficial companion.
 
-## Install the 0.5.1 plugin
+## Install
 
-Install [Buddy 0.2.0](https://github.com/buddy-kit/buddy/releases/tag/v0.2.0) for your platform. After the plugin is published, open **Your games → Refresh**, then install and open **Ravenswatch**. Buddy remembers your last game. Press both sticks to switch games, or use the bottom menu.
+Close the game and Buddy, then choose a download from [the latest release](https://github.com/buddy-kit/mod-ravenswatch/releases/latest). Each installer includes Buddy and Ravenswatch.
 
-The plugin packages include the desktop viewer and recorder executable. Installing a plugin alone does not configure Steam launch options or Windows shortcuts. Keep an existing working launcher. For a fresh SteamOS setup see the [combined installer instructions](BUDDY-PLUGIN.md#steamos-preview-installer). macOS is a viewer for paired devices and local archives.
+| System | Download | First step |
+| --- | --- | --- |
+| SteamOS / Linux x64 | `.desktop` | Open in Desktop Mode and [choose components](#install-on-steamos). |
+| Windows x64 | `-setup.exe` | Run Setup and use **Ravenswatch with Buddy** from Start. |
+| Mac viewer | `aarch64-apple-darwin.dmg` for Apple silicon or `x86_64-apple-darwin.dmg` for Intel | Drag **Buddy.app** to Applications, open it and pair a gaming device. |
+
+Already using [Buddy 0.3.0](https://github.com/buddy-kit/buddy/releases/tag/v0.3.0)? Open **Your games**, refresh and install or update **Ravenswatch**. Buddy uses the same plugin ZIPs as the installers. Keep your existing game launcher. To set up Steam launch options or Windows shortcuts for the first time, use the matching installer. Stable updates work with preview releases off.
 
 ## Networking
 
@@ -22,11 +28,9 @@ Background sync requires a supported login service. Approve it in System Setting
 
 Launch Ravenswatch with the installed SteamOS launch option or the Windows **Ravenswatch with Buddy** shortcut. The Rust Buddy Bridge runs alongside the game, feeds the HUD and archives runs independently of the desktop window. The viewer can stay closed, including on Steam Deck.
 
-Buddy uses [device pairing](BUDDY-PLUGIN.md#recording-sync-preview) to follow live and completed recordings. Use the header menu to follow one device or select **All Devices** to join chapters across devices. Open **Settings → Connections** to pair with one eight-character code and approve the request on the other device. The standalone installers below describe the previous distribution.
+Buddy uses [device pairing](BUDDY-PLUGIN.md#recording-and-artwork-sync) to follow live and completed recordings. Use the header menu to follow one device or select **All Devices** to join chapters across devices. Open **Settings → Connections** to pair with one eight-character code and approve the request on the other device.
 
-## Standalone Bridge (legacy installation)
-
-Download the installer for your platform from [Releases](https://github.com/pegasd/mod-ravenswatch-buddy/releases). Close the game before installing Buddy. Setup leaves game files alone.
+## Game compatibility
 
 **Upgrading from 0.3.0 or earlier?** Disable the old Buddy collector and restore a clean game installation first. On SteamOS, remove the old Buddy wrapper from Launch Options before setup. Keep unrelated custom options. Your recordings and backups can stay in place.
 
@@ -38,11 +42,11 @@ Keep the Steam launch command unchanged. If Buddy cannot verify the game build, 
 
 ## Install on SteamOS
 
-In Desktop Mode, download **`ravenswatch-buddy-<version>-linux-x86_64.desktop`** from Releases and open it. Allow execution when KDE prompts. Leave the default choices selected for the viewer and Bridge. **Add desktop application to Steam** includes library artwork and keeps your custom images.
+In Desktop Mode, download **`ravenswatch-buddy-<version>-x86_64-unknown-linux-gnu.desktop`** from Releases and open it. Allow execution when KDE prompts. Leave the default choices selected for the viewer and Bridge. **Add desktop application to Steam** includes library artwork and keeps your custom images.
 
 Select **Continue** to choose how Buddy syncs. **Always available** starts a background service at sign-in. If your session cannot run a user service, setup offers **While Buddy is open** or **Disabled**. Select **Install** to apply your choice. Updates keep your existing networking preference and skip this step.
 
-Leave Steam running. The preview installer can set empty launch options through Steam’s existing local UI interface and verify the change. It never enables debugging. If Steam is already closed, setup can configure the saved options directly.
+Leave Steam running. The installer can set empty launch options through Steam’s existing local UI interface and verify the change. It never enables debugging. If Steam is already closed, setup can configure the saved options directly.
 
 If the interface is unavailable or you have custom launch options, Setup offers a command to copy into **Ravenswatch → Properties → Launch Options**. Keep any custom settings. For the standard SteamOS user, the command is
 
@@ -50,13 +54,13 @@ If the interface is unavailable or you have custom launch options, Setup offers 
 "/home/deck/Applications/buddy/ravenswatch-buddy" play -- %command%
 ```
 
-- **SteamOS / Linux** — Put `"/absolute/path/to/ravenswatch-buddy" play -- %command%` in the game's Steam launch options. Bridge uses the game in the launch command, including an installation on removable storage. To specify a folder, add `--game "/path/to/Ravenswatch"` before `--`. Add `--headless` for recording alone. Removing the launch option disables the integration.
-- **Windows x64** — From a source build, run `ravenswatch-buddy.exe play --game "D:\SteamLibrary\steamapps\common\Ravenswatch"` before starting the game in Steam. Bridge waits up to two minutes for its window. Windows gameplay testing is pending.
-- **Settings** — On the gaming device, open **Settings → Ravenswatch**. Use up/down to select a row and left/right to change it. The preview updates as you browse. The Apply shortcut is Square on PlayStation, X on Xbox, Y on Switch or R on a keyboard. Choose **Apply to** the named device to save its overlay, history and backup limits, and Linux screenshot preferences in `bridge.json` in its configuration directory. Restart Ravenswatch if already open. Steam launch options stay the same.
+## Overlay and recording
+
+- **Settings** — On the gaming device, open **Settings → Ravenswatch**. Use up/down to select a row and left/right to change it. The preview updates as you browse. The Apply shortcut is Square on PlayStation, X on Xbox, Y on Switch or R on a keyboard. Choose **Apply to** the named device to save its overlay, history and backup limits, and Linux screenshot preferences in `bridge.json` in its configuration directory. Restart Ravenswatch only when prompted. Steam launch options stay the same.
 - **Melodies** — The Chronicle lists confirmed melodies when first observed, including ones already active on resume. They inform suggestions without an overlay announcement. Older recordings without melody data cannot establish when a melody was acquired.
 - **Overlay** — In **Settings → Ravenswatch**, adjust opacity and scale or reset the position. New Linux and SteamOS profiles default to **Vulkan** when the bundled layer is available. Buddy falls back to the native overlay if the layer cannot connect. Existing profiles keep their renderer. Choose **Automatic** for the native overlay. Apply and restart Ravenswatch. No system-wide layer registration or Steam launch edits are needed.
 - **Screenshot copies** — On Linux, enable Steam’s uncompressed PNG copies and keep the overlay visible. **Auto** checks Buddy’s configured folder first, then Steam’s enabled PNG folder if unambiguous. **On** falls back to `~/.screenshots`. The directory must exist. Buddy keeps the Steam original and adds a `-buddy` copy only if it cannot detect the overlay in the capture. Both cases mark the moment in the Chronicle during a run. **Off** disables Buddy copies and screenshot bookmarks. Steam still saves the original.
-- **Mac** — Choose a paired gaming device, All Devices or a local archive folder.
+- **Mac** — Choose a paired gaming device or **All Devices** in the header.
 
 Bridge reads the local hero, held talents and tiers, item stacks, stats, modifiers, game time and score counters. In co-op, talent advice requires a verified local menu owner. When Bridge identifies the full party, switch heroes in Run History to see observed teammate health. The host usually has no separate damage counter for an ally. Buddy leaves that total unavailable and keeps your damage separate. In solo and co-op, Buddy can suggest magical objects, consumables, Grimoire rewards and Sandman purchases, and explain known refugee and corpse trades. In co-op, Bridge checks that the menu belongs to your game window and waits for the choices to settle after a reroll. Opening advice can also use the fixed starting pool. These menu readers are experimental. Exact refugee trades, teammate details, hit targets and victory detection still need work. A sustained solo death with no feathers followed by a level exit can register as Defeat. A co-op defeat requires the game's loss signal, no feathers and verified zero health for everyone at exit. Ambiguous exits stay Recorded.
 
@@ -73,7 +77,9 @@ Under **Settings → Connections**, choose a device or friend, confirm to enter 
 
 Only the selected perspective is offered. Friends cannot browse other runs, access saves, change settings or download raw recordings.
 
-## Windows desktop recording from source
+## Install on Windows x64
+
+Run the **setup.exe** from [Releases](https://github.com/buddy-kit/mod-ravenswatch/releases/latest). Open **Ravenswatch Buddy** from Start to browse runs. Use **Ravenswatch with Buddy** to play with the overlay and recorder. Keep Steam launch options empty. The [live Windows checks](packaging/windows/README.md#live-acceptance-check) still need a Windows player.
 
 The viewer checks the configured game folder, Setup metadata and Steam's
 library list, including libraries on other drives. The Windows builds also
@@ -83,22 +89,9 @@ If the game is already open, select **Start Buddy Bridge**.
 Use one launcher per session. **Bridge running** means the recorder is active.
 Bridge diagnostics go to `logs/desktop-bridge.log` in the Buddy data folder.
 
-
-To import a library, enter its path, its recordings folder or the portable app
-folder in Settings. Buddy includes paired device caches in
-All Devices. The standalone viewer can read those caches offline.
-
-## Install on Windows x64
-
-### Windows Setup
-
-Run **`ravenswatch-buddy-setup-<version>-windows-x86_64.exe`**. Setup defaults to Desktop Buddy and Bridge. Confirm the detected Steam library or select the folder containing `Ravenswatch.exe`. Find it in Steam under **Manage → Browse local files**. Start **Ravenswatch with Buddy** from the Start menu. It opens the game through Steam and waits for the selected game window. If the game moves, Buddy searches Steam libraries again. Rerun Setup to choose between multiple installations. Launching the game directly through Steam skips Bridge on Windows. To join an open game, select this PC in Desktop Settings and choose **Start Buddy Bridge**. You can close Desktop while recording.
+For a folder outside the library, use `ravenswatch-buddy --library PATH` from the command line.
 
 ## Browse runs
-
-- **Linux** — Open **Ravenswatch Buddy** from the applications menu or run `ravenswatch-buddy` directly.
-- **Mac with Apple silicon** — Open the DMG from [Releases](https://github.com/pegasd/mod-ravenswatch-buddy/releases), drag **Ravenswatch Buddy** into **Applications**, then eject the disk image. The app is ad-hoc signed and has not been notarized.
-- **Windows x64** — Open **Ravenswatch Buddy** from Start after [installing the viewer](#install-on-windows-x64). With both components installed, the viewer reads icons from the game folder you selected.
 
 The viewer can open existing libraries without the game. Run History lists files directly in `recordings/`. Saved Games reads backups from `checkpoints/<backup>/`. Move copies outside those locations to keep them out of the viewer. New runs record automatically while you play through the launcher, even with the viewer closed. Completed recordings use Zstandard compression.
 
@@ -116,9 +109,9 @@ Close the old viewer and game before updating. The first launch moves managed da
 
 | System | Application | Data folder |
 | --- | --- | --- |
-| Windows Setup | `%LOCALAPPDATA%\Programs\Ravenswatch Buddy` | `%LOCALAPPDATA%\Ravenswatch Buddy` |
+| Windows Setup | `%LOCALAPPDATA%\Programs\Buddy Platform` | `%LOCALAPPDATA%\Ravenswatch Buddy` |
 | Earlier Windows portable builds | Extracted folder | `Data` beside the EXE |
-| macOS | `/Applications/Ravenswatch Buddy.app` | `~/Library/Application Support/Ravenswatch Buddy` |
+| macOS | `/Applications/Buddy.app` | `~/Library/Application Support/Ravenswatch Buddy` |
 | Linux and SteamOS | `~/Applications/buddy` | `~/.local/share/ravenswatch-buddy` |
 
 - Local runs live in `library/recordings`, save backups in `library/checkpoints` and local stars in `library/favorites.json`. Previously downloaded libraries in `devices/<host>` include downloaded save profiles. Treat them as private. All Devices and imported folders store favorites under `all-devices` and `imports`.
@@ -149,14 +142,16 @@ Use `ravenswatch-buddy regression --summary` to scan local and paired recordings
 
 ## Build from source
 
-Use stable Rust, Python 3 and a C compiler. Run `bash package.sh` on x86-64 Linux or `bash package.sh --macos` on macOS with Xcode command line tools. The Mac build installs pinned DMG tools in a Python virtual environment under `target/`.
+Check out [Buddy v0.3.0](https://github.com/buddy-kit/buddy/tree/v0.3.0) beside this repository as `../Buddy`. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
 
-On Windows x64, use Git Bash with PowerShell 7, MSVC Rust and the Visual Studio C++ build tools. Run `bash package.sh --windows` to build the viewer and overlay. The script verifies pinned Inno Setup downloads. Follow the [Windows test instructions](packaging/windows/README.md#build-and-test) to exercise Setup.
+- Linux x64 — `bash package.sh`
+- macOS with Xcode command line tools — `bash package.sh --macos`
+- Windows x64 with MSVC Rust, Git Bash and Inno Setup 6 — `bash package.sh --windows`
 
-Local builds write packages and SHA-256 checksums to `target/`. Run `ravenswatch-buddy --help` on an installed copy for recording and analysis commands. Buddy includes Germania One and third-party dependency notices in `licenses/` on Linux and Windows and `Contents/Resources/` on Mac.
+The build writes the plugin ZIP and combined installer to `target/dist/<version>/` under the Cargo target directory. Release CI verifies all four ZIPs and publishes `SHA256SUMS`. See the [package contract](BUDDY-PLUGIN.md#release-contract) and [Windows checks](packaging/windows/README.md).
 
 ### Run bookmarks
 
 Press **M** or **Mark** in Run History to mark the displayed moment, including when following a paired device. Select a bookmark in the Chronicle or mark the same moment again to edit its optional note. Bookmarks sync between confirmed personal devices. They stay outside recording files, friend feeds and portable reports.
 
-Hold **L3 + R3** together for about a second on a supported controller. Buddy observes the buttons without blocking their game actions. On SteamOS you can also assign **Take Screenshot** to a rear grip in Steam Input. With screenshot copies enabled and Steam PNGs configured, Buddy marks new captured screenshots during a run. Steam originals remain untouched.
+On SteamOS, assign **Take Screenshot** to a rear grip in Steam Input. With screenshot copies enabled and Steam PNGs configured, a capture bookmarks that moment. The original stays untouched. **L3 + R3** no longer adds a bookmark.
