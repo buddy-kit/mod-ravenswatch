@@ -138,3 +138,28 @@ fn scene_switch_interrupts_confirmation_and_recovers() {
     assert!(step(&mut p, &g, now).is_empty());
     assert!(sample(&mut p, &g, now + Duration::from_secs(6)).contains_key("map_tiles"));
 }
+
+#[test]
+fn a_large_roster_spans_ticks_and_requires_a_second_matching_pass() {
+    let mut g = map();
+    let mut p = tiles::Probe::default();
+    let now = Instant::now();
+    g.0.resize(0x60000, 0);
+    g.q(GROUPS + 0x50, 0x51000);
+    g.q(GROUPS + 0x58, 150);
+    for i in 0..150 {
+        g.q(0x51000 + i * 0x58 + 0x10, 0x37000);
+    }
+    for _ in 0..24 {
+        assert!(step(&mut p, &g, now).is_empty());
+    }
+    // A changed final slot must not be published with the preceding layout.
+    g.q(0x51000 + 149 * 0x58 + 0x10, 0x38000);
+    for _ in 0..8 {
+        assert!(step(&mut p, &g, now).is_empty());
+    }
+    let row = sample(&mut p, &g, now);
+    let entries = row["map_tiles"]["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 151);
+    assert_eq!(entries[149]["name"], "Thieves_Stashes_Combat_Room");
+}
