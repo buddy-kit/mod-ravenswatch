@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **CLI** — Inspect experimental chapter layouts in new Bridge recordings. The regression summary separates placed tiles and interiors from marker changes and reports missing or partial reads. These diagnostics do not reveal locations in the overlay.
+
 ## [0.6.0] - 2026-12-28
 
 Install Ravenswatch Buddy in one step, follow a live run from another device and bookmark the moments worth revisiting. Build recommendations run on your device and work offline.

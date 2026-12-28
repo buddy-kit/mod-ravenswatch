@@ -6,6 +6,7 @@ mod menus;
 mod markers;
 mod scene;
 mod stats;
+mod tiles;
 use serde::Serialize;
 use std::ops::Range;
 

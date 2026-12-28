@@ -152,6 +152,8 @@ impl Collector {
         }
         self.reader.enrich(game, &mut row);
         if row.contains_key("marker_probe")
+            || row.contains_key("map_tiles")
+            || row.contains_key("tile_probe_status")
             || row.contains_key("marker_scan")
             || row.contains_key("marker_hero_xyz")
         {

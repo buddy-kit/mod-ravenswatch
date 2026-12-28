@@ -2,6 +2,31 @@
 use super::{BTreeSet, Row, number, text};
 
 pub(super) fn observe(row: &Row, seen: &mut BTreeSet<&'static str>) {
+    if let Some(status) = text(row, "tile_probe_status")
+        && status != "confirmed"
+    {
+        seen.insert("native_tile_probe_gap");
+    }
+    if let Some(entries) = row.get("map_tiles").and_then(|v| v["entries"].as_array()) {
+        for tile in entries {
+            if !tile["name"].as_str().is_some_and(|s| !s.is_empty()) {
+                continue;
+            }
+            seen.insert("native_tile_layout");
+            if tile["interior"] == true {
+                seen.insert("native_tile_interior");
+            }
+            if super::markers::coordinates(&tile["xyz"]).is_some() {
+                seen.insert("native_tile_position");
+            }
+            if tile["live"] == true && super::markers::coordinates(&tile["entity_xyz"]).is_some() {
+                seen.insert("native_tile_entity_position");
+            }
+        }
+        if row["map_tiles"]["skipped"].as_u64().unwrap_or_default() > 0 {
+            seen.insert("native_tile_partial");
+        }
+    }
     if row
         .get("marker_scan")
         .is_some_and(|s| s["bytes"].as_u64().is_some_and(|n| n > 0))
@@ -192,4 +217,29 @@ fn scan_progress_and_hero_positions_require_valid_samples() {
         assert_eq!(seen.contains("native_hero_position"), expected);
         assert_eq!(seen.contains("native_scan_pass_attempted"), expected);
     }
+}
+
+#[test]
+fn placement_diagnostics_do_not_count_as_reveals() {
+    let mut seen = BTreeSet::new();
+    for row in [
+        serde_json::json!({"tile_probe_status":"no_spawner"}),
+        serde_json::json!({"tile_probe_status":"confirmed","map_tiles":{"skipped":1,"entries":[
+            {"name":"Camp","live":true,"entity_xyz":[-30,0,45],"xyz":[1,2]},
+            {"name":"Interior","interior":true,"live":false},
+            {"xyz":[0,0,0]}
+        ]}}),
+    ] {
+        observe(row.as_object().unwrap(), &mut seen);
+    }
+    assert_eq!(
+        seen,
+        BTreeSet::from([
+            "native_tile_probe_gap",
+            "native_tile_partial",
+            "native_tile_layout",
+            "native_tile_interior",
+            "native_tile_entity_position"
+        ])
+    );
 }

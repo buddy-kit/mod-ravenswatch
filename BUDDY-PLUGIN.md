@@ -108,6 +108,8 @@ Original recorder/viewer upstream: [pegasd/mod-ravenswatch-buddy](https://github
 
 On 28 December 2026 a Chapter 1 Melusine recording on SteamOS contained five tracked markers. A Cursed Room marker appeared after a Vision Tower activation and switched off about 250 ms after the note count rose from one to four following combat. A Grimoire and Cauldron first appeared later in the sample. This is one observation. Marker activity alone cannot establish discovery, a visit or completion. Local hero position correlation still needs live calibration. Keep these probes out of recommendations.
 
+In the 28 December Avalon recording, the combat room marker appeared with a Vision Tower and disappeared when the reward was claimed. Its hero presence flag stayed off even inside. The Harp icon change was visible to the player but absent from the sample. The first teleporter sample arrived about 31 minutes after Long John Silver completed. Both towers were first sampled at 45:18, long after the first activation. The old recording contains no tile lists, so it cannot validate the new placement reader.
+
 ## Marker diagnostics
 
 Bridge samples the verified build during ordinary play and skips menu frames. Each probe tick is at least 100 ms apart. Within a 1 ms soft budget, Bridge revisits up to four of 64 watches, then examines up to six 256 KiB slices and 48 candidate entities. It rotates across up to 16 parts of the search area and resumes partially inspected slices on the next tick. Individual reads may take longer than the budget.
@@ -119,6 +121,20 @@ A candidate needs a typed entity, finite coordinates and matching component owne
 - `marker_probe.sample` records the resource leaf, optional family in `kind`, rounded world coordinates and nullable activity flags. Missing flags are unknown. `change` distinguishes initial observations, display transitions and other activity.
 - `marker_hero_xyz` gives the local hero’s rounded world coordinates at marker events and scan reports, plus movement samples at most once per second between events. Bridge checks local ownership before and after the read. Missing samples should remain gaps. These coordinates need calibration against the game map.
 - `regression --summary` separates component activity from historical reveal events. `native_poi_location` counts initial observations without big or small flags. `native_first_seen_displayed` counts markers first sampled with all three display flags on. `native_display_cycle` requires all three flags to agree through hidden → displayed → hidden on one watch with the same asset and position. A recording gap breaks the sequence.
+- Optional `marker_probe.sample.state_words` records 0 or 1 separately for typed display, presence and activation states. The corresponding active flags retain their previous meaning. The [Ravenswatcher camp experiment](https://github.com/Skigim/Ravenswatcher/blob/afb4519cdcd462d2dc7488069e30f1dc17a61152/app/reader/bench/camp-clearance-watch.js#L150-L175) reads this second field for a different state. Its meaning here remains unverified.
+
+### Chapter layouts
+
+Bridge follows the local hero’s validated session to the game scene, then walks the loaded levels to the tile spawner. This runs alongside marker sampling within the same soft budget. Each step checks one level (up to 64 objects), or processes up to 12 slots or group boundaries. A walk stops at 50 levels, 32 groups or 512 total slots. Two matching walks are required. Failures retry after five seconds. Confirmed layouts are checked again after 30 seconds.
+
+- `tile_probe_status` records changes in read status. Check scene and level lookup first (`scene`, `head`, `levels`, `objects`), then spawner ownership (`no_spawner`, `no_component`), then lists and slot decoding. An absent report means unknown.
+- `map_tiles.entries` reports surface and interior resource names with the raw weight, a typed entity presence flag (`live`), optional rounded placement coordinates (`xyz`) and optional live coordinates (`entity_xyz`). Compare the two before using them on a map. The weight is uncalibrated. A placed tile can contain multiple objects. A tile alone cannot establish the reward, reveal, visit or completion of any of them.
+- `map_tiles.skipped` counts unreadable or rejected slots and `issue` gives the last reason. Empty and explicitly unplaced slots are excluded. Entries contain no pointers or full paths.
+- In `regression --summary`, look for `native_tile_layout`, `native_tile_interior`, `native_tile_position` and `native_tile_entity_position`. A `native_tile_probe_gap` can precede a successful reading. `native_tile_partial` indicates skipped slots in a published layout.
+
+The layout is based on [RSMM’s placed tile reader](https://github.com/Ravenswatch-Modding/RavenswatchModManager/blob/abdbbfdf132fdd2c136d5e99764fbb0a05658f0b/src/loader/lua/rsmm/poi.lua#L361-L415) and [Ravenswatcher’s scene traversal](https://github.com/Skigim/Ravenswatcher/blob/afb4519cdcd462d2dc7488069e30f1dc17a61152/app/reader/tiles.ts#L515-L664). Bridge reads the current scene without installing a loader or triggering a reveal.
+
+**Next field check.** Start or resume a chapter and check for a confirmed layout before exploring. Compare named surface and interior tiles with known locations. Repeat after a chapter transition and check that the old layout does not carry over. No new location is shown to the player.
 
 For calibration, compare the local hero and marker coordinates before and after using a Vision Tower, entering a room, defeating its enemies and claiming the reward. A display change alone does not establish a visit or completion. These probes do not influence routes or recommendations.
 

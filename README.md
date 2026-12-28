@@ -138,7 +138,7 @@ For offline diagnostics, `inspect --state file.json` accepts a single JSON snaps
 
 Run `ravenswatch-buddy regression <recordings-directory>` to inspect solo and co-op menus. Each entry under `menus` reports the opening time and milliseconds until confirmed contents. A null delay means the recording has no confirmed contents for that opening. New captures distinguish searching, retrying, unverified data and waiting for a matching second sample. The timings measure Bridge recognition. They exclude rendering time. Starting menus wait for the actual cards, and local co-op picks require matching inventory or talent changes.
 
-Use `ravenswatch-buddy regression --summary` to scan local and paired recordings together. For older recordings with map events, the room counts under `marker_events` require a matching hidden-to-visible transition for the same marker on the same map. Missing counts do not establish that a room was absent. New Bridge captures sample marker components during gameplay. See [marker diagnostics](BUDDY-PLUGIN.md#marker-diagnostics) for the limits of this evidence.
+Use `ravenswatch-buddy regression --summary` to scan local and paired recordings together. For older recordings with map events, the room counts under `marker_events` require a matching hidden-to-visible transition for the same marker on the same map. Missing counts do not establish that a room was absent. New Bridge captures sample marker components and the chapter’s generated tiles separately during gameplay. See [marker diagnostics](BUDDY-PLUGIN.md#marker-diagnostics) for the limits of this evidence.
 
 ## Build from source
 
