@@ -2029,6 +2029,140 @@ mod tests {
     }
 
     #[test]
+    fn one_revival_at_the_down_preserves_other_events_and_uses_game_time() {
+        let sample = |play, hp, doors, feathers, lvl| {
+            json!({
+                "hero_name":"Scarlet","hero_count":1,"combat_run":1,"bridge_provider":"native",
+                "play_ms":play,"hp":hp,"deathdoor_hero_count":doors,"revives":feathers,"level":lvl
+            })
+        };
+        let mut frames = vec![(0, sample(0, 40, 0, 2, 1)), (500, sample(500, 0, 1, 2, 1))];
+        for i in 1u64..=24 {
+            frames.push((
+                500 + i * 1000,
+                sample(500 + i.saturating_sub(2) * 1000, 0, 1, 1, 2),
+            ));
+        }
+        let live = timed(&frames);
+        assert!(live.marks.iter().any(|m| m.label == "Entered Death’s Door"));
+        frames.push((25_000, sample(22_750, 50, 0, 1, 2)));
+        let run = timed(&frames);
+        let mut losses = run.marks.iter().filter(|m| m.kind == Kind::Loss);
+        let m = losses.next().unwrap();
+        assert_eq!(
+            (m.sample, m.ms, m.label.as_str()),
+            (Some(1), 500, "Revived by a feather in 22s")
+        );
+        assert!(losses.next().is_none());
+        assert!(run.marks.iter().any(|m| m.label == "Reached level 2"));
+        assert_eq!(num(&run.frames[m.sample.unwrap()].party[0], "hp"), Some(0));
+    }
+
+    #[test]
+    fn door_timeout_or_lost_continuity_never_claims_a_revival() {
+        let sample = |hp, doors, feathers| json!({"hero_count":1,"hp":hp,"deathdoor_hero_count":doors,"revives":feathers});
+        for (t, hp) in [(1500, 0), (8000, 50)] {
+            let run = timed(&[
+                (0, sample(60, 0, 3)),
+                (500, sample(0, 1, 3)),
+                (1000, sample(0, 1, 2)),
+                (t, sample(hp, 0, 2)),
+            ]);
+            assert!(run.marks.iter().any(|m| m.label == "Entered Death’s Door"));
+            assert!(
+                run.marks
+                    .iter()
+                    .any(|m| m.label == "Feathers remaining · 2")
+            );
+            assert!(
+                !run.marks
+                    .iter()
+                    .any(|m| m.label.contains("in ") && m.kind == Kind::Loss)
+            );
+        }
+    }
+
+    #[test]
+    fn native_duo_matches_the_fallen_hero_without_naming_a_rescuer() {
+        let sample = |ally, doors, feathers| {
+            json!({
+            "hero_name":"Scarlet","combat_run":1,"hero_count":2,"game_session_size":2,
+            "bridge_provider":"native","game_build":"verified","local_confirmed":true,
+            "deathdoor_hero_count":doors,"revives":feathers,"hp":80,
+            "party_rows":[{},{"hero_name":"Beowulf","slot":1,"epoch":1,"hp":ally,
+            "max_hp":150,"observed_health":true,"peer_partial":true}]})
+        };
+        let run = timed(&[
+            (0, sample(80, 0, 2)),
+            (500, sample(0, 1, 2)),
+            (1500, sample(0, 1, 1)),
+            (2500, sample(90, 0, 1)),
+            (3000, sample(0, 1, 1)),
+            (4000, sample(90, 0, 1)),
+        ]);
+        assert_eq!(
+            run.marks
+                .iter()
+                .filter(|m| m.kind == Kind::Loss)
+                .map(|m| m.label.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "Beowulf revived by a feather in 2s",
+                "Beowulf revived in 1s"
+            ]
+        );
+    }
+
+    #[test]
+    fn explicit_altar_revival_keeps_its_source() {
+        let sample = |deaths, revivals| json!({"hero_count":1,"hero_deaths":deaths,"hero_revives":revivals,"altar_revives":revivals});
+        let run = timed(&[
+            (0, sample(0, 0)),
+            (1000, sample(1, 0)),
+            (3000, sample(1, 1)),
+        ]);
+        assert_eq!(
+            run.marks
+                .iter()
+                .filter(|m| m.kind == Kind::Loss)
+                .map(|m| m.label.as_str())
+                .collect::<Vec<_>>(),
+            ["Revived at altar in 2s"]
+        );
+    }
+
+    #[test]
+    fn resumed_part_cannot_finish_an_earlier_down() {
+        let sample = |hp, doors, n| {
+            json!({"hero_name":"Scarlet","hero_count":1,"combat_run":1,
+            "deathdoor_hero_count":doors,"revives":n,"hp":hp})
+        };
+        let mut first = timed(&[(0, sample(80, 0, 2)), (500, sample(0, 1, 2))]);
+        let second = timed(&[
+            (0, sample(0, 1, 2)),
+            (500, sample(90, 0, 1)),
+            (1000, sample(0, 1, 1)),
+            (2000, sample(80, 0, 0)),
+        ]);
+        Arc::make_mut(&mut first).append(&second, &[]);
+        let labels = first
+            .marks
+            .iter()
+            .filter(|m| m.kind == Kind::Loss)
+            .map(|m| m.label.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            labels,
+            [
+                "Entered Death’s Door",
+                "Feathers remaining · 1",
+                "Hero revived",
+                "Revived by a feather in 1s"
+            ]
+        );
+    }
+
+    #[test]
     fn native_duo_revival_requires_health_and_keeps_feathers_separate() {
         let sample = |hp, ally, doors, feathers| {
             json!({
@@ -2057,12 +2191,10 @@ mod tests {
                 .map(|m| m.label.as_str())
                 .collect::<Vec<_>>(),
             [
-                "Beowulf entered Death’s Door",
                 "Beowulf revived",
                 "Beowulf entered Death’s Door",
-                "Scarlet entered Death’s Door",
+                "Scarlet revived in 1s",
                 "Shared feathers · 1",
-                "Scarlet revived",
                 "Party member entered Death’s Door"
             ]
         );
@@ -2086,7 +2218,7 @@ mod tests {
                 .filter(|m| m.kind == Kind::Loss)
                 .map(|m| m.label.as_str())
                 .collect::<Vec<_>>(),
-            ["Entered Death’s Door", "Feather revival", "Hero revived"]
+            ["Revived by a feather", "Hero revived"]
         );
     }
 
@@ -2156,7 +2288,6 @@ mod tests {
         assert_eq!(
             losses,
             [
-                "Scarlet entered Death’s Door",
                 "Scarlet revived",
                 "Party member entered Death’s Door"
             ]
