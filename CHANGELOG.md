@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- **Desktop** — Step through every Chronicle event and bookmark its exact frame, even when several choices share a timestamp.
 - **CLI** — Include shard gains in the approach to a confirmed Thieves’ Room and associate delayed entrance markers with recent exits.
 - **In-game** — Count completed map scans even when the next pass starts immediately. Keep menu hints when a read takes the rest of a scan tick.
 - **In-game** — Keep scanning the chapter when the marker list fills up. Confirmed landmarks with coordinates alone now free space for interactive objects.
