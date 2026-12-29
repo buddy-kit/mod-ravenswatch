@@ -95,7 +95,7 @@ For a folder outside the library, use `ravenswatch-buddy --library PATH` from th
 
 The viewer can open existing libraries without the game. Run History lists files directly in `recordings/`. Saved Games reads backups from `checkpoints/<backup>/`. Move copies outside those locations to keep them out of the viewer. New runs record automatically while you play through the launcher, even with the viewer closed. Completed recordings use Zstandard compression.
 
-- In **Run History**, select a run and scrub the timeline or select a Chronicle event. Hover over a talent or item for details. Hover over the total duration to see how Buddy calculated it.
+- In **Run History**, select a run and scrub the timeline or select a Chronicle event. Step left or right to review events individually, even when the game clock was paused. Hover over a talent or item for details. Hover over the total duration to see how Buddy calculated it.
 - Hover over **?** for page shortcuts or click to pin them. Toggle help with **F1** or **?**, **Menu** on Xbox or Steam Deck, **Options** on PlayStation, or **+** on Switch. Click the end of the timeline to follow the latest event.
 - Use the bumpers to switch pages. In the Buddy plugin, either trigger opens the device picker from Run History or Saved Games. In Settings, the triggers switch sections. Browse runs and events with the D-pad, inspect items with the left stick and scroll the Chronicle with the right stick.
 - On Windows, the viewer supports Xbox and other XInput-compatible controllers.

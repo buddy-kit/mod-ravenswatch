@@ -10,22 +10,23 @@ pub(in crate::desktop) fn attach(runs: &mut [Arc<Run>], notes: &[Note]) {
                     .iter()
                     .any(|id| id.rsplit('/').next() == Some(&n.part))
         }) {
-            let frames = r.frames.iter().filter_map(|f| {
+            let frames = r.frames.iter().enumerate().filter_map(|(i, f)| {
                 let (part, elapsed) = f.anchor.as_ref()?;
-                (part.as_ref() == n.part).then_some((*elapsed, f.ms))
+                (part.as_ref() == n.part).then_some((*elapsed, f.ms, i))
             });
-            let Some((start, _)) = frames.clone().next() else {
+            let Some((start, _, _)) = frames.clone().next() else {
                 continue;
             };
-            let Some((end, _)) = frames.clone().last() else {
+            let Some((end, _, _)) = frames.clone().last() else {
                 continue;
             };
             if n.elapsed < start || n.elapsed > end.saturating_add(1000) {
                 continue;
             }
-            if let Some((_, ms)) = frames.min_by_key(|(elapsed, _)| elapsed.abs_diff(n.elapsed)) {
+            if let Some((_, ms, sample)) = frames.min_by_key(|(elapsed, _, _)| elapsed.abs_diff(n.elapsed)) {
                 added.push(review::Mark {
                     ms,
+                    sample: Some(sample),
                     kind: Kind::Bookmark,
                     label: if n.text.is_empty() {
                         "Bookmark".into()
@@ -40,22 +41,23 @@ pub(in crate::desktop) fn attach(runs: &mut [Arc<Run>], notes: &[Note]) {
         if !added.is_empty() {
             let run = Arc::make_mut(r);
             run.marks.extend(added);
-            run.marks.sort_by_key(|m| m.ms);
+            run.marks.sort_by_key(|m| (m.ms, m.sample));
         }
     }
 }
 
 impl App {
     pub(super) fn mark(&mut self, r: &Run) {
+        let sample = r.sample_at(self.cursor, self.cursor_event);
         if let Some(n) = r
             .marks
             .iter()
-            .find(|m| m.ms == self.cursor && m.note.is_some())
+            .find(|m| m.sample == Some(sample) && m.note.is_some())
         {
             self.note = n.note.clone();
             return;
         }
-        let f = r.at(self.cursor);
+        let f = r.frames[sample].expanded();
         if let Some((part, elapsed)) = &f.anchor {
             self.save_note(Note::new(part.to_string(), *elapsed, ""));
         } else {

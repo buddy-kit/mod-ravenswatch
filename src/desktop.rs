@@ -317,6 +317,7 @@ pub struct App {
     selected: Option<(String, u64)>,
     challenge_focus: Option<Instant>,
     cursor: u64,
+    cursor_event: Option<usize>,
     player: Option<review::Member>,
     search: String,
     local_device_name: String,
@@ -381,6 +382,7 @@ impl App {
             selected: None,
             challenge_focus: None,
             cursor: 0,
+            cursor_event: None,
             player: None,
             search: String::new(),
             local_device_name: "Local".into(),
@@ -429,6 +431,7 @@ impl App {
         self.toast = None;
         self.player = None;
         self.follow = true;
+        self.cursor_event = None;
         self.cursor = 0;
         self.pending = 0;
         self.src = src;
@@ -466,6 +469,7 @@ impl App {
     fn select(&mut self, run: &Run) {
         self.challenge_focus = None;
         self.selected = Some((run.id.clone(), run.offset));
+        self.cursor_event = None;
         self.cursor = run.end();
         self.follow = true;
         self.player = None;

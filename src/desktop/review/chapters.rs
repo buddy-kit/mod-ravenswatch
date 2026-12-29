@@ -102,9 +102,8 @@ impl Run {
             self.observe(frame);
         }
         if let Some(mark) = next.marks.last().filter(|m| m.kind == Kind::Result) {
-            self.mark(
+            self.result_mark(
                 offset.saturating_add(mark.ms),
-                Kind::Result,
                 mark.label.clone(),
             );
         }

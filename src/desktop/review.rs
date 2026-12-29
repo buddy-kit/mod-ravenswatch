@@ -142,6 +142,8 @@ pub enum Kind {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Mark {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample: Option<usize>,
     #[serde(skip)]
     pub(crate) note: Option<crate::bookmarks::Note>,
     pub ms: u64,
@@ -183,11 +185,16 @@ impl Run {
     }
     #[cfg(any(feature = "desktop", test))]
     pub fn at(&self, ms: u64) -> std::borrow::Cow<'_, Frame> {
-        self.frames[self
-            .frames
-            .partition_point(|f| f.ms <= ms)
-            .saturating_sub(1)]
-        .expanded()
+        self.frames[self.sample_at(ms, None)].expanded()
+    }
+
+    #[cfg(any(feature = "desktop", test))]
+    pub fn sample_at(&self, ms: u64, event: Option<usize>) -> usize {
+        event.and_then(|i| self.marks.get(i))
+            .filter(|m| m.ms == ms)
+            .and_then(|m| m.sample)
+            .filter(|&i| self.frames.get(i).is_some_and(|frame| frame.ms == ms))
+            .unwrap_or_else(|| self.frames.partition_point(|f| f.ms <= ms).saturating_sub(1))
     }
     pub fn last(&self) -> &Row {
         &self.frames.last().unwrap().party[0]
@@ -200,8 +207,38 @@ impl Run {
     }
 
     fn mark(&mut self, ms: u64, kind: Kind, label: String) {
-        self.marks.push(Mark { note:None, ms, kind, label, theft: None });
+        self.marks.push(Mark { sample: Some(self.frames.len()), note:None, ms, kind, label, theft: None });
     }
+
+    fn result_mark(&mut self, ms: u64, label: String) {
+        self.marks.push(Mark {
+            sample: self.frames.len().checked_sub(1),
+            note: None, ms, kind: Kind::Result, label, theft: None,
+        });
+    }
+
+    #[cfg(any(feature = "desktop", test))]
+    pub fn event_at(&self, ms: u64, active: Option<usize>) -> Option<usize> {
+        active.filter(|&i| self.marks.get(i).is_some_and(|mark| mark.ms == ms))
+            .or_else(|| self.marks.partition_point(|m| m.ms <= ms).checked_sub(1))
+    }
+
+    #[cfg(any(feature = "desktop", test))]
+    pub fn step_event(&self, ms: u64, active: Option<usize>, forward: bool) -> (u64, Option<usize>) {
+        let current = self.event_at(ms, active);
+        let target = if forward {
+            Some(current.map_or(0, |i| i + 1))
+        } else {
+            current.map(|i| if self.marks[i].ms == ms { i.saturating_sub(1) } else { i })
+        };
+        match target.and_then(|i| self.marks.get(i).map(|m| (i, m))) {
+            Some((0, m)) if !forward && ms == m.ms && ms > 0 => (0, None),
+            Some((i, m)) => (m.ms, Some(i)),
+            None if forward => (self.end(), None),
+            None => (0, None),
+        }
+    }
+
     fn new_offers(&self, frame: &Frame) -> bool {
         if frame.offers.is_empty() {
             return false;
@@ -257,7 +294,7 @@ impl Run {
             let label = format!("Shards stolen · {total}");
             let theft = Some([hits, span]);
             if hits == 1 {
-                self.marks.push(Mark { note:None, ms, kind: Kind::Loss, label, theft });
+                self.marks.push(Mark { sample: Some(self.frames.len()), note:None, ms, kind: Kind::Loss, label, theft });
             } else if let Some(mark) = self.marks.iter_mut().rev().find(|m| m.theft.is_some()) {
                 mark.label = label;
                 mark.theft = theft;
@@ -906,7 +943,7 @@ impl Progress {
                     _ => "Recorded",
                 }
                 .into();
-                run.mark(run.end(), Kind::Result, run.result.clone());
+                run.result_mark(run.end(), run.result.clone());
                 std::mem::take(&mut self.legacy).finish(&mut run);
                 std::mem::take(&mut self.timer).finish(&mut run);
                 run.wall_ms = self.end - run.offset;
@@ -1366,6 +1403,29 @@ mod tests {
             .join("\n");
         std::fs::write(tmp.recordings().join("clock.jsonl"), body).unwrap();
         Index::default().scan(&tmp.0).unwrap().remove(0)
+    }
+
+    #[test]
+    fn paused_clock_preserves_each_level_change_in_order() {
+        let mut run = timed(&[
+            (0, json!({"level":1})),
+            (100, json!({"level":2})),
+            (200, json!({"level":3})),
+        ]);
+        let r = Arc::make_mut(&mut run);
+        for f in &mut r.frames { f.ms = 0; }
+        for m in &mut r.marks { m.ms = 0; }
+        let levels: Vec<_> = r.marks.iter().enumerate()
+            .filter(|(_, m)| m.kind == Kind::Level)
+            .map(|(i, _)| num(&r.frames[r.sample_at(0, Some(i))].party[0], "level"))
+            .collect();
+        assert_eq!(levels, [Some(2), Some(3)]);
+        let last = r.marks.len() - 1;
+        assert_eq!(r.step_event(0, None, false), (0, Some(last - 1)));
+        assert_eq!(r.step_event(0, Some(last - 1), true), (0, Some(last)));
+        assert_eq!(r.step_event(0, Some(0), false), (0, Some(0)));
+        assert_eq!(r.sample_at(0, None), 2);
+        assert_eq!(r.sample_at(0, Some(usize::MAX)), 2);
     }
 
     #[test]
