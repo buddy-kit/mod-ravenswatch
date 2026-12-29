@@ -15,7 +15,7 @@
 ### Changed
 
 - **Desktop** — Group a down and its confirmed revival into a single Chronicle entry. Jump to the original down and see how long recovery took, including feather or altar use when known. Ambiguous co-op feather changes stay separate.
-- **Desktop** — Keep the full health, shards and five-second DPS charts visible while scrubbing. A shared time marker and values follow the selected moment. Totals remain in the damage summary and chapter comparison. Analysis and Mark now use the same button size.
+- **Desktop** — Keep the full health, shards and five-second DPS charts visible while scrubbing. A shared time marker and values follow the selected moment. A logarithmic DPS scale keeps smaller fights visible alongside boss bursts. Totals remain in the damage summary and chapter comparison. Analysis and Mark now use the same button size.
 - **Desktop** — Show chapter backgrounds and landmark icons from the game in Analysis. Trails highlight the last three minutes and red crosses mark recorded downs. Paired devices can sync map previews.
 - **Desktop** — Switch pages with the bumpers. Use the triggers for Settings tabs or the device picker in Run History and Saved Games. Help and controller icons show the new controls.
 - **Installer** — Credit PegaS as the plugin author in the Buddy catalog.
