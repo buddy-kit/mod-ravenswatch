@@ -76,7 +76,7 @@ impl Action {
         let pad = device.pad();
         match self {
             Bookmark => ("Bookmark", "M", &[0]),
-            Analysis if pad => ("Toggle analysis", "Press LS", &[]),
+            Analysis if pad => ("Toggle analysis", "Press LS", &[19]),
             Analysis => ("Toggle analysis", "I", &[0]),
             HelpKey if pad => ("Toggle help", device.menu(), &[16]),
             HelpKey => ("Toggle help  (or ?)", "F1", &[0]),
@@ -420,10 +420,7 @@ fn help_matches_available_commands() {
     ] {
         assert_eq!(Restore.prompt(device, true).1, device.labels()[2]);
         if device.pad() {
-            assert_ne!(
-                HelpKey.prompt(device, false).2,
-                Player.prompt(device, false).2
-            );
+            assert_eq!(Analysis.prompt(device, false).2, &[19]);
         }
         for (action, equivalent) in [(Cancel, Back), (Restore, Apply)] {
             let (_, key, glyph) = action.prompt(device, true);
