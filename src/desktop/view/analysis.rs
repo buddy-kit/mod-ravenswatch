@@ -13,14 +13,7 @@ pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f3
             content(ui, run, index, cursor, scroll, &route);
         });
 }
-fn content(
-    ui: &mut Ui,
-    run: &Run,
-    index: usize,
-    cursor: u64,
-    scroll: f32,
-    route: &Route,
-) {
+fn content(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f32, route: &Route) {
     if scroll != 0. {
         ui.scroll_with_delta(vec2(0., scroll));
     }
@@ -29,12 +22,12 @@ fn content(
     let has_route = !route.tracks[0].is_empty();
     if has_route && ui.available_width() >= 715. {
         ui.columns(2, |cols| {
-            map(&mut cols[0], route, chapter);
+            map(&mut cols[0], route, chapter, cursor);
             charts(&mut cols[1], &run.frames, index, cursor);
         });
     } else {
         if has_route {
-            map(ui, route, chapter);
+            map(ui, route, chapter, cursor);
         }
         charts(ui, &run.frames, index, cursor);
     }
@@ -105,7 +98,9 @@ fn charts(ui: &mut Ui, frames: &[review::Frame], index: usize, cursor: u64) {
                 continue;
             };
             any = true;
-            let current = (!frames[index].gap).then(|| frames[index].trend().values[i]).flatten();
+            let current = (!frames[index].gap)
+                .then(|| frames[index].trend().values[i])
+                .flatten();
             ui.horizontal(|ui| {
                 ui.label(title(name, 17.).color(color));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -163,7 +158,12 @@ fn charts(ui: &mut Ui, frames: &[review::Frame], index: usize, cursor: u64) {
             p.vline(x(cursor), area.y_range(), Stroke::new(1.2_f32, PAPER));
             // Equal-time events share the line but can have different values.
             if let Some(value) = current {
-                p.circle(pos2(x(cursor), y(value)), 3.5, color, Stroke::new(1.2_f32, BG));
+                p.circle(
+                    pos2(x(cursor), y(value)),
+                    3.5,
+                    color,
+                    Stroke::new(1.2_f32, BG),
+                );
             }
         }
         if !any {
@@ -172,7 +172,12 @@ fn charts(ui: &mut Ui, frames: &[review::Frame], index: usize, cursor: u64) {
     });
 }
 
-fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
+fn trail_stroke(color: Color32, age: u64) -> Stroke {
+    let recent = 1. - age.min(180_000) as f32 / 180_000.;
+    Stroke::new(1.3 + recent, color.gamma_multiply(0.28 + recent * 0.72))
+}
+
+fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64) {
     paper(ui.ctx()).show(ui, |ui| {
         section(
             ui,
@@ -195,6 +200,7 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
             .iter()
             .flatten()
             .flatten()
+            .map(|s| &s.point)
             .chain(route.landmarks.keys())
         {
             bounds.extend_with(xy(v));
@@ -205,16 +211,32 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
         let colors = [MINT, ICE, VIOLET, RED];
         for (track, color) in route.tracks.iter().zip(colors) {
             for line in track {
+                // Group adjacent segments by age to avoid a draw call per sample.
+                let band = |ms| cursor.saturating_sub(ms).min(180_000) / 10_000;
                 if line.len() == 1 {
-                    p.circle_filled(project(line[0]), 1.8, color);
-                } else {
+                    let step = line[0];
+                    let stroke = trail_stroke(color, cursor.saturating_sub(step.ms));
+                    p.circle_filled(project(step.point), stroke.width, stroke.color);
+                }
+                let mut start = 0;
+                for group in line[1..].chunk_by(|a, b| band(a.ms) == band(b.ms)) {
+                    let stroke = trail_stroke(color, band(group[0].ms) * 10_000);
+                    let end = start + group.len();
                     p.add(Shape::line(
-                        line.iter().copied().map(project).collect(),
-                        Stroke::new(1.7_f32, color.gamma_multiply(0.82)),
+                        line[start..=end].iter().map(|s| project(s.point)).collect(),
+                        stroke,
                     ));
+                    start = end;
                 }
             }
         }
+        let player = |i| {
+            if i == 0 {
+                "You".to_string()
+            } else {
+                format!("Ally {i}")
+            }
+        };
         let mut labels: Vec<_> = route.landmarks.values().copied().collect();
         labels.sort_unstable();
         labels.dedup();
@@ -223,6 +245,7 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
             .iter()
             .flatten()
             .copied()
+            .chain(route.downs.iter().map(|(_, step)| step.point))
             .map(project)
             .collect();
         for (&pt, label) in &route.landmarks {
@@ -266,20 +289,36 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
                 p.circle(project(last), 4.5, color, Stroke::new(1.5_f32, BG));
             }
         }
+        for &(slot, step) in &route.downs {
+            let at = project(step.point);
+            p.circle(at, 6., INK, Stroke::new(1_f32, colors[slot]));
+            for dy in [-3., 3.] {
+                let v = vec2(3., dy);
+                p.line_segment([at - v, at + v], Stroke::new(2_f32, RED));
+            }
+            if response
+                .hover_pos()
+                .is_some_and(|mouse| mouse.distance(at) < 7.)
+            {
+                response.clone().on_hover_text(format!(
+                    "{} · {} · Downed",
+                    clock(step.ms),
+                    player(slot)
+                ));
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             for (i, track) in route.tracks.iter().enumerate() {
                 if !track.is_empty() {
-                    ui.label(
-                        RichText::new(if i == 0 {
-                            "You".into()
-                        } else {
-                            format!("Ally {i}")
-                        })
-                        .color(colors[i]),
-                    );
+                    ui.label(RichText::new(player(i)).color(colors[i]));
                 }
             }
-            ui.label(small("Last positions · Current area"));
+            ui.label(small("Recent movement · 3 min"));
+            for &(slot, step) in &route.downs {
+                ui.label(
+                    small(format!("× {} · {} downed", clock(step.ms), player(slot))).color(RED),
+                );
+            }
         });
         if !labels.is_empty() {
             ui.label(small("Landmarks shown so far"));
@@ -290,6 +329,15 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
             });
         }
     });
+}
+
+#[test]
+fn recent_trails_fade_into_context() {
+    let stroke = |age| trail_stroke(MINT, age);
+    assert!(stroke(0).color.a() > stroke(90_000).color.a());
+    assert!(stroke(90_000).color.a() > stroke(180_000).color.a());
+    assert_eq!(stroke(180_000), stroke(300_000));
+    assert_ne!(stroke(300_000).color.a(), 0);
 }
 
 #[test]
@@ -323,7 +371,8 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
                     ..Default::default()
                 },
                 |ctx| {
-                    CentralPanel::default().show(ctx, |ui| show(ui, &run, index, run.frames[index].ms, 0.));
+                    CentralPanel::default()
+                        .show(ctx, |ui| show(ui, &run, index, run.frames[index].ms, 0.));
                 },
             );
             let has = |label: &str| {
