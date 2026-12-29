@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc2.
+Private test build 0.7.0-rc5.
 
 ### Added
 
@@ -36,6 +36,7 @@ Private test build 0.7.0-rc2.
 
 ### Fixed
 
+- **Desktop** — Fixed controller detection in the Ravenswatch viewer on macOS when opened through Buddy.
 - **Desktop** — Show the game’s M keycap for Bookmark in keyboard Help.
 - **Desktop** — Keep timeline controls in place when marking a moment and ignore modified or repeated Analysis and Mark shortcuts.
 - **Desktop + In-game** — Recognize the Roc cave and use the same resource names for current and archived landmarks, including wells and mirror rooms.
