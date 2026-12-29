@@ -37,7 +37,7 @@ The installer puts the host in `~/Applications/buddy`. The stable `ravenswatch-b
 
 ## Native window and game manager
 
-The native package includes `buddy-window.json` and `buddy-icon.png`. Buddy uses the macOS-specific raven for the running Dock tile and the standard raven for other native windows. With the pinned SDK the last installed game opens directly. A single installed game needs no chooser. Use **Settings → General → Manage games** to switch, or the crest when multiple games are available. Returning from game management keeps the current viewer alive. Native window requests add clipboard output, repaint scheduling and close negotiation. The older Render protocol remains available.
+The native package includes `buddy-window.json` and `buddy-icon.png`. Buddy uses the macOS-specific raven for the running Dock tile and the standard raven for other native windows. With the pinned SDK the last installed game opens directly. A single installed game needs no chooser. Use the game menu in the footer to switch games or open Plugin Manager. Returning from game management keeps the current viewer alive. Native window requests add clipboard output, repaint scheduling and close negotiation. The older Render protocol remains available.
 
 In the updated Buddy app, the Ravenswatch card shows the installed and available versions. Choose **Versions** to activate a cached version offline or download another compatible version. The footer shows download, verification and installation progress. After switching versions, choose **Open** to start the selected version. Choose **Resume Ravenswatch** to return to the version that was already running.
 
@@ -48,7 +48,7 @@ The game manager ships with the Buddy app. Updating only the Ravenswatch plugin 
 Use the bumpers (L1/R1) or Tab and Shift+Tab to switch main pages. In Settings, use the triggers (L2/R2) or Page Up and Page Down to move between tabs. Each tab remembers its selected row.
 
 - **General** controls interface scale, beta versions, networking and game management in Buddy Kit. Changes save immediately. Scale is limited by the available window size.
-- **Social** in the footer manages personal devices and friends. Click the active **Run History** or **Saved Games** tab to choose a library.
+- **Social** in the footer manages personal devices and friends. Use the top-row device menu in **Run History** or **Saved Games** to choose a library.
 - **Ravenswatch** controls the selected gaming device’s overlay, backups, retention and Linux screenshot copies. Restart only when prompted.
 
 ## Recording and artwork sync
@@ -75,7 +75,7 @@ Use **Social** to manage your profile and device list.
 
 On each device, choose **Always available** to sync after sign-in with the viewer closed, or keep the desktop open with **While Buddy is open**. Bridge records locally in all modes. Friend sharing requires the viewer. Each pair exchanges its own recordings and saved chapter summaries. Pair each trusted device directly. Cached data stays available offline and is never forwarded. Save profiles stay on the gaming device. To restore a save, select its local library there.
 
-Select a gaming device from the active library tab, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
+Select a gaming device from the top-row device menu, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
 
 Codes accept eight letters or digits, with or without the middle hyphen. Creating a code publishes a temporary signed lookup record on the public Mainline DHT. Lookup requires internet access. Neither step grants access on its own. If lookup is unavailable, use the command line below.
 

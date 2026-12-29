@@ -10,6 +10,7 @@ mod bridge;
 mod remote;
 mod analysis;
 mod build;
+mod roster;
 mod challenges;
 mod commands;
 mod header;
@@ -414,13 +415,7 @@ impl App {
                             if r.result == "Recovery" && !r.last().contains_key("hero_name") {
                                 recovery_badge(p, center, if chosen { GOLD } else { VIOLET });
                             } else if let Some(texture) = self.textures.get(&key) {
-                                let area = Rect::from_center_size(center, Vec2::splat(44.));
-                                p.image(
-                                    texture.id(),
-                                    area,
-                                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                                    Color32::WHITE,
-                                );
+                                roster::portrait(p, texture.id(), center, 44.);
                             } else {
                                 badge(
                                     ui,
@@ -744,40 +739,30 @@ impl App {
         }
         let frame = r.frames[index].expanded();
         let local = &frame.party[0];
+        if frame.party.len() < 2 { self.party_focus = false; }
         let mut selected = frame.selected(self.player.as_ref());
         if let Some(size) = crate::party::size(local)
             .or_else(|| (frame.party.len() > 1).then_some(frame.party.len()))
         {
-            if input.player {
-                selected = (selected + 1) % frame.party.len();
+            if frame.party.len() > 1 {
+                selected = self.party_cards(ui, &frame.party, selected, input);
             }
-            ui.horizontal_wrapped(|ui| {
-                let height =
-                    ui.fonts_mut(|f| f.row_height(&face(16.))) + 2. * ui.spacing().button_padding.y;
-                ui.set_row_height(height.max(ui.spacing().interact_size.y));
-                ui.label(title(format!("Party of {size}"), 16.).color(GOLD));
-                if frame.party.len() > 1 {
-                    for (i, p) in frame.party.iter().enumerate() {
-                        let label = if i == 0 {
-                            format!("You · {}", hero(p))
-                        } else {
-                            hero(p).to_owned()
-                        };
-                        ui.selectable_value(&mut selected, i, title(label, 16.));
+            if frame.party.len() < size || crate::party::down(local).unwrap_or(0) > 0 {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(title(format!("Party of {size}"), 16.).color(GOLD));
+                    if let Some(picks) = crate::party::picks(local)
+                        && (1..size).any(|i| crate::party::matched_pick(local, i).is_none())
+                    {
+                        ui.label(small(format!("Lobby picks · {}", picks.join(" / "))));
                     }
-                    ui.label(small(format!("{} · switch", self.controls.device.select())));
-                }
-                if let Some(picks) = crate::party::picks(local)
-                    && (1..size).any(|i| crate::party::matched_pick(local, i).is_none())
-                {
-                    ui.label(small(format!("Lobby picks · {}", picks.join(" / "))));
-                }
-                if let Some(down @ 1..) = crate::party::down(local) {
-                    ui.label(small(format!("Death’s Door · {down}")).color(RED));
-                }
-            });
+                    if let Some(down @ 1..) = crate::party::down(local) {
+                        ui.label(small(format!("Death’s Door · {down}")).color(RED));
+                    }
+                });
+            }
         }
         self.player = frame.member(selected);
+        self.inspect_above = false;
         let row = &frame.party[selected];
         let scroll_id = (&r.id, r.offset, selected);
         let area = ui.available_rect_before_wrap();
@@ -1343,10 +1328,10 @@ impl App {
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         if self.sharing_rows(ui.ctx())>0 {
             #[cfg(target_os="macos")]
-            let start=if self.editor.remote.is_some(){self.editor.remote_rows()+1}else{9};
+            let start=if self.editor.remote.is_some(){self.editor.remote_rows()+1}else{8};
             #[cfg(not(target_os="macos"))]
             let start=if self.src.peer.is_some(){
-                if self.editor.remote.is_some(){self.editor.remote_rows()+1}else{9}
+                if self.editor.remote.is_some(){self.editor.remote_rows()+1}else{8}
             } else {
                 self.bridge_rows()+usize::from(cfg!(windows)&&self.src.configurable()&&!self.editor.runtime.active)
             };
@@ -1582,7 +1567,7 @@ impl App {
                         {
                             ui.label(title("Run History", 28.));
                             ui.label(small(
-                                "Open All Devices in Settings or start recording here.",
+                                "Select All Devices above or start recording here.",
                             ));
                             ui.add_space(12.);
                             self.integration.panel(ui, true);
@@ -1631,10 +1616,7 @@ impl App {
         } else if modal {
             self.modal(ctx, &raw);
         } else if visible && self.confirm.is_none() {
-            let party = pick
-                .as_ref()
-                .is_some_and(|r| r.frames[r.sample_at(self.cursor, self.cursor_event)].expanded().party.len() > 1);
-            self.help_panel(ctx, &help_button, party);
+            self.help_panel(ctx, &help_button);
         }
         // Host presentation replaces the local toast only after explicit negotiation.
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]

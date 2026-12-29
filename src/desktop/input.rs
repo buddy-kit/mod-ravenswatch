@@ -68,7 +68,6 @@ pub struct Input {
     pub back: bool,
     pub action: bool,
     pub star: bool,
-    pub player: bool,
     pub bookmark: bool,
     pub analysis: bool,
     pub help: bool,
@@ -197,7 +196,6 @@ impl Pad {
         input.back = edge(1);
         input.action = edge(2);
         input.star = edge(3);
-        input.player = edge(4);
         input.analysis = edge(7) && !keys[8];
         input.help = edge(6);
     }
@@ -310,7 +308,6 @@ impl Controls {
                 back: p(Key::Escape),
                 action: p(Key::R),
                 star: p(Key::F),
-                player: p(Key::P),
                 analysis: shortcut(Key::I),
                 bookmark: shortcut(Key::M),
                 help,

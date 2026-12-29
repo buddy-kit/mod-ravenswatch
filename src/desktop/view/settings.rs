@@ -81,90 +81,39 @@ impl App {
         if buddy_plugin_api::window_mode(ui.ctx()).is_some() {
             let prefs = buddy_plugin_api::general(ui.ctx());
             let network = (!host_owns_social(ui.ctx())).then(|| buddy_plugin_api::network_mode(ui.ctx())).flatten();
-            let games = if prefs.is_some() {
-                2 + usize::from(network.is_some())
-            } else {
-                0
-            };
-            self.setting = self
-                .setting
-                .saturating_add_signed(input.row as isize)
-                .min(games);
-            paper(ui.ctx()).show(ui, |ui| {
-                section(ui, "Buddy", None);
-                if let Some(mut prefs) = prefs {
-                    for (i, (name, value)) in [
-                        ("Interface scale", format!("{}%", prefs.percent())),
-                        (
-                            "Include beta versions",
+            self.setting = self.setting.saturating_add_signed(input.row as isize)
+                .min(usize::from(network.is_some() && prefs.is_some()));
+            if prefs.is_some() || network.is_some() {
+                paper(ui.ctx()).show(ui, |ui| {
+                    section(ui, "Buddy", None);
+                    if let Some(mut prefs) = prefs {
+                        let selected = self.setting == 0;
+                        let (row, step) = bridge::value_row(
+                            ui, "Include beta versions",
                             if prefs.prerelease { "On" } else { "Off" }.into(),
-                        ),
-                    ]
-                    .into_iter()
-                    .enumerate()
-                    {
-                        let selected = self.setting == i;
-                        let (row, click) = bridge::value_row(ui, name, value, selected, true);
-                        if row.clicked() {
-                            self.setting = i;
-                        }
-                        let step = if selected && input.step != 0 {
-                            input.step
-                        } else {
-                            click
-                        };
-                        if selected && input.row != 0 {
-                            row.scroll_to_me(None);
-                        }
-                        if step != 0 {
-                            self.setting = i;
-                            if i == 0 {
-                                prefs.scale_step =
-                                    (prefs.scale_step.saturating_add(step as i8)).clamp(-2, 4);
-                            } else {
-                                prefs.prerelease = !prefs.prerelease;
-                            }
-                            if buddy_plugin_api::general(ui.ctx()) != Some(prefs) {
-                                buddy_plugin_api::update_general(ui.ctx(), prefs);
-                            }
+                            selected, true,
+                        );
+                        if row.clicked() { self.setting = 0; }
+                        if selected && input.row != 0 { row.scroll_to_me(None); }
+                        if step != 0 || (selected && input.step != 0) {
+                            self.setting = 0;
+                            prefs.prerelease = !prefs.prerelease;
+                            buddy_plugin_api::update_general(ui.ctx(), prefs);
                         }
                     }
                     if let Some(mode) = network {
-                        let selected = self.setting == 2;
+                        let selected = self.setting == usize::from(prefs.is_some());
                         let button = ui.button(
                             title(format!("Networking  ·  {}", mode.label()), 17.)
                                 .color(if selected { GOLD } else { PAPER }),
                         );
-                        if selected && input.row != 0 {
-                            button.scroll_to_me(None);
-                        }
+                        if selected && input.row != 0 { button.scroll_to_me(None); }
                         if button.clicked() || (selected && input.accept) {
                             buddy_plugin_api::open_network(ui.ctx());
                         }
                     }
-                    ui.label(small(match self.setting {
-                        0 => "Adjust text and controls. Buddy scales down to fit smaller windows.",
-                        1 => "Show early plugin builds alongside stable releases in Manage games.",
-                        2 if network.is_some() => {
-                            "Choose when Buddy connects to devices and friends."
-                        }
-                        _ => "Install, update or switch game plugins.",
-                    }));
-                    ui.add_space(12.);
-                }
-                let selected = self.setting == games;
-                let b = ui.button(title("Manage games", 17.).color(if selected {
-                    GOLD
-                } else {
-                    PAPER
-                }));
-                if selected && input.row != 0 {
-                    b.scroll_to_me(None);
-                }
-                if b.clicked() || (selected && input.accept) {
-                    buddy_plugin_api::open_games(ui.ctx());
-                }
-            });
+                });
+            }
             ui.add_space(10.);
         }
         let _ = input;

@@ -72,7 +72,7 @@ impl App {
                     if ui.available_width() >= if switcher.is_none() { 600. } else { 880. } {
                         crest(ui);
                     }
-                    let reserve = 166.;
+                    let reserve = if cfg!(feature = "buddy-plugin-ui") { 265. } else { 166. };
                     let stride = ((ui.available_width() - reserve) / 3.).clamp(86., 120.);
                     let (tabs, _) = ui.allocate_exact_size(vec2(3. * stride + 4., 42.), Sense::hover());
                     ui.painter().rect_filled(tabs, 21., BG);
@@ -91,13 +91,11 @@ impl App {
                                 .fill(if active { EDGE } else { Color32::TRANSPARENT })
                                 .stroke(Stroke::NONE)
                                 .corner_radius(18);
-                        let response = ui.put(rect, button).on_hover_cursor(CursorIcon::PointingHand);
-                        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-                        if active && tab != Tab::Options {
-                            self.device_picker(ui, _input, &response);
-                            continue;
-                        }
-                        if response.clicked() {
+                        if ui
+                            .put(rect, button)
+                            .on_hover_cursor(CursorIcon::PointingHand)
+                            .clicked()
+                        {
                             #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
                             { self.picker = None; }
                             self.tab(tab);
@@ -178,6 +176,10 @@ impl App {
                                 self.tab(Tab::Options);
                                 self.set_section(ctx, if host_owns_social(ctx) { Section::General } else { Section::Connections });
                             }
+                        }
+                        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+                        if self.tab != Tab::Options {
+                            self.device_picker(ui, _input);
                         }
                         help
                     })

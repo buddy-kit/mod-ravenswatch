@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc5.
+Private test build 0.7.0-rc6.
 
 ### Added
 
@@ -22,7 +22,9 @@ Private test build 0.7.0-rc5.
 
 ### Changed
 
-- **Desktop** — Click the active Run History or Saved Games tab to choose a library. The separate device dropdown is gone. Both triggers and Page Up / Page Down still open the picker.
+- **Desktop** — Choose the active library in the top row of Run History or Saved Games. Either trigger or Page Up / Page Down opens the menu.
+- **Desktop** — Compare party cards at the current replay time. Inspect a hero with the left stick or mouse. History portraits now cast soft shadows.
+- **Desktop** — Show a stick-click icon for Analysis. Remove duplicate game management, manual interface scale and overlay position reset from plugin settings.
 
 - **Buddy integration** - Embedded Ravenswatch now uses Buddy’s social footer for managing friends and devices. Keep the game’s library selector and explicitly grant recording sync, remote edit access, or co-op feeds in Ravenswatch settings.
 

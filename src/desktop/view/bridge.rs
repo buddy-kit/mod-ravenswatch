@@ -58,9 +58,9 @@ impl App {
         if !self.src.configurable() {
             0
         } else if cfg!(target_os = "linux") {
-            9
+            8
         } else {
-            7
+            6
         }
     }
     pub(super) fn bridge_panel(&mut self, ui: &mut Ui, input: &Input, rows: usize) {
@@ -112,12 +112,8 @@ impl App {
         let editable = !self.editor.read_only && !self.editor.busy && self.editor.saved.is_some();
         let retry = !self.editor.busy && self.editor.saved.is_none() && (!self.editor.read_only || self.editor.remote.is_some());
         let order: &[usize] = match rows {
-            8 => &[0, 4, 5, 6, 7, 8, 2, 3],
-            6 => &[0, 6, 7, 8, 2, 3],
-            4 => &[0, 1, 2, 3],
-            3 => &[0, 2, 3],
-            9 => &[0, 4, 5, 6, 7, 8, 1, 2, 3],
-            7 => &[0, 6, 7, 8, 1, 2, 3],
+            8 => &[0, 4, 5, 6, 7, 1, 2, 3],
+            6 => &[0, 6, 7, 1, 2, 3],
             5 => &[0, 4, 1, 2, 3],
             _ => &[0, 1, 2, 3],
         };
@@ -126,12 +122,6 @@ impl App {
         } else {
             has_vulkan()
         };
-        let revision = self
-            .editor
-            .saved
-            .unwrap_or_default()
-            .overlay
-            .position_revision;
         let split = ui.available_width() >= 710.;
         let moving = input.row != 0 || input.step != 0;
         ui.add_space(6.);
@@ -163,7 +153,6 @@ impl App {
                                 self.editor.saved.map(|_| self.editor.draft),
                                 selected,
                                 editable,
-                                revision,
                             );
                             if response.hovered() && !self.controls.device.pad() {
                                 focus = Some(id);
@@ -185,14 +174,6 @@ impl App {
                                 let overlay = &mut self.editor.draft.overlay;
                                 match id {
                                     5 => overlay.output = renderer(overlay.output, step, vulkan),
-                                    8 => {
-                                        overlay.position_revision =
-                                            if overlay.position_revision == revision {
-                                                revision.wrapping_add(1)
-                                            } else {
-                                                revision
-                                            }
-                                    }
                                     _ => change(&mut self.editor.draft, id, step),
                                 }
                             }
@@ -491,7 +472,7 @@ impl App {
             let p = ui.painter();
             p.rect_filled(r, 4., BG);
             match id {
-                0 | 5..=8 => self.overlay_example(ui, r),
+                0 | 5..=7 => self.overlay_example(ui, r),
                 4 => self.screenshot_example(ui, r),
                 _ => self.library_example(ui, id, r),
             }
@@ -523,7 +504,7 @@ impl App {
         });
     }
 }
-const HELP: [(&str, &str); 9] = [
+const HELP: [(&str, &str); 8] = [
     (
         "Show overlay",
         "Show live suggestions and combat stats above the minimap. Recording continues with the overlay off.",
@@ -553,10 +534,6 @@ const HELP: [(&str, &str); 9] = [
         "Scale",
         "Adjust the size of the overlay. Buddy keeps it within the screen.",
     ),
-    (
-        "Reset position",
-        "Restore the original overlay position on the next launch. Select again to undo before applying.",
-    ),
 ];
 fn setting_row(
     ui: &mut Ui,
@@ -564,7 +541,6 @@ fn setting_row(
     draft: Option<Preferences>,
     selected: bool,
     editable: bool,
-    revision: u32,
 ) -> (Response, i32) {
     let on = |v| if v { "On" } else { "Off" };
     if draft.is_some() && matches!(id, 2 | 3) {
@@ -572,15 +548,11 @@ fn setting_row(
         return choices(ui, id, value, selected, editable);
     }
     if let Some(d) = draft
-        && matches!(id, 6..=8)
+        && matches!(id, 6..=7)
     {
         let (r, response) = ui.allocate_exact_size(
             vec2(ui.available_width(), 36.),
-            if id == 8 {
-                Sense::click()
-            } else {
-                Sense::click_and_drag()
-            },
+            Sense::click_and_drag(),
         );
         let p = ui.painter();
         row_background(p, r, selected, response.hovered());
@@ -592,22 +564,6 @@ fn setting_row(
             if selected { GOLD } else { PAPER },
         );
         let right = r.right_center() - vec2(12., 0.);
-        if id == 8 {
-            let pending = d.overlay.position_revision != revision;
-            p.text(
-                right,
-                Align2::RIGHT_CENTER,
-                if pending { "Undo" } else { "Reset" },
-                face(17.),
-                GOLD,
-            );
-            let hit = editable
-                && response.clicked()
-                && response
-                    .interact_pointer_pos()
-                    .is_some_and(|p| p.x >= right.x - 65.);
-            return (response, i32::from(hit));
-        }
         let (value, min) = if id == 6 {
             (d.overlay.opacity, 20)
         } else {

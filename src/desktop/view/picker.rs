@@ -20,15 +20,56 @@ impl App {
         })
     }
 
-    pub(super) fn device_picker(&mut self, ui: &mut Ui, input: &mut Input, anchor: &Response) {
+    pub(super) fn device_picker(&mut self, ui: &mut Ui, input: &mut Input) {
         let mut rows = self.libraries();
         let current = rows.iter().position(|row| row.2);
+        let text = current.map(|i| rows[i].0.as_str()).unwrap_or_else(|| {
+            if self.src.peer.is_some() {
+                "Synced device"
+            } else {
+                "Local folder"
+            }
+        });
         let disabled = buddy_plugin_api::network_mode(ui.ctx())
             == Some(buddy_plugin_api::NetworkMode::Disabled);
-        if self.picker.is_none() {
-            let name = current.map_or("Library", |i| rows[i].0.as_str());
-            anchor.clone().on_hover_text(format!("{name} · Click to choose a library"));
+        let status = current.and_then(|i| self.picker_status(&rows[i].1, disabled));
+        let width = ui.available_width().clamp(34., 218.);
+        let narrow = width < 92.;
+        let mut job = text::LayoutJob::simple_singleline(
+            if narrow { String::new() } else { text.into() },
+            FontId::proportional(15.),
+            PAPER,
+        );
+        job.wrap = text::TextWrapping::truncate_at_width((width - 60.).max(1.));
+        let button = Button::new(ui.painter().layout_job(job))
+            .truncate()
+            .fill(PANEL)
+            .stroke(Stroke::new(1_f32, EDGE))
+            .corner_radius(17);
+        let anchor = ui
+            .add_sized([width.max(34.), 34.], button)
+            .on_hover_cursor(CursorIcon::PointingHand)
+            .on_hover_text(format!("{} · Choose device", status_label(text, status)));
+        anchor.widget_info(|| {
+            WidgetInfo::labeled(WidgetType::Button, true, status_label(text, status))
+        });
+        if let Some(state) = status.filter(|_| !narrow || width >= 52.) {
+            state.paint(ui.painter(), anchor.rect.left_center() + vec2(16., 0.));
         }
+        let c = if narrow && (status.is_none() || width < 52.) {
+            anchor.rect.center()
+        } else {
+            anchor.rect.right_center() - vec2(16., 0.)
+        };
+        ui.painter().line_segment(
+            [c - vec2(4., 2.), c + vec2(0., 2.)],
+            Stroke::new(1.6_f32, GOLD),
+        );
+        ui.painter().line_segment(
+            [c + vec2(0., 2.), c + vec2(4., -2.)],
+            Stroke::new(1.6_f32, GOLD),
+        );
+
         let shortcut = self.tab != Tab::Options && input.section != 0 && input.tab == 0;
         if !self.can_switch()
             || input.back
@@ -70,9 +111,9 @@ impl App {
         let mut pick = (!opening && input.accept).then_some(index);
         *input = Input::default();
         let mut open = true;
-        Popup::from_response(anchor)
+        Popup::from_response(&anchor)
             .open_bool(&mut open)
-            .align(RectAlign::BOTTOM_START)
+            .align(RectAlign::BOTTOM_END)
             .width(230.)
             .frame(paper(ui.ctx()).corner_radius(10).inner_margin(6))
             .show(|ui| {
@@ -237,13 +278,12 @@ fn check_picker(size: Vec2) {
     let mut tab = None;
     for shape in output.shapes {
         if let Shape::Text(text) = shape.shape {
-            assert_ne!(text.galley.text(), "All Devices");
-            if text.galley.text() == "Saved Games" {
+            if text.galley.text() == "All Devices" {
                 tab = Some(text.pos + text.galley.size() * 0.5);
             }
         }
     }
-    let pos = tab.expect("Saved Games tab");
+    let pos = tab.expect("Visible library picker");
     for pressed in [true, false] {
         render(&mut app, Input::default(), vec![
             Event::PointerMoved(pos),

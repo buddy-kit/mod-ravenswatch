@@ -320,6 +320,8 @@ pub struct App {
     cursor_event: Option<usize>,
     analysis: bool,
     player: Option<review::Member>,
+    party_focus: bool,
+    inspect_above: bool,
     search: String,
     local_device_name: String,
     device_names: std::collections::BTreeMap<String, String>,
@@ -391,6 +393,8 @@ impl App {
             cursor_event: None,
             analysis: false,
             player: None,
+            party_focus: false,
+            inspect_above: false,
             search: String::new(),
             local_device_name: "Local".into(),
             #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
@@ -439,6 +443,8 @@ impl App {
     fn switch(&mut self, src: Source) {
         self.toast = None;
         self.player = None;
+        self.party_focus = false;
+        self.inspect_above = false;
         self.follow = true;
         self.cursor_event = None;
         self.analysis = false;
@@ -484,6 +490,8 @@ impl App {
         self.cursor = run.end();
         self.follow = true;
         self.player = None;
+        self.party_focus = false;
+        self.inspect_above = false;
         self.scroll = true;
     }
     fn matches(&self, r: &Run) -> bool {
