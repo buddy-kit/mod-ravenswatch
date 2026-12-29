@@ -257,6 +257,7 @@ fn keyboard_picker_remembers_offline_peer_by_id() -> Result<(), Box<dyn std::err
     std::fs::write(cache.join("run-20261224-131602-000000.jsonl"), b"")?;
     // Explicit import keeps the synthetic device off the network.
     let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
+        .env("BUDDY_PERSONAL_GROUP","1")
         .env("RW_BUDDY_HOME", home.path())
         .args(["--buddy-plugin-ui", "--library"])
         .arg(home.path())
@@ -378,6 +379,7 @@ fn settings_roundtrip(managed: bool) -> anyhow::Result<()> {
     use egui::Key;
     let home = tempfile::tempdir()?;
     let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
+        .env("BUDDY_PERSONAL_GROUP","1")
         .env("RW_BUDDY_HOME", home.path())
         .args(["--buddy-plugin-ui", "--library"])
         .arg(home.path())

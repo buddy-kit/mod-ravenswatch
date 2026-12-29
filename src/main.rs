@@ -75,7 +75,7 @@ fn embedded_ui() -> Result<(), Box<dyn std::error::Error>> {
         Some(_) => return Err("Expected --buddy-plugin-ui [--library PATH | --buddy-open-share PATH]".into()),
     };
     let ctx = egui::Context::default();
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("rw.host.social"), true));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("rw.host.social"), std::env::var_os("BUDDY_PERSONAL_GROUP").is_some()));
     let mut fonts = egui::FontDefinitions::default();
     plugin::add_fonts(&mut fonts);
     ctx.set_fonts(fonts);
@@ -119,7 +119,7 @@ fn embedded_share_ui(path: std::path::PathBuf, at: Option<u64>) -> Result<(), Bo
     let mut viewer = plugin::open_shared(&path)?;
     if let Some(at) = at { viewer.seek(at); }
     let ctx = egui::Context::default();
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("rw.host.social"), true));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("rw.host.social"), std::env::var_os("BUDDY_PERSONAL_GROUP").is_some()));
     let mut fonts = egui::FontDefinitions::default();
     plugin::add_fonts(&mut fonts);
     ctx.set_fonts(fonts);

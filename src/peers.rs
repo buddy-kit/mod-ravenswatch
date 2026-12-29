@@ -37,8 +37,13 @@ fn devices(root: &Path) -> Result<DeviceStore> {
 pub(crate) fn replica() -> Result<Replica> {
     let root = plugin::data_root().map_err(|e| anyhow!("{e}"))?;
     let store = devices(&root)?;
-    Ok(Replica::new(root.join("recording-peers"), library(&root))
-        .with_devices(store)?
+    let replica = Replica::new(root.join("recording-peers"), library(&root)).with_devices(store)?;
+    let replica = if host::managed() && std::env::var_os("BUDDY_PERSONAL_GROUP").is_some() {
+        replica.with_personal_devices()
+    } else {
+        replica
+    };
+    Ok(replica
         .with_device_name(local_name)
         .with_assets(artwork::discover)
         .with_service(&settings::SERVICE)
