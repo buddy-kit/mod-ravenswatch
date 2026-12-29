@@ -60,7 +60,12 @@ fn assets(game: Option<&Path>, cache: &Path) -> Result<Assets> {
         icons::valid_texture,
     )?;
     for name in names {
-        result.register(&name, sources.remove(&name))?;
+        let mut source = sources.remove(&name);
+        if name.starts_with("Ui/MiniMap/") && name.ends_with("_Mini_Map.png.Texture.dxt") {
+            let path = artwork::textures(cache).join(artwork::key(&name));
+            source = source.and_then(|file| icons::minimap::preview(&file, &path));
+        }
+        result.register(&name, source)?;
     }
     Ok(result)
 }
