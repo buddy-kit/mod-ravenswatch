@@ -8,6 +8,7 @@ mod party;
 pub(super) use party::Member;
 mod pickups;
 mod recovery;
+mod revivals;
 mod theft;
 mod timing;
 use crate::{Event, Result, Snapshot, coach::Row, combat, heroes, items, library, vault};
@@ -348,75 +349,14 @@ impl Run {
             changes.push((kind, label.to_owned()));
         } else if let Some(prev) = old {
             let form = text(r, "transformed_hero");
+            let multiplayer = frame.party.len() > 1 || crate::coach::party(r);
             if !form.is_empty() && form != text(prev, "transformed_hero") {
                 changes.push((Kind::Talent, format!("Transfiguration · {form}")));
-            }
-            let increased =
-                |field| matches!((num(prev, field), num(r, field)), (Some(a), Some(b)) if b > a);
-            let down = increased("deathdoor_hero_count");
-            let multiplayer = frame.party.len() > 1 || crate::coach::party(r);
-            let solo = num(r, "hero_count") == Some(1)
-                && !multiplayer
-                && num(r, "game_session_size").is_none_or(|n| n == 1);
-            let partner = || party::standing_partner(last?, &frame);
-            let transition = last.and_then(|f| party::health_transition(f, &frame));
-            if down && let Some(name) = transition.or_else(partner) {
-                changes.push((Kind::Loss, format!("{name} entered Death’s Door")));
-            } else if down {
-                changes.push((
-                    Kind::Loss,
-                    if solo {
-                        "Entered Death’s Door"
-                    } else {
-                        "Party member entered Death’s Door"
-                    }
-                    .into(),
-                ));
-            }
-            if increased("hero_deaths") && !(down && (solo || multiplayer)) {
-                let label = if multiplayer {
-                    "Party member died"
-                } else {
-                    "Hero death"
-                };
-                changes.push((Kind::Loss, label.into()));
-            }
-            let token = increased("token_revives");
-            let altar = increased("altar_revives");
-            if !token
-                && !altar
-                && !down
-                && let Some(name) =
-                    transition.or_else(|| increased("hero_revives").then(partner).flatten())
-            {
-                changes.push((Kind::Loss, format!("{name} revived")));
-            } else if increased("hero_revives") && !token && !altar {
-                let label = if multiplayer {
-                    "Party member revived"
-                } else {
-                    "Hero revived"
-                };
-                changes.push((Kind::Loss, label.into()));
-            }
-            if altar {
-                changes.push((Kind::Loss, "Altar revival".into()));
             }
             if let Some(lvl) = num(r, "level")
                 && num(prev, "level").is_some_and(|l| l < lvl)
             {
                 changes.push((Kind::Level, format!("Reached level {lvl}")));
-            }
-            if token {
-                changes.push((Kind::Loss, "Feather revival".into()));
-            } else if let Some(n) = num(r, "revives")
-                && num(prev, "revives").is_some_and(|old| n < old)
-            {
-                let label = if multiplayer {
-                    "Shared feathers"
-                } else {
-                    "Feathers remaining"
-                };
-                changes.push((Kind::Loss, format!("{label} · {n}")));
             }
             if let Some(label) = r.get("review_upgrade").and_then(Value::as_str) {
                 changes.push((Kind::Talent, label.into()));
@@ -1063,6 +1003,7 @@ impl Progress {
                     .checked_add(std::time::Duration::from_millis(run.offset))
                     .unwrap_or(modified)
                     .into();
+                revivals::collect(&mut run, 0);
                 if compact {
                     run.compact();
                 }

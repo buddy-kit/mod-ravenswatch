@@ -65,6 +65,7 @@ impl Run {
         }
         self.result.clone_from(&next.result);
         self.marks.retain(|m| m.kind != Kind::Result);
+        let start = self.frames.len();
         let mut opening = true;
         for source in &next.frames {
             let mut frame = source.expanded().into_owned();
@@ -101,6 +102,7 @@ impl Run {
             }
             self.observe(frame);
         }
+        revivals::collect(self, start);
         if let Some(mark) = next.marks.last().filter(|m| m.kind == Kind::Result) {
             self.result_mark(
                 offset.saturating_add(mark.ms),
