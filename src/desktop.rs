@@ -341,7 +341,6 @@ pub struct App {
     toast: Option<(String, Instant)>,
     controls: input::Controls,
     help: view::Help,
-    nav: view::Navigation,
     icons: crate::hud::icons::Icons,
     textures: std::collections::HashMap<String, egui::TextureHandle>,
     report_only: bool,
@@ -363,10 +362,10 @@ impl App {
         let _ = send.send(Request::Scan);
         Self::with_channels(game_mode, src, value, controls, stop, send, receive)
     }
-    fn with_channels(game_mode: bool, src: Source, _value: Option<String>, controls: input::Controls, stop: Arc<AtomicBool>, send: mpsc::Sender<Request>, receive: mpsc::Receiver<Reply>) -> Self {
-        Self::with_channels_mode(game_mode, src, controls, stop, send, receive, false)
+    fn with_channels(game_mode: bool, src: Source, value: Option<String>, controls: input::Controls, stop: Arc<AtomicBool>, send: mpsc::Sender<Request>, receive: mpsc::Receiver<Reply>) -> Self {
+        Self::with_channels_mode(game_mode, src, value, controls, stop, send, receive, false)
     }
-    fn with_channels_mode(game_mode: bool, src: Source, controls: input::Controls, stop: Arc<AtomicBool>, send: mpsc::Sender<Request>, receive: mpsc::Receiver<Reply>, report_only: bool) -> Self {
+    fn with_channels_mode(game_mode: bool, src: Source, _value: Option<String>, controls: input::Controls, stop: Arc<AtomicBool>, send: mpsc::Sender<Request>, receive: mpsc::Receiver<Reply>, report_only: bool) -> Self {
         Self {
             #[cfg(windows)]
             integration: if report_only { windows::Integration::idle() } else { windows::Integration::new() },
@@ -416,7 +415,6 @@ impl App {
             toast: None,
             controls,
             help: Default::default(),
-            nav: Default::default(),
             icons: Default::default(),
             textures: Default::default(),
             report_only,
@@ -439,7 +437,6 @@ impl App {
         self.request(Request::Remember(value));
     }
     fn switch(&mut self, src: Source) {
-        self.nav = Default::default();
         self.toast = None;
         self.player = None;
         self.follow = true;

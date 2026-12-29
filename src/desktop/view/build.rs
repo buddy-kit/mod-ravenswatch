@@ -139,11 +139,7 @@ impl App {
         let columns = grid_columns(width);
         let id = ui.id().with(("inspect", &self.player));
         let mut focus = ui.data(|d| d.get_temp::<(usize, usize)>(id));
-        let pad = self.controls.device.pad();
-        let entering = pad && self.nav.focus == controller::Focus::Build && focus.is_none();
-        if pad && self.nav.focus != controller::Focus::Build {
-            focus = None;
-        } else if entering || input.inspect != [0, 0] {
+        if input.inspect != [0, 0] {
             focus = navigate(focus, lengths, columns, input.inspect);
         } else if matches!(self.controls.device, super::super::input::Device::Mouse)
             || input.back
@@ -238,7 +234,7 @@ impl App {
                                     PAPER,
                                 );
                             }
-                            if selected && (entering || input.inspect != [0, 0]) {
+                            if selected && input.inspect != [0, 0] {
                                 response.scroll_to_me(None);
                             }
                             if (selected || (!self.controls.device.pad() && response.hovered()))

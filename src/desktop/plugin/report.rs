@@ -30,7 +30,6 @@ pub struct PreparedReport {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl ReportRequest {
-    #[cfg(feature="buddy-plugin-ui")]
     pub(super) fn new(source: Source, run: Arc<Run>) -> Self {
         Self { source, run }
     }
@@ -180,6 +179,7 @@ impl ReportViewer {
                 all_devices: false,
                 peer: None,
             },
+            None,
             input::Controls::default(),
             Arc::new(AtomicBool::new(false)),
             send,
