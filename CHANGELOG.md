@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc6.
+Private test build 0.7.0-rc7.
 
 ### Added
 
@@ -37,6 +37,8 @@ Private test build 0.7.0-rc6.
 - **In-game** — Reuse gameplay scans to find selection menus earlier and record how much searching each confirmed menu required.
 
 ### Fixed
+
+- **Desktop** — Buddy now handles macOS controller focus for the embedded viewer. Returning from Social resumes controller input without a second event loop in Ravenswatch.
 
 - **Desktop** — Fixed controller detection in the Ravenswatch viewer on macOS when opened through Buddy.
 - **Desktop** — Show the game’s M keycap for Bookmark in keyboard Help.
