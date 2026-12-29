@@ -58,6 +58,38 @@ pub(crate) fn kind(asset: &str) -> Option<&'static str> {
     })
 }
 
+pub(crate) fn coordinates(value: &serde_json::Value) -> Option<[i64; 3]> {
+    let [x, y, z] = value.as_array()?.as_slice() else {
+        return None;
+    };
+    let xyz = [x.as_i64()?, y.as_i64()?, z.as_i64()?];
+    xyz.iter()
+        .all(|n| n.unsigned_abs() <= 1_000_000)
+        .then_some(xyz)
+}
+
+// Count complete display samples separately from transitions and completions.
+// A recorded family can be missing on older clients. Reject conflicting tags.
+pub(crate) fn displayed(probe: &serde_json::Value) -> Option<([i64; 3], Option<&'static str>)> {
+    let sample = &probe["sample"];
+    if probe["id"].as_u64()? == 0
+        || !matches!(
+            probe["change"].as_str()?,
+            "initial" | "display_on" | "activity"
+        )
+        || !["display", "small", "big"]
+            .iter()
+            .all(|k| sample[*k] == true)
+    {
+        return None;
+    }
+    let asset = sample["asset"]
+        .as_str()
+        .filter(|s| (1..=120).contains(&s.len()))?;
+    let family = kind(asset).filter(|k| sample["kind"].is_null() || sample["kind"] == *k);
+    Some((coordinates(&sample["xyz"])?, family))
+}
+
 // Only widen the search for marker components. A name hint alone never
 // grants a location-only watch or assigns a family.
 #[cfg(any(test, windows, target_os = "linux"))]
