@@ -464,22 +464,12 @@ impl App {
             self.follow = true;
         }
         if self.follow {
+            self.cursor_event = None;
             self.cursor = r.end();
         }
         self.cursor = self.cursor.min(r.end());
         if input.step != 0 {
-            self.cursor = if input.step < 0 {
-                r.marks
-                    .iter()
-                    .rev()
-                    .find(|m| m.ms < self.cursor)
-                    .map_or(0, |m| m.ms)
-            } else {
-                r.marks
-                    .iter()
-                    .find(|m| m.ms > self.cursor)
-                    .map_or(r.end(), |m| m.ms)
-            };
+            (self.cursor, self.cursor_event) = r.step_event(self.cursor, self.cursor_event, input.step > 0);
             self.follow = false;
         }
         ui.horizontal(|ui| {
@@ -563,8 +553,11 @@ impl App {
             if resp.clicked() && latest {
                 jump = true;
                 self.follow = true;
+                self.cursor_event = None;
                 self.cursor = r.end();
             } else if resp.clicked() || resp.dragged() {
+                self.cursor_event = nearby.filter(|_| resp.clicked())
+                    .and_then(|m| r.marks.iter().position(|mark| std::ptr::eq(mark, m)));
                 self.cursor = if resp.clicked() {
                     nearby.map_or(ms, |m| m.ms)
                 } else {
@@ -704,7 +697,7 @@ impl App {
             && paper(ui.ctx())
                 .show(ui, |ui| self.timeline(ui, r, input))
                 .inner;
-        let frame = r.at(self.cursor);
+        let frame = r.frames[r.sample_at(self.cursor, self.cursor_event)].expanded();
         let local = &frame.party[0];
         let mut selected = frame.selected(self.player.as_ref());
         if let Some(size) = crate::party::size(local)
@@ -832,7 +825,7 @@ impl App {
                 },
                 Some(r.marks.len()),
             );
-            let index = r.marks.partition_point(|m| m.ms <= self.cursor);
+            let index = r.event_at(self.cursor, self.cursor_event).map_or(0, |i| i + 1);
             let id = ui.id().with(("chronicle", &r.id, r.offset));
             let selection = (index, sidebar, ui.available_height().round() as i32);
             let changed = ui.data_mut(|d| {
@@ -896,6 +889,7 @@ impl App {
                     );
                     if response.clicked() {
                         self.cursor = m.ms;
+                        self.cursor_event = Some(i);
                         if m.kind==Kind::Bookmark { self.note=m.note.clone(); }
                         self.follow = false;
                     }
@@ -1560,7 +1554,7 @@ impl App {
         } else if visible && self.confirm.is_none() {
             let party = pick
                 .as_ref()
-                .is_some_and(|r| r.at(self.cursor).party.len() > 1);
+                .is_some_and(|r| r.frames[r.sample_at(self.cursor, self.cursor_event)].expanded().party.len() > 1);
             self.help_panel(ctx, &help_button, party);
         }
         if let Some((note, until)) = &self.toast
