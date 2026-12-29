@@ -22,6 +22,8 @@ Private test build 0.7.0-rc2.
 
 ### Changed
 
+- **Desktop** — Click the active Run History or Saved Games tab to choose a library. The separate device dropdown is gone. Both triggers and Page Up / Page Down still open the picker.
+
 - **Buddy integration** - Embedded Ravenswatch now uses Buddy’s social footer for managing friends and devices. Keep the game’s library selector and explicitly grant recording sync, remote edit access, or co-op feeds in Ravenswatch settings.
 
 - **Desktop** — Group a down and its confirmed revival into a single Chronicle entry. Jump to the original down and see how long recovery took, including feather or altar use when known. Ambiguous co-op feather changes stay separate.

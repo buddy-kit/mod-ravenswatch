@@ -28,7 +28,7 @@ Background sync requires a supported login service. Approve it in System Setting
 
 Launch Ravenswatch with the installed SteamOS launch option or the Windows **Ravenswatch with Buddy** shortcut. The Rust Buddy Bridge runs alongside the game, feeds the HUD and archives runs independently of the desktop window. The viewer can stay closed, including on Steam Deck.
 
-Buddy uses [device pairing](BUDDY-PLUGIN.md#recording-and-artwork-sync) to follow live and completed recordings. Use the header menu to follow one device or select **All Devices** to join chapters across devices. Open **Social** to pair with one eight-character code and approve the request on the other device.
+Buddy uses [device pairing](BUDDY-PLUGIN.md#recording-and-artwork-sync) to follow live and completed recordings. Click the active **Run History** or **Saved Games** tab to follow one device or select **All Devices** to join chapters across devices. Open **Social** to pair with one eight-character code and approve the request on the other device.
 
 ## Game compatibility
 
@@ -60,7 +60,7 @@ If the interface is unavailable or you have custom launch options, Setup offers 
 - **Melodies** — The Chronicle lists confirmed melodies when first observed, including ones already active on resume. They inform suggestions without an overlay announcement. Older recordings without melody data cannot establish when a melody was acquired.
 - **Overlay** — In **Settings → Ravenswatch**, adjust opacity and scale or reset the position. New Linux and SteamOS profiles default to **Vulkan** when the bundled layer is available. Buddy falls back to the native overlay if the layer cannot connect. Existing profiles keep their renderer. Choose **Automatic** for the native overlay. Apply and restart Ravenswatch. No system-wide layer registration or Steam launch edits are needed.
 - **Screenshot copies** — On Linux, enable Steam’s uncompressed PNG copies and keep the overlay visible. **Auto** checks Buddy’s configured folder first, then Steam’s enabled PNG folder if unambiguous. **On** falls back to `~/.screenshots`. The directory must exist. Buddy keeps the Steam original and adds a `-buddy` copy only if it cannot detect the overlay in the capture. Both cases mark the moment in the Chronicle during a run. **Off** disables Buddy copies and screenshot bookmarks. Steam still saves the original.
-- **Mac** — Choose a paired gaming device or **All Devices** in the header.
+- **Mac** — Click the active library tab and choose a paired gaming device or **All Devices**.
 
 Bridge reads the local hero, held talents and tiers, item stacks, stats, modifiers, game time and score counters. In co-op, talent advice requires a verified local menu owner. When Bridge identifies the full party, switch heroes in Run History to see observed teammate health. The host usually has no separate damage counter for an ally. Buddy leaves that total unavailable and keeps your damage separate. In solo and co-op, Buddy can suggest magical objects, consumables, Grimoire rewards and Sandman purchases, and explain known refugee and corpse trades. In co-op, Bridge checks that the menu belongs to your game window and waits for the choices to settle after a reroll. Opening advice can also use the fixed starting pool. These menu readers are experimental. Exact refugee trades, teammate details, hit targets and victory detection still need work. A sustained solo death with no feathers followed by a level exit can register as Defeat. A co-op defeat requires the game's loss signal, no feathers and verified zero health for everyone at exit. Ambiguous exits stay Recorded.
 
@@ -107,8 +107,8 @@ The viewer can open existing libraries without the game. Run History lists files
 - Hover over **?** for page shortcuts or click to pin them. Toggle help with **F1** or **?**, **Menu** on Xbox or Steam Deck, **Options** on PlayStation, or **+** on Switch. Click the end of the timeline to follow the latest event.
 - Use the bumpers to switch pages. In the Buddy plugin, either trigger opens the device picker from Run History or Saved Games. In Settings, the triggers switch sections. Browse runs and events with the D-pad, inspect items with the left stick and scroll the Chronicle with the right stick.
 - On Windows, the viewer supports Xbox and other XInput-compatible controllers.
-- Choose a library from the device menu in the header. Manage devices and friends under **Social**. **All Devices** includes paired recordings and existing cached archives.
-- Select a gaming device in the header, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
+- Click the active **Run History** or **Saved Games** tab to choose a library. Manage devices and friends under **Social**. **All Devices** includes paired recordings and existing cached archives.
+- Select a gaming device from the active library tab, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
 - Paired devices exchange recordings and read-only saved chapter summaries. Restore from the original device’s local library.
 
 ## Where Buddy stores your data
