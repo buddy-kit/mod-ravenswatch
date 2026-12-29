@@ -14,6 +14,8 @@
 
 ### Changed
 
+- **Desktop** — Keep the full health, shards and damage charts visible while scrubbing. A shared time marker and values follow the selected moment. Analysis and Mark now use the same button size.
+- **Desktop** — Show chapter backgrounds and landmark icons from the game in Analysis. Trails highlight the last three minutes and red crosses mark recorded downs. Paired devices can sync map previews.
 - **Desktop** — Switch pages with the bumpers. Use the triggers for Settings tabs or the device picker in Run History and Saved Games. Help and controller icons show the new controls.
 - **Installer** — Credit PegaS as the plugin author in the Buddy catalog.
 - **In-game** — Prioritize confirmed tile locations and nearby or changing map markers within the existing scan budget.
