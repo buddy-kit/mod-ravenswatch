@@ -21,8 +21,10 @@ fn point(value: &Value) -> Option<Point> {
 
 fn landmark(probe: &Value) -> Option<(Point, &'static str)> {
     let ([x, _, z], family) = crate::bridge::poi::displayed(probe)?;
+    let asset = probe["sample"]["asset"].as_str()?;
     let label = match family? {
         "teleporter" => "Teleporter",
+        "stairs" if asset.ends_with("_Right") => "Stairs right",
         "stairs" => "Stairs",
         "orchard" => "Orchard",
         "well" => "Wishing Well",
@@ -30,6 +32,7 @@ fn landmark(probe: &Value) -> Option<(Point, &'static str)> {
         "stingy_jack_reward" => "Stingy Jack",
         "roc_cave" => "Roc Cave",
         "nightmare_tumor" => "Nightmare Tumor",
+        "chest" if asset.contains("_Locked") => "Locked Chest",
         "chest" => "Chest",
         "dream_crystal" => "Dream Crystal",
         "watchtower" => "Vision Tower",

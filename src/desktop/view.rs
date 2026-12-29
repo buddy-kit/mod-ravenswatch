@@ -616,7 +616,7 @@ impl App {
                 [img.width() as usize, img.height() as usize],
                 img.as_raw(),
             );
-            let options = if hero == "@Challenge" {
+            let options = if matches!(hero, "@Challenge" | "@Map") {
                 TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear))
             } else {
                 TextureOptions::LINEAR
@@ -711,7 +711,10 @@ impl App {
                 .inner;
         let index = r.sample_at(self.cursor, self.cursor_event);
         if self.analysis && !saved {
-            analysis::show(ui, r, index, self.cursor, input.scroll);
+            analysis::show(ui, r, index, self.cursor, input.scroll, &mut |ui, name| {
+                let key = self.texture(ui, "@Map", name);
+                self.textures.get(&key).map(TextureHandle::id)
+            });
             return;
         }
         let frame = r.frames[index].expanded();

@@ -62,8 +62,13 @@ fn assets(game: Option<&Path>, cache: &Path) -> Result<Assets> {
     for name in names {
         let mut source = sources.remove(&name);
         if name.starts_with("Ui/MiniMap/") && name.ends_with("_Mini_Map.png.Texture.dxt") {
-            let path = artwork::textures(cache).join(artwork::key(&name));
-            source = source.and_then(|file| icons::minimap::preview(&file, &path));
+            // Only serve previews made here, even if a peer filled the viewer cache first.
+            source = source.and_then(|file| {
+                let dir = cache.join("local-previews");
+                std::fs::create_dir_all(&dir).ok()?;
+                let path = dir.join(Assets::cache_name(&name));
+                icons::minimap::preview(&file, &path)
+            });
         }
         result.register(&name, source)?;
     }

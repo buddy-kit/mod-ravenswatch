@@ -172,7 +172,7 @@ pub(crate) fn catalog() -> HashMap<String, String> {
     #[cfg(feature = "desktop")]
     {
         crate::desktop::challenges::add_icons(&mut art);
-        art.extend(serde_json::from_str::<HashMap<String,String>>(
+        art.extend(serde_json::from_str::<HashMap<String, String>>(
             include_str!("../../data/minimap.json"),
         ).expect("embedded minimap paths"));
     }
@@ -229,7 +229,11 @@ fn load_texture(path: &Path) -> Option<RgbaImage> {
         return None;
     }
     let bytes = std::fs::read(path).ok()?;
-    minimap::read(&bytes).or_else(|| decode(&bytes))
+    if len > 1024 * 512 + 200 || minimap::pixels(&bytes).is_some() {
+        minimap::read(&bytes)
+    } else {
+        decode(&bytes)
+    }
 }
 
 // Cooked oCTexture, one mip level. Reject changed layouts and truncated blocks.
@@ -261,7 +265,7 @@ fn layout(data: &[u8]) -> Option<(u32, u32, u32, usize, usize)> {
 }
 
 pub(crate) fn valid_texture(data: &[u8]) -> bool {
-    minimap::pixels(data).is_some() || layout(data).is_some_and(|(_,h,..)| h <= 512)
+    minimap::pixels(data).is_some() || layout(data).is_some_and(|(_, h, ..)| h <= 512)
 }
 
 fn decode(data: &[u8]) -> Option<RgbaImage> {

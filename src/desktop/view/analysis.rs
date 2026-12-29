@@ -2,7 +2,9 @@ use super::build::number;
 use super::*;
 use review::analysis::{Point, Route, chapters};
 
-pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f32) {
+type Art<'a> = dyn FnMut(&Ui, &str) -> Option<TextureId> + 'a;
+
+pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f32, art: &mut Art) {
     let frames = &run.frames[..=index];
     let chapter = frames[index].trend().chapter;
     let mut route = Route::through(frames, chapter);
@@ -10,10 +12,18 @@ pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f3
     ScrollArea::vertical()
         .id_salt(("analysis", &run.id, run.offset))
         .show(ui, |ui| {
-            content(ui, run, index, cursor, scroll, &route);
+            content(ui, run, index, cursor, scroll, &route, art);
         });
 }
-fn content(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f32, route: &Route) {
+fn content(
+    ui: &mut Ui,
+    run: &Run,
+    index: usize,
+    cursor: u64,
+    scroll: f32,
+    route: &Route,
+    art: &mut Art,
+) {
     if scroll != 0. {
         ui.scroll_with_delta(vec2(0., scroll));
     }
@@ -22,12 +32,12 @@ fn content(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f32, route
     let has_route = !route.tracks[0].is_empty();
     if has_route && ui.available_width() >= 715. {
         ui.columns(2, |cols| {
-            map(&mut cols[0], route, chapter, cursor);
+            map(&mut cols[0], route, chapter, cursor, art);
             charts(&mut cols[1], &run.frames, index, cursor);
         });
     } else {
         if has_route {
-            map(ui, route, chapter, cursor);
+            map(ui, route, chapter, cursor, art);
         }
         charts(ui, &run.frames, index, cursor);
     }
@@ -114,16 +124,37 @@ fn charts(ui: &mut Ui, frames: &[review::Frame], index: usize, cursor: u64) {
             let (rect, _) = ui.allocate_exact_size(
                 vec2(
                     ui.available_width(),
-                    if compact(ui.ctx()) { 69. } else { 88. },
+                    if compact(ui.ctx()) { 83. } else { 109. },
                 ),
                 Sense::hover(),
             );
             let p = ui.painter();
             p.rect_filled(rect, 3., BG);
-            let area = rect.shrink(5.);
-            let end = frames.last().unwrap().ms.max(1);
+            let mut area = rect.shrink(6.);
+            area.max.y -= 16.;
+            let duration = frames.last().unwrap().ms;
+            let end = duration.max(1);
             let x = |ms: u64| area.left() + area.width() * (ms.min(end) as f32 / end as f32);
             let y = |v: u32| area.bottom() - area.height() * v as f32 / max.max(1) as f32;
+            let tick = |at, align, time, tint| {
+                p.text(
+                    pos2(at, area.bottom() + 5.),
+                    align,
+                    clock(time),
+                    FontId::proportional(11.),
+                    tint,
+                );
+            };
+            let cursor_x = x(cursor);
+            let half = area.width().clamp(0., 54.) / 2.;
+            let tag = cursor_x.max(area.left() + half).min(area.right() - half);
+            if tag - area.left() > 75. {
+                tick(area.left(), Align2::LEFT_TOP, 0, DUST);
+            }
+            if area.right() - tag > 75. {
+                tick(area.right(), Align2::RIGHT_TOP, duration, DUST);
+            }
+            tick(tag, Align2::CENTER_TOP, cursor.min(duration), PAPER);
             let mut line = vec![];
             let mut previous = None;
             let flush = |line: &mut Vec<Pos2>| {
@@ -177,7 +208,83 @@ fn trail_stroke(color: Color32, age: u64) -> Stroke {
     Stroke::new(1.3 + recent, color.gamma_multiply(0.28 + recent * 0.72))
 }
 
-fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64) {
+// The map axes are the diagonals of the X/Z plane. Each chapter texture
+// has different margins. The centers and scales are approximate, in UVs.
+fn minimap(chapter: Option<u64>) -> Option<(&'static str, Pos2, f32)> {
+    match chapter? {
+        0 => Some(("Chapter 1", pos2(0.507, 0.489), 1. / 910.)),
+        1 => Some(("Chapter 2", pos2(0.498, 0.486), 1. / 863.)),
+        2 => Some(("Chapter 3", pos2(0.505, 0.473), 1. / 920.)),
+        _ => None,
+    }
+}
+
+fn diagonal([x, z]: Point) -> Pos2 {
+    pos2((x - z) as f32, (x + z) as f32)
+}
+
+fn projection(
+    ui: &Ui,
+    rect: Rect,
+    route: &Route,
+    chapter: Option<u64>,
+    art: &mut Art,
+) -> impl Fn(Point) -> Pos2 + use<> {
+    let area = rect.shrink(13.);
+    let mut bounds = Rect::NOTHING;
+    for &v in route
+        .tracks
+        .iter()
+        .flatten()
+        .flatten()
+        .map(|s| &s.point)
+        .chain(route.landmarks.keys())
+    {
+        bounds.extend_with(diagonal(v));
+    }
+    let p = ui.painter_at(rect);
+    let uv = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
+    // Instanced rooms use remote coordinates outside the chapter artwork.
+    let (origin, scale) = if let Some((name, center, k)) = minimap(chapter)
+        && [bounds.min, bounds.max]
+            .into_iter()
+            .all(|v| uv.shrink(0.07).contains(center + v.to_vec2() * k))
+        && let Some(id) = art(ui, name)
+    {
+        let side = rect.width().min(rect.height()) * 1.10;
+        let image = Rect::from_center_size(rect.center(), Vec2::splat(side));
+        p.image(id, image, uv, Color32::from_white_alpha(160));
+        (image.min + center.to_vec2() * side, k * side)
+    } else {
+        let scale =
+            (area.width() / bounds.width().max(1.)).min(area.height() / bounds.height().max(1.));
+        (area.center() - bounds.center().to_vec2() * scale, scale)
+    };
+    move |point| origin + diagonal(point).to_vec2() * scale
+}
+
+fn landmark_pin(p: &Painter, at: Pos2, id: Option<TextureId>, n: usize) {
+    if let Some(id) = id {
+        p.circle_filled(at, 10., Color32::from_black_alpha(165));
+        p.image(
+            id,
+            Rect::from_center_size(at, Vec2::splat(24.)),
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+            Color32::WHITE,
+        );
+    } else {
+        p.circle(at, 8., INK, Stroke::new(1_f32, GOLD));
+        p.text(
+            at,
+            Align2::CENTER_CENTER,
+            n.to_string(),
+            FontId::proportional(11.),
+            GOLD,
+        );
+    }
+}
+
+fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut Art) {
     paper(ui.ctx()).show(ui, |ui| {
         section(
             ui,
@@ -187,27 +294,12 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64) {
             ),
             None,
         );
-        let h = if compact(ui.ctx()) { 234. } else { 288. };
+        let h = if compact(ui.ctx()) { 272. } else { 342. };
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 4., BG);
-        let area = rect.shrink(15.);
-        let xy = |[x, z]: Point| pos2(x as f32, -(z as f32));
-        let mut bounds = Rect::NOTHING;
-        for &v in route
-            .tracks
-            .iter()
-            .flatten()
-            .flatten()
-            .map(|s| &s.point)
-            .chain(route.landmarks.keys())
-        {
-            bounds.extend_with(xy(v));
-        }
-        let scale =
-            (area.width() / bounds.width().max(1.)).min(area.height() / bounds.height().max(1.));
-        let project = |v: Point| area.center() + (xy(v) - bounds.center()) * scale;
+        let project = projection(ui, rect, route, chapter, art);
         let colors = [MINT, ICE, VIOLET, RED];
         for (track, color) in route.tracks.iter().zip(colors) {
             for line in track {
@@ -240,23 +332,33 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64) {
         let mut labels: Vec<_> = route.landmarks.values().copied().collect();
         labels.sort_unstable();
         labels.dedup();
+        let pins: Vec<_> = labels
+            .iter()
+            .map(|label| {
+                let name = match *label {
+                    "Gold Room" | "Combat Room" | "Cursed Room" => "Thieves’ Room",
+                    name => name,
+                };
+                art(ui, name)
+            })
+            .collect();
         let mut placed: Vec<_> = route
             .latest
             .iter()
             .flatten()
             .copied()
             .chain(route.downs.iter().map(|(_, step)| step.point))
-            .map(project)
+            .map(&project)
             .collect();
         for (&pt, label) in &route.landmarks {
             let origin = project(pt);
             let mut at = origin;
-            for radius in [0., 14., 19., 26., 34.] {
+            for radius in [0., 21., 27., 34., 42.] {
                 if let Some(place) = (0..12)
                     .map(|i| origin + Vec2::angled(i as f32 * std::f32::consts::TAU / 12.) * radius)
                     .find(|pt| {
-                        rect.shrink(9.).contains(*pt)
-                            && placed.iter().all(|other| pt.distance(*other) >= 17.)
+                        rect.shrink(11.).contains(*pt)
+                            && placed.iter().all(|other| pt.distance(*other) >= 20.)
                     })
                 {
                     at = place;
@@ -269,17 +371,10 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64) {
             }
             placed.push(at);
             let n = labels.binary_search(label).unwrap() + 1;
-            p.circle(at, 8., INK, Stroke::new(1_f32, GOLD));
-            p.text(
-                at,
-                Align2::CENTER_CENTER,
-                n.to_string(),
-                FontId::proportional(11.),
-                GOLD,
-            );
+            landmark_pin(&p, at, pins[n - 1], n);
             if response
                 .hover_pos()
-                .is_some_and(|mouse| mouse.distance(at) < 9.)
+                .is_some_and(|mouse| mouse.distance(at) < 11.)
             {
                 response.clone().on_hover_text(*label);
             }
@@ -316,7 +411,7 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64) {
             ui.label(small("Recent movement · 3 min"));
             for &(slot, step) in &route.downs {
                 ui.label(
-                    small(format!("× {} · {} downed", clock(step.ms), player(slot))).color(RED),
+                    small(format!("× {} · Downed · {}", clock(step.ms), player(slot))).color(RED),
                 );
             }
         });
@@ -324,7 +419,24 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64) {
             ui.label(small("Landmarks shown so far"));
             ui.horizontal_wrapped(|ui| {
                 for (i, label) in labels.iter().enumerate() {
-                    ui.add(Label::new(small(format!("{}  {label}", i + 1)).color(GOLD)).extend());
+                    let galley = ui.painter().layout_no_wrap(
+                        (*label).to_owned(),
+                        FontId::proportional(12.),
+                        GOLD,
+                    );
+                    let (item, _) =
+                        ui.allocate_exact_size(vec2(25. + galley.size().x, 23.), Sense::hover());
+                    landmark_pin(
+                        ui.painter(),
+                        item.left_center() + vec2(11., 0.),
+                        pins[i],
+                        i + 1,
+                    );
+                    ui.painter().galley(
+                        item.left_center() + vec2(24., -galley.size().y * 0.5),
+                        galley,
+                        GOLD,
+                    );
                 }
             });
         }
@@ -371,8 +483,9 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
                     ..Default::default()
                 },
                 |ctx| {
-                    CentralPanel::default()
-                        .show(ctx, |ui| show(ui, &run, index, run.frames[index].ms, 0.));
+                    CentralPanel::default().show(ctx, |ui| {
+                        show(ui, &run, index, run.frames[index].ms, 0., &mut |_, _| None)
+                    });
                 },
             );
             let has = |label: &str| {
@@ -383,6 +496,12 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
             };
             assert_eq!(has("Chest"), index == 80);
             assert!(has("Peak 229"));
+            assert!(has(&clock(run.frames[index].ms)));
+            assert!(has(&clock(run.end())));
+            let cursors = frame.shapes.iter().filter(|s| matches!(&s.shape,
+                Shape::LineSegment {points,stroke} if stroke.color==PAPER && points[0].x==points[1].x && (points[1].y-points[0].y).abs()>50.
+            )).count();
+            assert_eq!(cursors, 2);
             assert!(has(if index == 79 { "179" } else { "180" }));
             assert!(has("Recorded route") && has("Your progress") && has("Chapter comparison"));
             for s in &frame.shapes {
@@ -398,4 +517,43 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
             }
         }
     }
+}
+
+#[test]
+fn chapter_projection_keeps_a_fixed_scale_and_skips_interiors() {
+    use review::analysis::Step;
+    let ctx = Context::default();
+    let _ = ctx.run(RawInput::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| {
+            let rect = Rect::from_min_size(Pos2::ZERO, vec2(320., 320.));
+            for chapter in 0..3 {
+                let mut route = Route::default();
+                route.tracks[0].push(vec![Step {
+                    point: [0, 0],
+                    ms: 0,
+                }]);
+                let mut requested = Vec::new();
+                let mut art = |_: &Ui, name: &str| {
+                    requested.push(name.to_owned());
+                    Some(TextureId::User(42))
+                };
+                let start = projection(ui, rect, &route, Some(chapter), &mut art);
+                route.tracks[0][0].push(Step {
+                    point: [100, 100],
+                    ms: 1000,
+                });
+                let later = projection(ui, rect, &route, Some(chapter), &mut art);
+                assert_eq!(start([0, 0]), later([0, 0]));
+                assert!(later([100, 100]).y > later([0, 0]).y);
+                assert!(later([100, -100]).x > later([0, 0]).x);
+                route.tracks[0][0] = vec![Step {
+                    point: [-370, 510],
+                    ms: 2000,
+                }];
+                let inside = projection(ui, rect, &route, Some(chapter), &mut art);
+                assert_eq!(inside([-370, 510]), rect.center());
+                assert_eq!(requested, vec![chapter_label(chapter); 2]);
+            }
+        });
+    });
 }
