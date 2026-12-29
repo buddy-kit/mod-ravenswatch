@@ -384,13 +384,18 @@ fn timeline_shortcuts_ignore_repeats_modifiers_and_typing() {
     let press = |key, repeat, modifiers, typing| {
         let ctx = egui::Context::default();
         let mut input = Input::default();
+        let event = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key, physical_key: None, pressed: true, repeat: false, modifiers,
+            }],
+            ..Default::default()
+        };
+        // egui derives repeats from keys held across frames.
+        if repeat {
+            let _ = ctx.run(event.clone(), |_| {});
+        }
         let _ = ctx.run(
-            egui::RawInput {
-                events: vec![egui::Event::Key {
-                    key, physical_key: None, pressed: true, repeat, modifiers,
-                }],
-                ..Default::default()
-            },
+            event,
             |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     if typing {
