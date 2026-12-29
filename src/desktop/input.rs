@@ -36,7 +36,7 @@ impl Device {
     pub fn labels(self) -> [&'static str; 4] {
         match self {
             Self::PlayStation | Self::DualSense => ["Cross", "Circle", "Square", "Triangle"],
-            Self::Switch => ["A", "B", "Y", "X"],
+            Self::Switch => ["B", "A", "Y", "X"],
             Self::Xbox => ["A", "B", "X", "Y"],
             _ => ["Enter", "Esc", "R", "F"],
         }
@@ -70,11 +70,6 @@ pub struct Input {
     pub bookmark: bool,
     pub analysis: bool,
     pub help: bool,
-    pub menu: bool,
-    pub actions: bool,
-    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-    pub share: bool,
-    pub upload: bool,
 }
 
 impl Input {
@@ -84,7 +79,7 @@ impl Input {
         self.section = if self.tab == 0 { section } else { 0 };
     }
 
-    fn navigate(&mut self) {
+    fn navigate_settings(&mut self) {
         if self.row == 0 && self.step == 0 {
             [self.step, self.row] = self.inspect;
         }
@@ -98,14 +93,14 @@ fn settings_accept_the_stick_and_prioritize_the_dpad() {
         inspect: [0, 1],
         ..Default::default()
     };
-    input.navigate();
+    input.navigate_settings();
     assert_eq!((input.row, input.step, input.inspect), (1, 0, [0, 0]));
     input.inspect = [-1, 0];
-    input.navigate();
+    input.navigate_settings();
     assert_eq!((input.row, input.step), (1, 0));
     input.row = 0;
     input.inspect = [-1, 0];
-    input.navigate();
+    input.navigate_settings();
     assert_eq!((input.row, input.step), (0, -1));
 }
 
@@ -196,53 +191,13 @@ impl Pad {
         input.row = delta(11, 12);
         input.step = delta(13, 14);
         input.shoulders(edge, section);
-        input.pad_buttons(family, edge);
-    }
-}
-impl Input {
-    #[cfg(any(test, not(target_arch = "wasm32")))]
-    fn pad_buttons(&mut self, family: Device, edge: impl Fn(usize) -> bool) {
-        let input = self;
-        let confirm = usize::from(family == Device::Switch);
-        input.accept = edge(confirm);
-        input.back = edge(1 - confirm);
+        input.accept = edge(0);
+        input.back = edge(1);
         input.action = edge(2);
-        input.actions = edge(3);
+        input.star = edge(3);
         input.player = edge(4);
-        input.menu = edge(6);
-        if input.accept || input.action || input.player {
-            input.row = 0;
-            input.step = 0;
-            input.inspect = [0, 0];
-            if input.accept {
-                input.action = false;
-                input.player = false;
-            }
-        }
-        if input.menu || input.back || input.tab != 0 || input.section != 0 || input.actions {
-            *input = if input.menu {
-                Input {
-                    menu: true,
-                    ..Default::default()
-                }
-            } else if input.back {
-                Input {
-                    back: true,
-                    ..Default::default()
-                }
-            } else if input.actions {
-                Input {
-                    actions: true,
-                    ..Default::default()
-                }
-            } else {
-                Input {
-                    tab: input.tab,
-                    section: input.section,
-                    ..Default::default()
-                }
-            };
-        }
+        input.analysis = edge(7) && !keys[8];
+        input.help = edge(6);
     }
 }
 #[derive(Default)]
@@ -296,9 +251,8 @@ impl Controls {
             pad.poll(&mut self.device, &mut input, ctx.input(|i| i.focused));
         }
         if self.device.pad() {
-            input.navigate();
-            if input.row != 0 {
-                input.step = 0;
+            if settings {
+                input.navigate_settings();
             }
             return input;
         }
@@ -330,12 +284,9 @@ impl Controls {
                 };
             }
             let shortcut = |expected| {
-                i.modifiers.is_none()
-                    && i.events.iter().any(|e| {
-                        matches!(e, Event::Key {
+                i.modifiers.is_none() && i.events.iter().any(|e| matches!(e, Event::Key {
                     key, pressed: true, repeat: false, modifiers, ..
-                } if *key == expected && modifiers.is_none())
-                    })
+                } if *key == expected && modifiers.is_none()))
             };
             let delta = |a, b| i32::from(p(b)) - i32::from(p(a));
             Input {
@@ -361,9 +312,6 @@ impl Controls {
                 analysis: shortcut(Key::I),
                 bookmark: shortcut(Key::M),
                 help,
-                menu: shortcut(Key::F2),
-                actions: shortcut(Key::F3),
-                ..Default::default()
             }
         })
     }
@@ -438,11 +386,7 @@ fn timeline_shortcuts_ignore_repeats_modifiers_and_typing() {
         let mut input = Input::default();
         let event = egui::RawInput {
             events: vec![egui::Event::Key {
-                key,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers,
+                key, physical_key: None, pressed: true, repeat: false, modifiers,
             }],
             ..Default::default()
         };
@@ -450,33 +394,24 @@ fn timeline_shortcuts_ignore_repeats_modifiers_and_typing() {
         if repeat {
             let _ = ctx.run(event.clone(), |_| {});
         }
-        let _ = ctx.run(event, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                if typing {
-                    ui.text_edit_singleline(&mut String::new()).request_focus();
-                }
-                input = Controls::default().read(ctx, false);
-            });
-        });
+        let _ = ctx.run(
+            event,
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    if typing {
+                        ui.text_edit_singleline(&mut String::new()).request_focus();
+                    }
+                    input = Controls::default().read(ctx, false);
+                });
+            },
+        );
         (input.analysis, input.bookmark)
     };
     for key in [Key::I, Key::M] {
-        assert_eq!(
-            press(key, false, egui::Modifiers::NONE, false),
-            (key == Key::I, key == Key::M)
-        );
-        assert_eq!(
-            press(key, true, egui::Modifiers::NONE, false),
-            (false, false)
-        );
-        assert_eq!(
-            press(key, false, egui::Modifiers::COMMAND, false),
-            (false, false)
-        );
-        assert_eq!(
-            press(key, false, egui::Modifiers::NONE, true),
-            (false, false)
-        );
+        assert_eq!(press(key, false, egui::Modifiers::NONE, false), (key == Key::I, key == Key::M));
+        assert_eq!(press(key, true, egui::Modifiers::NONE, false), (false, false));
+        assert_eq!(press(key, false, egui::Modifiers::COMMAND, false), (false, false));
+        assert_eq!(press(key, false, egui::Modifiers::NONE, true), (false, false));
     }
 }
 
@@ -562,23 +497,5 @@ fn trigger_navigation_requires_release_before_repeating() {
         ([20000, 0], -1),
     ] {
         assert_eq!(trigger_edges(&mut held, sample), expected);
-    }
-}
-
-#[test]
-fn pad_shortcuts_do_not_activate_the_destination() {
-    for device in [Device::Xbox, Device::DualSense, Device::Switch] {
-        let confirm = usize::from(device == Device::Switch);
-        for button in [confirm, 1 - confirm, 3, 6] {
-            let mut input = Input::default();
-            input.pad_buttons(device, |b| b == button);
-            assert_eq!(input.accept, button == confirm);
-            assert_eq!(input.back, button == 1 - confirm);
-            assert_eq!(input.actions, button == 3);
-            assert_eq!(input.menu, button == 6);
-        }
-        let mut simultaneous = Input::default();
-        simultaneous.pad_buttons(device, |b| b == confirm || b == 6);
-        assert!(simultaneous.menu && !simultaneous.accept);
     }
 }
