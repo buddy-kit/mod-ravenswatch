@@ -278,13 +278,12 @@ fn check_picker(size: Vec2) {
     let mut tab = None;
     for shape in output.shapes {
         if let Shape::Text(text) = shape.shape {
-            assert_ne!(text.galley.text(), "All Devices");
-            if text.galley.text() == "Saved Games" {
+            if text.galley.text() == "All Devices" {
                 tab = Some(text.pos + text.galley.size() * 0.5);
             }
         }
     }
-    let pos = tab.expect("Saved Games tab");
+    let pos = tab.expect("Visible library picker");
     for pressed in [true, false] {
         render(&mut app, Input::default(), vec![
             Event::PointerMoved(pos),

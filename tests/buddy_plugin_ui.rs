@@ -366,12 +366,12 @@ fn upgrade_preserves_pairing_without_restoring_forgotten_devices() -> anyhow::Re
 }
 
 #[test]
-fn shared_settings_roundtrip_with_game_manager() -> anyhow::Result<()> {
+fn shared_settings_preserve_host_scale() -> anyhow::Result<()> {
     settings_roundtrip(false)
 }
 
 #[test]
-fn managed_settings_use_game_manager_not_network_chooser() -> anyhow::Result<()> {
+fn managed_settings_leave_game_and_network_menus_to_the_host() -> anyhow::Result<()> {
     settings_roundtrip(true)
 }
 
@@ -463,8 +463,8 @@ fn settings_roundtrip(managed: bool) -> anyhow::Result<()> {
     }
     api::request(&mut send, &Request::Exit)?;
     assert!(child.wait()?.success());
-    assert_eq!(changes, [(3, false), (3, true)]);
-    assert_eq!(opened, 1);
+    assert_eq!(changes, [(4, true), (4, false), (4, true)]);
+    assert_eq!(opened, 0);
     Ok(())
 }
 
