@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Desktop** — Open Analysis in Run History to compare chapters, see how health, shards and damage changed, and revisit build changes up to the selected moment.
+- **Desktop** — Follow recorded positions and previously displayed landmarks in Analysis. The map follows the local hero into distant rooms and draws separate ally trails when their positions are available.
 - **In-game** — Record validated ally positions alongside local map samples, including when you stand still.
 - **CLI** — Locate unfamiliar corpse encounters in replay diagnostics by chapter, time and position when available.
 - **CLI** — Inspect experimental chapter layouts in new Bridge recordings. The regression summary separates placed tiles and interiors from marker changes and reports missing or partial reads. These diagnostics do not reveal locations in the overlay.

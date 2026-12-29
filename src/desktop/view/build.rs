@@ -274,7 +274,7 @@ fn source_icon(row: &Row, name: &str) -> String {
     }
     format!("@{name}")
 }
-fn number(n: f64) -> String {
+pub(super) fn number(n: f64) -> String {
     let s = (n as u64).to_string();
     let mut out = String::new();
     for (i, ch) in s.chars().enumerate() {

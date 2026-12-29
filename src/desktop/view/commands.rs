@@ -4,6 +4,7 @@ use Action::*;
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
     Bookmark,
+    Analysis,
     Pages,
     Browse,
     Events,
@@ -27,7 +28,7 @@ enum Action {
 const SETTINGS: &[Action] = &[
     Pages, Sections, Setting, Change, Select, Apply, Scroll, Back,
 ];
-const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, Favorite, Bookmark, Scroll];
+const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, Favorite, Bookmark, Analysis, Scroll];
 const SAVES: &[Action] = &[Pages, Browse, Inspect, Restore, Favorite, Scroll];
 fn actions_for(tab: Tab, local_restore: bool) -> &'static [Action] {
     match tab {
@@ -75,6 +76,7 @@ impl Action {
         let pad = device.pad();
         match self {
             Bookmark => ("Bookmark", "M", &[]),
+            Analysis => ("Toggle analysis", if pad { "Press LS" } else { "I" }, &[]),
             HelpKey if pad => ("Toggle help", device.menu(), &[16]),
             HelpKey => ("Toggle help  (or ?)", "F1", &[0]),
             Inspect if pad => ("Inspect build", "LS", &[8]),
@@ -362,7 +364,7 @@ impl App {
                         {
                             let (mut label, hint, keys) =
                                 action.prompt(device, self.tab == Tab::Saves);
-                            if action == Scroll && self.tab == Tab::Runs {
+                            if action == Scroll && self.tab == Tab::Runs && !self.analysis {
                                 label = "Scroll Chronicle";
                             }
                             let (rect, _) = ui.allocate_exact_size(

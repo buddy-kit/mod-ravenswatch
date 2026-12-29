@@ -12,7 +12,7 @@ pub(super) struct Markers {
     pending: BTreeMap<u64, String>,
 }
 
-pub(super) fn coordinates(value: &serde_json::Value) -> Option<[i64; 3]> {
+pub(crate) fn coordinates(value: &serde_json::Value) -> Option<[i64; 3]> {
     let [x, y, z] = value.as_array()?.as_slice() else {
         return None;
     };

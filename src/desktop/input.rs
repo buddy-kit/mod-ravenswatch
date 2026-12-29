@@ -68,6 +68,7 @@ pub struct Input {
     pub star: bool,
     pub player: bool,
     pub bookmark: bool,
+    pub analysis: bool,
     pub help: bool,
 }
 
@@ -195,6 +196,7 @@ impl Pad {
         input.action = edge(2);
         input.star = edge(3);
         input.player = edge(4);
+        input.analysis = edge(7) && !keys[8];
         input.help = edge(6);
     }
 }
@@ -302,6 +304,7 @@ impl Controls {
                 action: p(Key::R),
                 star: p(Key::F),
                 player: p(Key::P),
+                analysis: i.modifiers.is_none() && i.events.iter().any(|e| matches!(e, Event::Key{key:Key::I, pressed:true,repeat:false,..})),
                 bookmark: i.modifiers.is_none() && i.events.iter().any(|e| matches!(e, Event::Key{key:Key::M, pressed:true,repeat:false,..})),
                 help,
             }

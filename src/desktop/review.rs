@@ -1,3 +1,5 @@
+#[cfg(feature = "desktop")]
+pub(super) mod analysis;
 mod chapters;
 mod legacy;
 mod pages;
@@ -111,6 +113,12 @@ pub fn stacks(r: &Row) -> BTreeMap<String, u64> {
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Frame {
+    #[cfg(feature = "desktop")]
+    #[serde(skip)]
+    pub(crate) route: Option<Arc<analysis::Position>>,
+    #[cfg(feature = "desktop")]
+    #[serde(skip)]
+    pub(crate) trend: Option<analysis::Trend>,
     #[serde(skip)]
     pub(crate) anchor: Option<(Arc<str>,u64)>,
     pub ms: u64,
@@ -273,6 +281,10 @@ impl Run {
     }
 
     fn observe(&mut self, mut frame: Frame) {
+        #[cfg(feature = "desktop")]
+        {
+            frame.trend = Some(analysis::Trend::read(&frame.party[0]));
+        }
         // Keep each timestamp and offer, sharing only identical player data.
         if let Some(last) = self.frames.last()
             && last.party == frame.party
@@ -555,6 +567,8 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
     {
         row.insert("party_run".into(), true.into());
     }
+    #[cfg(feature = "desktop")]
+    let route = analysis::Position::read(&row).map(Arc::new);
     let others = row.remove("party_rows");
     // Older files use the purchase count as the stock revision.
     if let Some(count) = row.remove("shop_purchases") {
@@ -650,6 +664,10 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
         party::observations(&mut party);
     }
     Frame {
+        #[cfg(feature = "desktop")]
+        route,
+        #[cfg(feature = "desktop")]
+        trend: None,
         anchor:None,
         ms,
         party: party.into(),
@@ -864,6 +882,10 @@ impl Progress {
                 && !last.gap
             {
                 run.observe(Frame {
+                    #[cfg(feature = "desktop")]
+                    route: None,
+                    #[cfg(feature = "desktop")]
+                    trend: None,
                     anchor:None,
                     ms: self.end - run.offset,
                     party: last.party.clone(),
@@ -907,6 +929,10 @@ impl Progress {
                         && let Some(saved) = baseline
                     {
                         last.entry("saved_damage").or_insert(Value::Object(saved));
+                    }
+                    #[cfg(feature = "desktop")]
+                    {
+                        last_frame.trend = Some(analysis::Trend::read(last));
                     }
                 }
                 if status == "ready"
