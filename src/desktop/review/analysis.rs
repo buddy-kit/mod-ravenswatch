@@ -85,6 +85,7 @@ impl Position {
 pub struct Route {
     pub tracks: [Vec<Vec<Point>>; 4],
     pub landmarks: BTreeMap<Point, &'static str>,
+    pub latest: [Option<Point>; 4],
 }
 
 impl Route {
@@ -112,6 +113,7 @@ impl Route {
             let contiguous =
                 last_time.is_some_and(|t| time.checked_sub(t).is_some_and(|dt| dt <= 2500));
             last_time = Some(time);
+            route.latest = p.players.map(|s| s.map(|(_, point)| point));
             for (i, sample) in p.players.iter().enumerate() {
                 let Some((epoch, pos)) = *sample else {
                     owners[i] = None;
@@ -137,6 +139,41 @@ impl Route {
             }
         }
         route
+    }
+
+    // Interiors can be hundreds of units off the main map. Keep connected
+    // occupied cells around the current player without joining path segments.
+    pub fn focus(&mut self) {
+        use std::collections::BTreeSet;
+        let Some(here) = self.latest[0] else {
+            return;
+        };
+        let cell = |p: Point| p.map(|v| v.div_euclid(64));
+        let mut occupied: BTreeSet<_> = self
+            .tracks
+            .iter()
+            .flatten()
+            .flatten()
+            .chain(self.landmarks.keys())
+            .copied()
+            .map(cell)
+            .collect();
+        let mut queue = vec![cell(here)];
+        while let Some([x, z]) = queue.pop() {
+            if occupied.remove(&[x, z]) {
+                for dx in -1..=1 {
+                    for dz in -1..=1 {
+                        queue.push([x + dx, z + dz]);
+                    }
+                }
+            }
+        }
+        let visible = |p: Point| !occupied.contains(&cell(p));
+        for (latest, lines) in self.latest.iter_mut().zip(&mut self.tracks) {
+            *latest = latest.filter(|&p| visible(p));
+            lines.retain(|line| visible(line[0]));
+        }
+        self.landmarks.retain(|p, _| visible(*p));
     }
 }
 
@@ -265,6 +302,24 @@ mod tests {
             vec![vec![[111, 0]]]
         );
     }
+    #[test]
+    fn viewport_follows_separate_interiors_both_ways() {
+        let frames = [
+            frame(0, 0),
+            frame(1000, 1),
+            frame(2000, 450),
+            frame(3000, 10),
+        ];
+        let mut inside = Route::through(&frames[..3], Some(0));
+        inside.focus();
+        assert_eq!(inside.tracks[0], vec![vec![[450, 0]]]);
+        assert!(inside.landmarks.is_empty());
+        let mut outside = Route::through(&frames, Some(0));
+        outside.focus();
+        assert_eq!(outside.tracks[0].len(), 2);
+        assert_eq!(outside.landmarks.len(), 1);
+    }
+
     #[test]
     fn no_hidden_or_unverified_locations() {
         let mut probe = json!({"id":4,"change":"initial","sample":{"kind":"chest","asset":"Chest",

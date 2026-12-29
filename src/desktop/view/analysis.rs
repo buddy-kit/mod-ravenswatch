@@ -5,7 +5,8 @@ use review::analysis::{Point, Route, chapters};
 pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, scroll: f32) {
     let frames = &run.frames[..=index];
     let chapter = frames[index].trend().chapter;
-    let route = Route::through(frames, chapter);
+    let mut route = Route::through(frames, chapter);
+    route.focus();
     ScrollArea::vertical()
         .id_salt(("analysis", &run.id, run.offset))
         .show(ui, |ui| {
@@ -120,7 +121,7 @@ fn charts(ui: &mut Ui, frames: &[review::Frame]) {
             let (rect, _) = ui.allocate_exact_size(
                 vec2(
                     ui.available_width(),
-                    if compact(ui.ctx()) { 40. } else { 58. },
+                    if compact(ui.ctx()) { 69. } else { 88. },
                 ),
                 Sense::hover(),
             );
@@ -182,7 +183,7 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
             ),
             None,
         );
-        let h = if compact(ui.ctx()) { 180. } else { 236. };
+        let h = if compact(ui.ctx()) { 234. } else { 288. };
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
         let p = ui.painter_at(rect);
@@ -218,8 +219,33 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
         let mut labels: Vec<_> = route.landmarks.values().copied().collect();
         labels.sort_unstable();
         labels.dedup();
+        let mut placed: Vec<_> = route
+            .latest
+            .iter()
+            .flatten()
+            .copied()
+            .map(project)
+            .collect();
         for (&pt, label) in &route.landmarks {
-            let at = project(pt);
+            let origin = project(pt);
+            let mut at = origin;
+            for radius in [0., 14., 19., 26., 34.] {
+                if let Some(place) = (0..12)
+                    .map(|i| origin + Vec2::angled(i as f32 * std::f32::consts::TAU / 12.) * radius)
+                    .find(|pt| {
+                        rect.shrink(9.).contains(*pt)
+                            && placed.iter().all(|other| pt.distance(*other) >= 17.)
+                    })
+                {
+                    at = place;
+                    break;
+                }
+            }
+            if origin != at {
+                p.line_segment([origin, at], Stroke::new(1_f32, GOLD));
+                p.circle_filled(origin, 2., GOLD);
+            }
+            placed.push(at);
             let n = labels.binary_search(label).unwrap() + 1;
             p.circle(at, 8., INK, Stroke::new(1_f32, GOLD));
             p.text(
@@ -236,8 +262,8 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
                 response.clone().on_hover_text(*label);
             }
         }
-        for (track, color) in route.tracks.iter().zip(colors) {
-            if let Some(&last) = track.last().and_then(|l| l.last()) {
+        for (latest, color) in route.latest.iter().zip(colors) {
+            if let Some(last) = *latest {
                 p.circle(project(last), 4.5, color, Stroke::new(1.5_f32, BG));
             }
         }
@@ -254,15 +280,72 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
                     );
                 }
             }
-            ui.label(small("Last recorded positions"));
+            ui.label(small("Last positions · Current area"));
         });
         if !labels.is_empty() {
             ui.label(small("Landmarks shown so far"));
             ui.horizontal_wrapped(|ui| {
                 for (i, label) in labels.iter().enumerate() {
-                    ui.label(small(format!("{}  {label}", i + 1)).color(GOLD));
+                    ui.add(Label::new(small(format!("{}  {label}", i + 1)).color(GOLD)).extend());
                 }
             });
         }
     });
+}
+
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
+    use serde_json::json;
+    let tmp = crate::library::tests::Temp::new();
+    let mut body = String::new();
+    for i in 0..130 {
+        let mut row = json!({"level":2,"chapter":0,"hp":100+i,"shards":100-i/2,
+            "hero_name":"Beowulf","combat_run":1,"marker_generation":1,"marker_hero_xyz":[i,0,i]});
+        if i == 80 {
+            row["marker_probe"] = json!({"id":4,"change":"display_on","sample":{"kind":"chest",
+                "asset":"Chest","xyz":[1,2,3],"display":true,"big":true,"small":true}});
+        }
+        body.push_str(&format!(
+            "{}\n",
+            json!({"version":1,"elapsed_ms":i*1000,"snapshot":{"status":"fresh","data":row}})
+        ));
+    }
+    std::fs::write(tmp.recordings().join("test.jsonl"), body).unwrap();
+    let run = review::Index::default().scan(&tmp.0).unwrap().remove(0);
+    assert_eq!(run.frames[79].trend().values[0], Some(179));
+    let ctx = Context::default();
+    style(&ctx);
+    for width in [420., 680., 760., 1100.] {
+        for index in [79, 80] {
+            let frame = ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 1700.))),
+                    ..Default::default()
+                },
+                |ctx| {
+                    CentralPanel::default().show(ctx, |ui| show(ui, &run, index, 0.));
+                },
+            );
+            let has = |label: &str| {
+                frame
+                    .shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.text().contains(label)))
+            };
+            assert_eq!(has("Chest"), index == 80);
+            assert!(has("Recorded route") && has("Your progress") && has("Chapter comparison"));
+            for s in &frame.shapes {
+                if let Shape::Rect(r) = &s.shape
+                    && r.fill == PANEL
+                {
+                    assert!(
+                        r.rect.right() <= width,
+                        "card extends past {width} at {:?}",
+                        r.rect
+                    );
+                }
+            }
+        }
+    }
 }
