@@ -11,6 +11,7 @@
 
 ### Changed
 
+- **Desktop** — Switch pages with the bumpers. Use the triggers for Settings tabs or the device picker in Run History and Saved Games. Help and controller icons show the new controls.
 - **Installer** — Credit PegaS as the plugin author in the Buddy catalog.
 - **In-game** — Prioritize confirmed tile locations and nearby or changing map markers within the existing scan budget.
 - **In-game** — Reuse gameplay scans to find selection menus earlier and record how much searching each confirmed menu required.
