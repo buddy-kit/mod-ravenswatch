@@ -291,7 +291,7 @@ pub(in crate::desktop) struct Friends {
     platform_checked: Option<Instant>,
     // Only profiles confirmed by the current host snapshot. Route IDs are
     // internal; only the profile display name reaches the hosted game UI.
-    pub(super) platform_profiles: BTreeMap<String, (String, String)>,
+    pub(in crate::desktop::view) platform_profiles: BTreeMap<String, (String, String)>,
     pub(super) selected_platform_profile: Option<String>,
     root: Option<PathBuf>,
     pub(super) contacts: BTreeMap<String, Contact>,

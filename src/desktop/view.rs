@@ -6,7 +6,7 @@ mod network;
 pub(super) use network::Network;
 pub(super) mod notes;
 mod bridge;
-#[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod remote;
 mod analysis;
 mod build;
@@ -254,7 +254,7 @@ fn host_owns_social(ctx: &Context) -> bool {
     {
         return ctx.data(|d| d.get_temp::<bool>(Id::new("rw.host.social")))
             .unwrap_or(false)
-            || buddy_plugin_api::window_mode(ctx).is_some();
+            || (buddy_plugin_api::window_mode(ctx).is_some() && std::env::var_os("BUDDY_PERSONAL_GROUP").is_some());
     }
     #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
     { let _ = ctx; false }
@@ -1308,6 +1308,16 @@ impl App {
         });
     }
 
+    fn sharing_rows(&self,ctx:&Context)->usize{
+        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+        if host_owns_social(ctx) && !self.friends.platform_profiles.is_empty()
+            && buddy_plugin_api::network_mode(ctx)!=Some(buddy_plugin_api::NetworkMode::Disabled){
+            return 5;
+        }
+        let _=ctx;
+        0
+    }
+
     fn settings_content(&mut self, ui: &mut Ui, input: &Input) {
         match self.section {
             Section::General => return self.general_settings(ui, input),
@@ -1319,12 +1329,28 @@ impl App {
         self.remote_bridge(ui, input);
 
         #[cfg(not(all(feature = "buddy-plugin-ui", target_os = "macos")))]
-        self.local_bridge(ui, input);
+        {
+            #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+            if self.src.peer.is_some() && host_owns_social(ui.ctx()) {
+                self.remote_bridge(ui,input);
+            } else {
+                self.local_bridge(ui,input);
+            }
+            #[cfg(any(not(feature="buddy-plugin-ui"),target_arch="wasm32"))]
+            self.local_bridge(ui,input);
+        }
 
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-        if host_owns_social(ui.ctx()) {
-            self.game_device_permissions(ui);
-            self.game_friend_sharing(ui);
+        if self.sharing_rows(ui.ctx())>0 {
+            #[cfg(target_os="macos")]
+            let start=if self.editor.remote.is_some(){self.editor.remote_rows()+1}else{9};
+            #[cfg(not(target_os="macos"))]
+            let start=if self.src.peer.is_some(){
+                if self.editor.remote.is_some(){self.editor.remote_rows()+1}else{9}
+            } else {
+                self.bridge_rows()+usize::from(cfg!(windows)&&self.src.configurable()&&!self.editor.runtime.active)
+            };
+            self.game_friend_sharing(ui,input,start);
         }
     }
 
@@ -1338,7 +1364,7 @@ impl App {
         #[cfg(windows)]
         let moving = input.step != 0 || input.row != 0;
         let launch = cfg!(windows) && self.src.configurable() && !self.editor.runtime.active;
-        let last = fields - 1 + usize::from(launch);
+        let last = fields - 1 + usize::from(launch) + self.sharing_rows(ui.ctx());
         self.setting = self.setting.min(last);
         if input.step == 0 {
             self.setting = setting_index(self.setting, last, input);

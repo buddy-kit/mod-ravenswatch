@@ -688,7 +688,7 @@ mod tests {
 }
 
 impl App {
-    pub(in crate::desktop) fn game_friend_sharing(&mut self, ui: &mut Ui) {
+    pub(in crate::desktop) fn game_friend_sharing(&mut self, ui: &mut Ui,input:&Input,start:usize) {
         if buddy_plugin_api::network_mode(ui.ctx()) == Some(buddy_plugin_api::NetworkMode::Disabled) {
             return;
         }
@@ -703,17 +703,17 @@ impl App {
         paper(ui.ctx()).show(ui, |ui| {
             section(ui, "Ravenswatch co-op sharing", None);
             ui.label(small("Optional game feeds. Buddy manages friendship; these permissions are separate."));
-            ComboBox::from_id_salt("rw-game-feed-target").selected_text(
-                options.iter().find(|(id, _)| id == &current).map(|(_, name)| name.as_str()).unwrap_or("Choose teammate")
-            ).show_ui(ui, |ui| {
-                for (id, name) in &options { ui.selectable_value(&mut target, id.clone(), name); }
-            });
+            let pos=options.iter().position(|(id,_)|id==&current).unwrap_or_default();
+            let (response,click)=super::super::bridge::value_row(ui,"Teammate",options[pos].1.clone(),self.setting==start,options.len()>1);
+            if response.clicked(){self.setting=start;}
+            if self.setting==start && input.row!=0{response.scroll_to_me(None);}
+            let step=click+if self.setting==start{input.step+i32::from(input.accept)}else{0};
+            target=options[(pos as i32+step).rem_euclid(options.len() as i32) as usize].0.clone();
         });
         if current != target { self.network.confirm = None; }
         self.friends.selected_platform_profile = Some(target.clone());
         let Some((route, _)) = self.friends.platform_profiles.get(&target).cloned() else { return; };
-        // A pointer-operated game-sharing panel, not a second global roster.
-        self.friend_card(ui, &Input::default(), usize::MAX - 5, Some(route));
+        self.friend_card(ui, input, start+1, Some(route));
     }
 }
 
@@ -744,7 +744,7 @@ fn hosted_coop_sharing_shows_profiles_not_legacy_invites_or_routes() {
             app.roster(ui, &Input::default());
             app.network_settings(ui, &Input::default(), 0);
             app.friend_card(ui, &Input::default(), 0, None);
-            app.game_friend_sharing(ui);
+            app.game_friend_sharing(ui,&Input::default(),9);
         });
     });
     let rendered = |text: &str| output.shapes.iter().any(|s| matches!(&s.shape,
