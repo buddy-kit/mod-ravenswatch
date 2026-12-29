@@ -395,7 +395,7 @@ dependencies = [
 
 [[package]]
 name = "buddy-net"
-version = "0.1.0"
+version = "0.2.0-rc1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -414,11 +414,12 @@ dependencies = [
 
 [[package]]
 name = "buddy-plugin-api"
-version = "0.1.0"
+version = "0.2.0-rc1"
 dependencies = [
  "dk2b-overlay-wire",
  "egui",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1088,6 +1089,31 @@ dependencies = [
  "egui",
  "serde",
  "serde_bytes",
+]
+
+[[package]]
+name = "dk2b-report-types"
+version = "0.1.0-rc1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "dk2b-report-wire"
+version = "0.2.0-rc1"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "buddy-net",
+ "directories",
+ "dk2b-report-types",
+ "flate2",
+ "iroh",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -3865,9 +3891,10 @@ dependencies = [
 
 [[package]]
 name = "ravenswatch-buddy"
-version = "0.6.0"
+version = "0.7.0-rc1"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "bcdec_rs",
  "blake3",
  "buddy-net",
@@ -3876,6 +3903,9 @@ dependencies = [
  "buddy-widgets",
  "chrono",
  "clap",
+ "directories",
+ "dk2b-report-types",
+ "dk2b-report-wire",
  "eframe",
  "fontdue",
  "image",
@@ -3890,6 +3920,7 @@ dependencies = [
  "signal-hook",
  "tempfile",
  "tokio",
+ "uuid",
  "web-time",
  "windows-registry 0.6.1",
  "windows-sys 0.61.2",

@@ -23,13 +23,14 @@ impl App {
     }
 
     pub(super) fn settings_tabs(&mut self, ui: &mut Ui, input: &Input) -> bool {
-        let tabs = [
-            (Section::General, "General"),
-            (Section::Connections, "Connections"),
-            (Section::Game, "Ravenswatch"),
-        ];
+        let mut tabs = vec![(Section::General, "General")];
+        if !host_owns_social(ui.ctx()) {
+            tabs.push((Section::Connections, "Connections"));
+        }
+        tabs.push((Section::Game, "Ravenswatch"));
         let before = self.section;
-        let next = (before as i32 + input.section).rem_euclid(3) as usize;
+        let current = tabs.iter().position(|(s, _)| *s == before).unwrap_or(0);
+        let next = (current as i32 + input.section).rem_euclid(tabs.len() as i32) as usize;
         self.set_section(ui.ctx(), tabs[next].0);
         let width = ui.available_width().min(660.);
         let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.), Sense::hover());
@@ -40,7 +41,7 @@ impl App {
             let texture = self.textures.get(&texture).map(|t| t.id());
             area = commands::section_keys(ui, area, device, texture);
         }
-        let w = area.width() / 3.;
+        let w = area.width() / tabs.len() as f32;
         for (i, (tab, name)) in tabs.into_iter().enumerate() {
             let rect =
                 Rect::from_min_size(area.min + vec2(w * i as f32, 0.), vec2(w, area.height()))
@@ -79,7 +80,7 @@ impl App {
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         if buddy_plugin_api::window_mode(ui.ctx()).is_some() {
             let prefs = buddy_plugin_api::general(ui.ctx());
-            let network = buddy_plugin_api::network_mode(ui.ctx());
+            let network = (!host_owns_social(ui.ctx())).then(|| buddy_plugin_api::network_mode(ui.ctx())).flatten();
             let games = if prefs.is_some() {
                 2 + usize::from(network.is_some())
             } else {
@@ -170,6 +171,14 @@ impl App {
         paper(ui.ctx()).show(ui, |ui| {
             section(ui, "About", None);
             ui.label(format!("Ravenswatch Buddy   {}", env!("CARGO_PKG_VERSION")));
+            if host_owns_social(ui.ctx()) {
+                ui.label(small("Friends and device pairing are managed in the Buddy footer."));
+                if let Some(warning) = &self.library_warning {
+                    ui.add_space(6.);
+                    section(ui, "Library details", None);
+                    ui.add(Label::new(warning).wrap().selectable(true));
+                }
+            }
         });
     }
 }
@@ -223,4 +232,34 @@ fn cycling_settings_keeps_each_focus_and_unapplied_edits() {
             app.setting = 1;
         }
     }
+}
+
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+#[test]
+fn embedded_settings_never_render_connection_management() {
+    let tmp = crate::library::tests::Temp::new();
+    let ctx = Context::default();
+    let mut fonts = FontDefinitions::default();
+    super::add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+    ctx.data_mut(|d| d.insert_temp(Id::new("rw.host.social"), true));
+    let mut app = App::new(&ctx, false,
+        Source { root: tmp.0.clone(), local: true, all_devices: false, peer: None },
+        None, Default::default(), Default::default());
+    app.section = Section::General;
+    let frame = ctx.run(Default::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| {
+            app.settings_tabs(ui, &Input { section: 1, ..Default::default() });
+        });
+    });
+    assert_eq!(app.section, Section::Game);
+    assert!(frame.shapes.iter().all(|shape| !matches!(&shape.shape,
+        Shape::Text(t) if t.galley.text() == "Connections")));
+    // Existing startup paths may select Connections before the SDK sets the flag.
+    app.section = Section::Connections;
+    let frame = ctx.run(Default::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| app.options(ui, &Input::default()));
+    });
+    assert!(frame.shapes.iter().all(|shape| !matches!(&shape.shape,
+        Shape::Text(t) if matches!(t.galley.text(), "+ Add friend" | "+ Add device" | "Device details"))));
 }

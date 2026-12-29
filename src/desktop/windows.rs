@@ -83,15 +83,13 @@ pub(super) struct Integration {
 }
 
 impl Integration {
-    pub fn new() -> Self {
+    pub(super) fn idle() -> Self {
         let (send, receive) = mpsc::channel();
-        let mut this = Self {
-            send,
-            receive,
-            detected: None,
-            busy: false,
-            output: Output::Idle,
-        };
+        Self { send, receive, detected:None, busy:false, output:Output::Idle }
+    }
+
+    pub fn new() -> Self {
+        let mut this = Self::idle();
         let poll = this.send.clone();
         std::thread::spawn(move || {
             while poll

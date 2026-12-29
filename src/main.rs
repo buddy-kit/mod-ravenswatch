@@ -19,7 +19,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map_err(Into::into);
         }
         None | Some("desktop" | "--buddy-plugin-ui")
-            if !std::env::args_os().any(|a| a == "--check" || a == "--library") =>
+            if !std::env::args_os().any(|a| a == "--check" || a == "--library" || a == "--buddy-open-share") =>
         {
             peers::background()
         }
@@ -34,6 +34,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             serde_json::json!({"id":"ravenswatch","version":env!("CARGO_PKG_VERSION"),"api":1})
         );
         return Ok(());
+    }
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--buddy-open-share") {
+        let (path, at) = shared_args(std::env::args_os().skip(2))?;
+        return standalone_share_ui(path, at);
     }
     if std::env::args_os()
         .nth(1)
@@ -63,18 +68,104 @@ fn embedded_ui() -> Result<(), Box<dyn std::error::Error>> {
             }
             plugin::from_library(path.into())
         }
-        Some(_) => return Err("Expected --buddy-plugin-ui [--library PATH]".into()),
+        Some(flag) if flag == "--buddy-open-share" => {
+            let (path, at) = shared_args(args)?;
+            return embedded_share_ui(path, at);
+        }
+        Some(_) => return Err("Expected --buddy-plugin-ui [--library PATH | --buddy-open-share PATH]".into()),
     };
     let ctx = egui::Context::default();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("rw.host.social"), true));
     let mut fonts = egui::FontDefinitions::default();
     plugin::add_fonts(&mut fonts);
     ctx.set_fonts(fonts);
     plugin::theme(&ctx);
     let desktop = std::cell::RefCell::new(prepared.open(&ctx));
+    let mut reports = plugin::HostedReports::default();
     buddy_plugin_api::run_with_input(
         &ctx, std::io::stdin().lock(), std::io::stdout().lock(),
         |ctx,raw| eframe::App::raw_input_hook(&mut *desktop.borrow_mut(),ctx,raw),
-        |ctx| desktop.borrow_mut().draw(ctx,None),
+        |ctx| {
+            let mut app=desktop.borrow_mut();
+            reports.before_draw(&mut app);
+            app.draw(ctx,None);
+            reports.after_draw(&mut app);
+        },
     )?;
+    Ok(())
+}
+
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+fn shared_args(mut args: impl Iterator<Item=std::ffi::OsString>)
+    -> Result<(std::path::PathBuf, Option<u64>), Box<dyn std::error::Error>>
+{
+    let path = args.next().ok_or("--buddy-open-share requires a local cache file")?;
+    let at = match args.next() {
+        None => None,
+        Some(flag) if flag == "--buddy-share-at" => {
+            let value = args.next().ok_or("--buddy-share-at requires milliseconds")?;
+            Some(value.to_str().ok_or("Invalid milliseconds")?.parse::<u64>()?)
+        }
+        Some(_) => return Err("Unexpected shared-view argument".into()),
+    };
+    if args.next().is_some() { return Err("Unexpected shared-view argument".into()); }
+    Ok((path.into(), at))
+}
+
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+fn embedded_share_ui(path: std::path::PathBuf, at: Option<u64>) -> Result<(), Box<dyn std::error::Error>> {
+    use eframe::egui;
+    use ravenswatch_buddy::plugin;
+    let mut viewer = plugin::open_shared(&path)?;
+    if let Some(at) = at { viewer.seek(at); }
+    let ctx = egui::Context::default();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("rw.host.social"), true));
+    let mut fonts = egui::FontDefinitions::default();
+    plugin::add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+    plugin::theme(&ctx);
+    buddy_plugin_api::run_with_input(
+        &ctx, std::io::stdin().lock(), std::io::stdout().lock(), |_, _| {},
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.small("Shared run · Read only");
+                viewer.draw(ui);
+            });
+        },
+    )?;
+    Ok(())
+}
+
+/// The host's View action launches one separate, read-only game window.
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+fn standalone_share_ui(path: std::path::PathBuf, at: Option<u64>) -> Result<(), Box<dyn std::error::Error>> {
+    use eframe::egui;
+    use ravenswatch_buddy::plugin;
+    let mut viewer = plugin::open_shared(&path)?;
+    if let Some(at) = at { viewer.seek(at); }
+    struct SharedWindow(plugin::ReportViewer);
+    impl eframe::App for SharedWindow {
+        fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.small("Shared run · Read only");
+                self.0.draw(ui);
+            });
+        }
+    }
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_icon(plugin::icon())
+            .with_inner_size([1260., 864.])
+            .with_min_inner_size([480., 320.]),
+        renderer: eframe::Renderer::Glow,
+        ..Default::default()
+    };
+    eframe::run_native("Ravenswatch · Shared run", options, Box::new(move |cc| {
+        let mut fonts = egui::FontDefinitions::default();
+        plugin::add_fonts(&mut fonts);
+        cc.egui_ctx.set_fonts(fonts);
+        plugin::theme(&cc.egui_ctx);
+        Ok(Box::new(SharedWindow(viewer)))
+    }))?;
     Ok(())
 }

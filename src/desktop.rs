@@ -346,6 +346,8 @@ pub struct App {
     report_only: bool,
     report_enabled: bool,
     report_request: Option<Arc<Run>>,
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    share_task: Option<std::thread::JoinHandle<std::result::Result<(), String>>>,
 }
 impl App {
     fn new(
@@ -360,10 +362,13 @@ impl App {
         let _ = send.send(Request::Scan);
         Self::with_channels(game_mode, src, value, controls, stop, send, receive)
     }
-    fn with_channels(game_mode: bool, src: Source, _value: Option<String>, controls: input::Controls, stop: Arc<AtomicBool>, send: mpsc::Sender<Request>, receive: mpsc::Receiver<Reply>) -> Self {
+    fn with_channels(game_mode: bool, src: Source, value: Option<String>, controls: input::Controls, stop: Arc<AtomicBool>, send: mpsc::Sender<Request>, receive: mpsc::Receiver<Reply>) -> Self {
+        Self::with_channels_mode(game_mode, src, value, controls, stop, send, receive, false)
+    }
+    fn with_channels_mode(game_mode: bool, src: Source, _value: Option<String>, controls: input::Controls, stop: Arc<AtomicBool>, send: mpsc::Sender<Request>, receive: mpsc::Receiver<Reply>, report_only: bool) -> Self {
         Self {
             #[cfg(windows)]
-            integration: windows::Integration::new(),
+            integration: if report_only { windows::Integration::idle() } else { windows::Integration::new() },
             game_mode,
             section: if cfg!(target_os = "macos") { view::Section::Connections } else { view::Section::Game },
             section_focus: [0; 3],
@@ -389,7 +394,7 @@ impl App {
             search: String::new(),
             local_device_name: "Local".into(),
             #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-            device_names: crate::peers::labels(),
+            device_names: if report_only { Default::default() } else { crate::peers::labels() },
             #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
             device_names: Default::default(),
             #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
@@ -412,9 +417,11 @@ impl App {
             help: Default::default(),
             icons: Default::default(),
             textures: Default::default(),
-            report_only: false,
+            report_only,
             report_enabled: false,
             report_request: None,
+            #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+            share_task: None,
         }
     }
     fn remember(&mut self) {
@@ -485,6 +492,14 @@ impl App {
             .is_some_and(|(id, offset)| *id == r.id && *offset == r.offset)
     }
     fn refresh(&mut self) {
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        if let Some(task) = self.share_task.take_if(|job| job.is_finished()) {
+            match task.join() {
+                Ok(Ok(())) => self.tell("Recording ready. Choose a friend in Buddy."),
+                Ok(Err(error)) => self.tell(format!("Share unavailable: {error}")),
+                Err(_) => self.tell("Could not prepare the selected recording."),
+            }
+        }
         #[cfg(windows)]
         if let Some(message) = self.integration.poll() {
             self.tell(message);

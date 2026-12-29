@@ -6,6 +6,17 @@ pub(crate) fn managed() -> bool {
     std::env::var_os("BUDDY_NETWORK_HOST").is_some()
 }
 fn directory() -> Result<std::path::PathBuf> {
+    if let Some(dir) = std::env::var_os("BUDDY_NETWORK_CONTROL_DIR") {
+        return Ok(std::path::PathBuf::from(dir));
+    }
+    if managed() {
+        if let Some(dir) = std::env::var_os("BUDDY_DATA_DIR") {
+            return Ok(std::path::PathBuf::from(dir).join("network-control/ravenswatch"));
+        }
+        let project = directories::ProjectDirs::from("io", "Buddy", "Buddy")
+            .ok_or_else(|| anyhow!("No Buddy data directory"))?;
+        return Ok(project.data_local_dir().join("platform-v1/network-control/ravenswatch"));
+    }
     Ok(plugin::data_root()
         .map_err(|e| anyhow!("{e}"))?
         .join("recording-peers"))

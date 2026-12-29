@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
+Proposed release: 0.7.0-rc1.
+
 ### Added
+
+- **Buddy integration** - Share selected runs with bounded hero/talent icons and health/damage graphs; open verified shared recordings read-only.
+- **Buddy integration** - Shared notifications and authenticated report v2/profile author support.
 
 - **CLI** — Count map samples with known and unknown landmark types separately in replay diagnostics.
 - **Desktop** — Open Analysis in Run History to compare chapters, see how health, shards and damage changed, and revisit build changes up to the selected moment.
@@ -13,6 +18,8 @@
 - **CLI** — Compare map changes with nearby menus, stat changes and key activity. Review doubled chest rewards and net shard changes inside Thieves’ Rooms.
 
 ### Changed
+
+- **Buddy integration** - Embedded Ravenswatch now uses Buddy’s social footer for managing friends and devices. Keep the game’s library selector and explicitly grant recording sync, remote edit access, or co-op feeds in Ravenswatch settings.
 
 - **Desktop** — Group a down and its confirmed revival into a single Chronicle entry. Jump to the original down and see how long recovery took, including feather or altar use when known. Ambiguous co-op feather changes stay separate.
 - **Desktop** — Keep the full health, shards and damage charts visible while scrubbing. A shared time marker and values follow the selected moment. Analysis and Mark now use the same button size.

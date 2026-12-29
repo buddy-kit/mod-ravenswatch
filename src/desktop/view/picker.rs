@@ -89,7 +89,7 @@ impl App {
             self.help = Default::default();
             ui.ctx().memory_mut(|m| m.stop_text_input());
         }
-        rows.push(("Manage devices…".into(), MANAGE.into(), false));
+        if !host_owns_social(ui.ctx()) { rows.push(("Manage devices…".into(), MANAGE.into(), false)); }
         let mut index = rows
             .iter()
             .position(|r| Some(&r.1) == self.picker.as_ref())
@@ -190,8 +190,10 @@ impl App {
         if let Some(i) = pick {
             let (_, value, active) = &rows[i];
             if value == MANAGE {
-                self.tab(Tab::Options);
-                self.set_section(ui.ctx(), Section::Connections);
+                if !host_owns_social(ui.ctx()) {
+                    self.tab(Tab::Options);
+                    self.set_section(ui.ctx(), Section::Connections);
+                }
             } else if !active {
                 match Source::new(Some(value)) {
                     Ok(src) => self.switch(src),

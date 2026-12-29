@@ -172,7 +172,7 @@ impl App {
                                 .clicked()
                             {
                                 self.tab(Tab::Options);
-                                self.set_section(ctx, Section::Connections);
+                                self.set_section(ctx, if host_owns_social(ctx) { Section::General } else { Section::Connections });
                             }
                         }
                         #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]

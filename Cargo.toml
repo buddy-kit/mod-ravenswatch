@@ -1,6 +1,6 @@
 [package]
 name = "ravenswatch-buddy"
-version = "0.6.0"
+version = "0.7.0-rc1"
 edition = "2024"
 publish = false
 build = "packaging/windows/build-resource.rs"
@@ -8,7 +8,7 @@ build = "packaging/windows/build-resource.rs"
 [features]
 windows-gui = ["desktop"]
 report-index = []
-buddy-plugin-ui = ["desktop", "dep:buddy-vulkan-bridge", "dep:buddy-plugin-api", "dep:buddy-net", "dep:buddy-widgets", "dep:tokio", "dep:anyhow"]
+buddy-plugin-ui = ["desktop", "dep:buddy-vulkan-bridge", "dep:buddy-plugin-api", "dep:buddy-net", "dep:directories", "dep:buddy-widgets", "dep:tokio", "dep:anyhow", "dep:dk2b-report-wire", "dep:dk2b-report-types", "dep:base64", "dep:uuid"]
 desktop = ["dep:web-time", "dep:eframe", "dep:libloading", "dep:objc2-game-controller"]
 
 [dependencies]
@@ -47,9 +47,14 @@ x11rb = { version = "0.13", features = ["shape"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 buddy-plugin-api = { path = "../Buddy/rust/plugin-api", optional = true }
 buddy-net = { path = "../Buddy/rust/buddy-net", optional = true }
+directories = { version = "6", optional = true }
 buddy-widgets = { path = "../Buddy/rust/buddy-widgets", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"], optional = true }
 anyhow = { version = "1", optional = true }
+dk2b-report-wire = { path = "../Buddy/rust/report-wire", optional = true }
+dk2b-report-types = { path = "../Buddy/rust/report-types", optional = true }
+base64 = { version = "0.22", optional = true }
+uuid = { version = "1", features = ["v4"], optional = true }
 zstd = "0.13"
 signal-hook = "0.3"
 

@@ -248,6 +248,18 @@ fn outcome(r: &Run) -> &str {
     }
 }
 
+// Buddy owns the social UI, including legacy embedded frame-only requests.
+fn host_owns_social(ctx: &Context) -> bool {
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    {
+        return ctx.data(|d| d.get_temp::<bool>(Id::new("rw.host.social")))
+            .unwrap_or(false)
+            || buddy_plugin_api::window_mode(ctx).is_some();
+    }
+    #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
+    { let _ = ctx; false }
+}
+
 impl App {
     fn tab(&mut self, tab: Tab) {
         if self.tab != tab {
@@ -488,9 +500,11 @@ impl App {
                 let action = |ui: &mut Ui, label, active| {
                     ui.add_sized([78., 28.], Button::new(label).selected(active))
                 };
-                let mark = action(ui, "Mark", false).on_hover_text("Bookmark this moment · M");
-                if mark.clicked() || input.bookmark {
-                    self.mark(r);
+                if !self.report_only {
+                    let mark = action(ui, "Mark", false).on_hover_text("Bookmark this moment · M");
+                    if mark.clicked() || input.bookmark {
+                        self.mark(r);
+                    }
                 }
                 let toggle = action(ui, "Analysis", self.analysis)
                     .on_hover_text("Review the recorded route and stats · I");
@@ -667,6 +681,17 @@ impl App {
                         .color(GOLD),
                 )
                 .min_size(vec2(34., 32.));
+                #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+                if !self.report_only && !saved && r.archived && buddy_plugin_api::share::available()
+                    && ui.add_enabled(self.share_task.is_none(), Button::new("Share").min_size(vec2(55., 30.)))
+                        .on_hover_text("Share only this finished run through Buddy").clicked()
+                {
+                    let source = self.src.clone();
+                    let run = r.clone();
+                    self.tell("Preparing this recording for Buddy…");
+                    self.share_task = Some(std::thread::spawn(move ||
+                        super::plugin::share_selected(source, run).map_err(|e| e.to_string())));
+                }
                 if !self.report_only && self.report_enabled && !saved && r.archived
                     && ui.small_button("↗").on_hover_text("Upload finished recording to Report Server").clicked()
                 {
@@ -1286,14 +1311,21 @@ impl App {
     fn settings_content(&mut self, ui: &mut Ui, input: &Input) {
         match self.section {
             Section::General => return self.general_settings(ui, input),
+            Section::Connections if host_owns_social(ui.ctx()) => return self.general_settings(ui, input),
             Section::Connections => return self.connections(ui, input),
             Section::Game => {}
         }
         #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
-        return self.remote_bridge(ui, input);
+        self.remote_bridge(ui, input);
 
         #[cfg(not(all(feature = "buddy-plugin-ui", target_os = "macos")))]
         self.local_bridge(ui, input);
+
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        if host_owns_social(ui.ctx()) {
+            self.game_device_permissions(ui);
+            self.game_friend_sharing(ui);
+        }
     }
 
     #[cfg(not(all(feature = "buddy-plugin-ui", target_os = "macos")))]
@@ -1373,6 +1405,7 @@ impl App {
     }
 
     fn connections(&mut self, ui: &mut Ui, _input: &Input) {
+        if host_owns_social(ui.ctx()) { return; }
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         {
             if buddy_plugin_api::network_mode(ui.ctx())==Some(buddy_plugin_api::NetworkMode::Disabled){
@@ -1478,7 +1511,7 @@ impl App {
         let input = if input.tab != 0 { &Input::default() } else { input };
         if input.back && self.tab != Tab::Runs {
             #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-            let returned=self.tab==Tab::Options && self.section==Section::Connections && !ctx.wants_keyboard_input() && self.roster_back();
+            let returned=!host_owns_social(ctx) && self.tab==Tab::Options && self.section==Section::Connections && !ctx.wants_keyboard_input() && self.roster_back();
             #[cfg(not(all(feature="buddy-plugin-ui",not(target_arch="wasm32"))))]
             let returned=false;
             if returned {ctx.request_repaint();}else if self.tab == Tab::Options && ctx.wants_keyboard_input() {
@@ -1542,7 +1575,7 @@ impl App {
                             (
                                 "No saved chapters",
                                 if self.device_names.is_empty() {
-                                    "Pair both devices in Settings → Connections to see saved chapters."
+                                    if host_owns_social(ctx) { "Use Buddy to pair devices, then enable Ravenswatch sync in game settings." } else { "Pair both devices in Settings → Connections to see saved chapters." }
                                 } else {
                                     "Check pairing and Save & Quit backups on the gaming device."
                                 },
@@ -1551,9 +1584,9 @@ impl App {
                             (
                                 "No saved chapters",
                                 if self.device_names.is_empty() {
-                                    "Open Connections and select the gaming device to enable Save & Quit backups."
+                                    if host_owns_social(ctx) { "Enable Ravenswatch data access in game settings to see backups from the gaming device." } else { "Open Connections and select the gaming device to enable Save & Quit backups." }
                                 } else {
-                                    "Choose All Devices in Settings → Connections for paired saves."
+                                    if host_owns_social(ctx) { "Choose All Devices in the library picker for paired saves." } else { "Choose All Devices in Settings → Connections for paired saves." }
                                 },
                             )
                         } else {
@@ -1576,6 +1609,16 @@ impl App {
                 .as_ref()
                 .is_some_and(|r| r.frames[r.sample_at(self.cursor, self.cursor_event)].expanded().party.len() > 1);
             self.help_panel(ctx, &help_button, party);
+        }
+        // Host presentation replaces the local toast only after explicit negotiation.
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        if buddy_plugin_api::notifications::available(ctx) {
+            if let Some((note,until))=self.toast.take() {
+                if Instant::now()<until {
+                    use buddy_plugin_api::notifications::{self, Kind, Notice};
+                    notifications::send(ctx,Notice::new(Kind::Info,note));
+                }
+            }
         }
         if let Some((note, until)) = &self.toast
             && Instant::now() < *until

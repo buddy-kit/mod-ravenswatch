@@ -193,6 +193,7 @@ impl App {
         true
     }
     pub(in crate::desktop::view) fn roster(&mut self, ui: &mut Ui, input: &Input) {
+        if host_owns_social(ui.ctx()) { return; }
         if self.network.incoming.is_some()
             || self.network.invite.as_ref().is_some_and(|v| v.valid())
                 && crate::peers::replica()
@@ -293,6 +294,9 @@ impl App {
         }
     }
     fn friend_card(&mut self, ui: &mut Ui, input: &Input, start: usize, id: Option<String>) {
+        if host_owns_social(ui.ctx()) && !id.as_deref().is_some_and(|key| self.friends.platform_verified(key)) {
+            return;
+        }
         let run = self
             .records
             .iter()
@@ -411,7 +415,7 @@ impl App {
                     }
                 }
                 let confirm = self.network.confirm.as_deref() == Some(&id);
-                if action(
+                if !host_owns_social(ui.ctx()) && action(
                     ui,
                     input,
                     pick == start + 4,
@@ -680,5 +684,74 @@ mod tests {
                     && app.friends.offers.is_empty()
             );
         }
+    }
+}
+
+impl App {
+    pub(in crate::desktop) fn game_friend_sharing(&mut self, ui: &mut Ui) {
+        if buddy_plugin_api::network_mode(ui.ctx()) == Some(buddy_plugin_api::NetworkMode::Disabled) {
+            return;
+        }
+        let options: Vec<_> = self.friends.platform_profiles.iter()
+            .map(|(profile, (_, name))| (profile.clone(), name.clone())).collect();
+        if options.is_empty() { return; }
+        let current = self.friends.selected_platform_profile.as_ref()
+            .filter(|id| options.iter().any(|(key, _)| key == *id))
+            .cloned().unwrap_or_else(|| options[0].0.clone());
+        let mut target = current.clone();
+        ui.add_space(6.);
+        paper(ui.ctx()).show(ui, |ui| {
+            section(ui, "Ravenswatch co-op sharing", None);
+            ui.label(small("Optional game feeds. Buddy manages friendship; these permissions are separate."));
+            ComboBox::from_id_salt("rw-game-feed-target").selected_text(
+                options.iter().find(|(id, _)| id == &current).map(|(_, name)| name.as_str()).unwrap_or("Choose teammate")
+            ).show_ui(ui, |ui| {
+                for (id, name) in &options { ui.selectable_value(&mut target, id.clone(), name); }
+            });
+        });
+        if current != target { self.network.confirm = None; }
+        self.friends.selected_platform_profile = Some(target.clone());
+        let Some((route, _)) = self.friends.platform_profiles.get(&target).cloned() else { return; };
+        // A pointer-operated game-sharing panel, not a second global roster.
+        self.friend_card(ui, &Input::default(), usize::MAX - 5, Some(route));
+    }
+}
+
+#[test]
+fn hosted_coop_sharing_shows_profiles_not_legacy_invites_or_routes() {
+    let tmp = crate::library::tests::Temp::new();
+    let ctx = Context::default();
+    let mut fonts = FontDefinitions::default();
+    super::super::add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+    ctx.data_mut(|d| d.insert_temp(Id::new("rw.host.social"), true));
+    let mut app = App::new(&ctx, false,
+        Source { root: tmp.0.clone(), local: true, all_devices: false, peer: None },
+        None, Default::default(), Default::default());
+    app.friends.contacts.insert("legacy-route".into(), friends::Contact {
+        name: "Legacy alias".into(), ..Default::default()
+    });
+    app.friends.contacts.insert("game-route-private".into(), friends::Contact {
+        name: "Profile Fox".into(), platform_friend: true,
+        platform_profile: Some("profile-identifier".into()), ..Default::default()
+    });
+    app.friends.platform_profiles.insert(
+        "profile-identifier".into(), ("game-route-private".into(), "Profile Fox".into()));
+    app.local_device_name = "Private gaming device".into();
+    app.network.entry = Entry::AddFriend;
+    let output = ctx.run(Default::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| {
+            app.roster(ui, &Input::default());
+            app.network_settings(ui, &Input::default(), 0);
+            app.friend_card(ui, &Input::default(), 0, None);
+            app.game_friend_sharing(ui);
+        });
+    });
+    let rendered = |text: &str| output.shapes.iter().any(|s| matches!(&s.shape,
+        Shape::Text(t) if t.galley.text().contains(text)));
+    assert!(rendered("Profile Fox"));
+    for forbidden in ["Add friend", "Add device", "Friend code", "Pairing code", "Nickname",
+        "Legacy alias", "legacy-route", "game-route-private", "profile-identifier", "Private gaming device"] {
+        assert!(!rendered(forbidden), "{forbidden} leaked in the game-specific panel");
     }
 }
