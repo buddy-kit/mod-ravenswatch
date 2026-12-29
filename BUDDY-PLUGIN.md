@@ -61,7 +61,7 @@ Open **Settings → Connections** on both devices.
 
 If a device already appears as **Trusted**, choose **Enable sync** and **Confirm sync** on both machines instead of exchanging codes. This shares Ravenswatch data only. Other games must enable their own sync and editing permissions. **Forget** removes trust and access across participating Buddy games on this computer. Downloaded runs stay on disk.
 
-After both devices confirm sync, a viewer can fill missing UI artwork from a paired Ravenswatch installation. Update the plugin on both devices. An older peer can still share recordings. Friends and one-way recording shares have no artwork access. The network worker only serves known UI textures from the installed game. Downloaded files are never forwarded.
+After both devices confirm sync, a viewer can fill missing UI artwork from a paired Ravenswatch installation. Update the plugin on both devices. An older peer can still share recordings. Friends and one-way recording shares have no artwork access. The network worker serves allowlisted UI textures from the installed game. For the three chapter backgrounds it generates 352 × 352 RGBA previews locally to fit the 512 KiB asset limit. Downloaded files are never forwarded.
 
 The shared cache uses the same logical names and directory as earlier versions. An open viewer picks up new files on the next library scan. Forgetting a device leaves the shared artwork available. Test with an empty viewer cache and two gaming devices with overlapping artwork. Verify that a second sync leaves existing file timestamps unchanged and that a damaged icon is repaired.
 
@@ -131,7 +131,11 @@ Bridge checks already-read gameplay pages for up to two selection menu addresses
 
 ### Replay routes
 
-Analysis projects the horizontal X/Z coordinates as a relative route. Map orientation and scale have not been calibrated against the game. The viewport follows the area containing the most recent local position. It groups adjacent occupied 64-unit cells so distant interiors stay separate. Lines stop at a recording gap, a change in owner or scope, more than 2.5 seconds between samples or movement over 40 units. This is a drawing rule. It cannot identify a teleport or prove a room visit.
+Analysis projects world coordinates onto the minimap axes (X − Z, X + Z). Each chapter has an approximate fixed scale and origin. The viewport groups adjacent occupied 64-unit cells around the latest local position. When the group falls outside the chapter artwork or the texture is unavailable, the route fits the panel without a background.
+
+Trails fade over 180 seconds of replay time. Lines break at a recording gap, a change in owner or scope, a down, more than 2.5 seconds between samples or movement over 40 units. These breaks alone cannot identify a teleport or prove a room visit.
+
+A down marker requires a transition from positive to zero HP for the same player and an increase in `deathdoor_hero_count` or `hero_deaths` in the same interval. Ally health must be observed. Feather use alone cannot identify the player or the location. Sparse recordings may miss downs.
 
 Only initial, display-on and activity samples with a valid marker ID, coordinates, a scoped hero position and all three display flags on qualify for the route. The regression summary counts these samples under `native_route_named_samples` and `native_route_unknown_samples`. A repeated marker can count several times. The desktop uses exact resource matches and omits conflicting or unknown labels. A marker can remain in the replay after it disappears in the game. Location-only probes never publish a landmark.
 

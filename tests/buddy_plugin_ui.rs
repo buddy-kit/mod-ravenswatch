@@ -10,7 +10,7 @@ use std::{
 };
 
 #[test]
-fn original_view_refreshes_portrait_when_shared_cache_arrives() -> Result<(), Box<dyn std::error::Error>>
+fn open_view_refreshes_portrait_and_analysis_when_shared_cache_arrives() -> Result<(), Box<dyn std::error::Error>>
 {
     let home = tempfile::tempdir()?;
     let library = tempfile::tempdir()?;
@@ -24,7 +24,10 @@ fn original_view_refreshes_portrait_when_shared_cache_arrives() -> Result<(), Bo
         ),
         (
             1000,
-            serde_json::json!({"hero_name":"Scarlet","hp":80,"max_hp":100,"chapter":0,"level":2}),
+            serde_json::json!({"hero_name":"Scarlet","hp":80,"max_hp":100,"chapter":0,"level":2,
+                "marker_hero_xyz":[0,1,2],"marker_generation":1,"combat_run":1,
+                "marker_probe":{"id":1,"change":"display_on","sample":{"asset":"Rare_Chest",
+                    "display":true,"small":true,"big":true,"xyz":[100,0,20]}}}),
         ),
         (1500, serde_json::json!({"buddy_status":"defeat"})),
     ] {
@@ -54,21 +57,33 @@ fn original_view_refreshes_portrait_when_shared_cache_arrives() -> Result<(), Bo
         let mut saw_texture = false;
         let mut max_vertices = 0;
         let mut portrait = false;
+        let mut open_analysis = false;
+        let mut analysis = false;
+        let mut chest = false;
         for index in 0..160 {
             if index == 6 {
                 // A synthetic cooked texture, no asset_map.json or game on this device.
                 let folder = home.path().join("cache/artwork/DarkTalesResources/_Cooking/Jd");
                 std::fs::create_dir_all(&folder)?;
-                let name = "Ui/Heroes/Red/Portrait_RED_01.png.Texture.dxt";
-                let mut data = vec![0; 1800];
-                data[20..29].copy_from_slice(b"oCTexture");
-                for (offset, value) in [
-                    (137, 40u32), (141, 40), (149, 5),
-                    (153, 1600), (157, 1600), (1796, 0xaabb2222),
+                for (name, side) in [
+                    ("Ui/Heroes/Red/Portrait_RED_01.png.Texture.dxt", 40u32),
+                    ("Ui/MiniMap/Icons/High/Minimap_IconHigh_Chest.png.Texture.dxt", 128),
                 ] {
-                    data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+                    let size = side * side;
+                    let mut data = vec![0; size as usize + 200];
+                    data[20..29].copy_from_slice(b"oCTexture");
+                    for (offset, value) in [
+                        (137, side), (141, side), (149, 5),
+                        (153, size), (157, size), (size as usize + 196, 0xaabb2222),
+                    ] {
+                        data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+                    }
+                    std::fs::write(folder.join(buddy_net::assets::Assets::cache_name(name)), data)?;
                 }
-                std::fs::write(folder.join(buddy_net::assets::Assets::cache_name(name)), data)?;
+                let mut bg = b"RW-MAP-1".to_vec();
+                bg.resize(8 + 352 * 352 * 4, 255);
+                let name = "Ui/MiniMap/Dark_Hills_Mini_Map.png.Texture.dxt";
+                std::fs::write(folder.join(buddy_net::assets::Assets::cache_name(name)), bg)?;
             }
             api::request(
                 &mut send,
@@ -80,6 +95,12 @@ fn original_view_refreshes_portrait_when_shared_cache_arrives() -> Result<(), Bo
                             egui::vec2(1100., 760.),
                         )),
                         time: Some(index as f64 * 0.1),
+                        events: if std::mem::take(&mut open_analysis) {
+                            vec![egui::Event::Key {
+                                key: egui::Key::I, physical_key: None, pressed: true,
+                                repeat: false, modifiers: Default::default(),
+                            }]
+                        } else { vec![] },
                         ..Default::default()
                     },
                 },
@@ -95,7 +116,13 @@ fn original_view_refreshes_portrait_when_shared_cache_arrives() -> Result<(), Bo
             );
             if frame.textures.set.iter().any(|(_, delta)| delta.image.size() == [40, 40]) {
                 assert!(index >= 6);
+                open_analysis = !portrait;
                 portrait = true;
+            }
+            let received = |size| frame.textures.set.iter().any(|(_, d)| d.image.size() == [size, size]);
+            analysis |= received(352);
+            chest |= received(128);
+            if analysis && chest {
                 break;
             }
             thread::sleep(Duration::from_millis(50));
@@ -105,6 +132,8 @@ fn original_view_refreshes_portrait_when_shared_cache_arrives() -> Result<(), Bo
             return Err("Embedded viewer did not exit cleanly".into());
         }
         assert!(portrait, "New portrait never reached the open viewer");
+        assert!(chest, "Analysis did not pick up the cached chest pin");
+        assert!(analysis, "Analysis did not pick up the cached chapter map");
         assert!(saw_texture, "Original font atlas was not transmitted");
         assert!(
             max_vertices > 500,

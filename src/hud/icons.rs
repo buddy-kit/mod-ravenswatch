@@ -1,4 +1,5 @@
 use crate::Result;
+pub(crate) mod minimap;
 use image::RgbaImage;
 use std::{
     collections::HashMap,
@@ -169,7 +170,12 @@ pub(crate) fn catalog() -> HashMap<String, String> {
     let mut art: HashMap<String, String> =
         serde_json::from_str(include_str!("../../data/icons.json")).expect("embedded icon paths");
     #[cfg(feature = "desktop")]
-    crate::desktop::challenges::add_icons(&mut art);
+    {
+        crate::desktop::challenges::add_icons(&mut art);
+        art.extend(serde_json::from_str::<HashMap<String, String>>(
+            include_str!("../../data/minimap.json"),
+        ).expect("embedded minimap paths"));
+    }
     for (key, file) in [
         ("@ButtonsPC", "Controls/ButtonControlsPcMouseKeyboard"),
         ("@ButtonsPS4", "Controls/ButtonControlsPs4"),
@@ -218,10 +224,16 @@ pub(crate) fn check(game: &Path) -> Result<()> {
 }
 
 fn load_texture(path: &Path) -> Option<RgbaImage> {
-    if std::fs::metadata(path).ok()?.len() > 1024 * 512 + 200 {
+    let len = std::fs::metadata(path).ok()?.len();
+    if len > 1024 * 512 + 200 && !matches!(len, 1048776 | 4194504) {
         return None;
     }
-    decode(&std::fs::read(path).ok()?)
+    let bytes = std::fs::read(path).ok()?;
+    if len > 1024 * 512 + 200 || minimap::pixels(&bytes).is_some() {
+        minimap::read(&bytes)
+    } else {
+        decode(&bytes)
+    }
 }
 
 // Cooked oCTexture, one mip level. Reject changed layouts and truncated blocks.
@@ -235,6 +247,7 @@ fn layout(data: &[u8]) -> Option<(u32, u32, u32, usize, usize)> {
         match (w, h, format) {
             (114, 114, 0) => 4,   // Uncompressed HUD frames.
             (1024, 512, 5) => 16, // Controller sheets.
+            (1024 | 2048, _, 5) if w == h => 16, // Local minimaps.
             (40 | 100 | 128 | 132 | 164 | 192 | 232 | 256 | 384, _, 4 | 5) if w == h => {
                 if format == 4 { 8 } else { 16 }
             }
@@ -252,7 +265,7 @@ fn layout(data: &[u8]) -> Option<(u32, u32, u32, usize, usize)> {
 }
 
 pub(crate) fn valid_texture(data: &[u8]) -> bool {
-    layout(data).is_some()
+    minimap::pixels(data).is_some() || layout(data).is_some_and(|(_, h, ..)| h <= 512)
 }
 
 fn decode(data: &[u8]) -> Option<RgbaImage> {

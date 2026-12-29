@@ -2,7 +2,9 @@ use super::build::number;
 use super::*;
 use review::analysis::{Point, Route, chapters};
 
-pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, scroll: f32) {
+type Art<'a> = dyn FnMut(&Ui, &str) -> Option<TextureId> + 'a;
+
+pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f32, art: &mut Art) {
     let frames = &run.frames[..=index];
     let chapter = frames[index].trend().chapter;
     let mut route = Route::through(frames, chapter);
@@ -10,32 +12,34 @@ pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, scroll: f32) {
     ScrollArea::vertical()
         .id_salt(("analysis", &run.id, run.offset))
         .show(ui, |ui| {
-            content(ui, run, index, scroll, frames, chapter, &route);
+            content(ui, run, index, cursor, scroll, &route, art);
         });
 }
 fn content(
     ui: &mut Ui,
     run: &Run,
     index: usize,
+    cursor: u64,
     scroll: f32,
-    frames: &[review::Frame],
-    chapter: Option<u64>,
     route: &Route,
+    art: &mut Art,
 ) {
     if scroll != 0. {
         ui.scroll_with_delta(vec2(0., scroll));
     }
+    let frames = &run.frames[..=index];
+    let chapter = frames[index].trend().chapter;
     let has_route = !route.tracks[0].is_empty();
     if has_route && ui.available_width() >= 715. {
         ui.columns(2, |cols| {
-            map(&mut cols[0], route, chapter);
-            charts(&mut cols[1], frames);
+            map(&mut cols[0], route, chapter, cursor, art);
+            charts(&mut cols[1], &run.frames, index, cursor);
         });
     } else {
         if has_route {
-            map(ui, route, chapter);
+            map(ui, route, chapter, cursor, art);
         }
-        charts(ui, frames);
+        charts(ui, &run.frames, index, cursor);
     }
     paper(ui.ctx()).show(ui, |ui| {
         section(ui, "Chapter comparison", None);
@@ -87,7 +91,7 @@ fn content(
     }
 }
 
-fn charts(ui: &mut Ui, frames: &[review::Frame]) {
+fn charts(ui: &mut Ui, frames: &[review::Frame], index: usize, cursor: u64) {
     paper(ui.ctx()).show(ui, |ui| {
         section(ui, "Your progress", None);
         let mut any = false;
@@ -104,13 +108,12 @@ fn charts(ui: &mut Ui, frames: &[review::Frame]) {
                 continue;
             };
             any = true;
+            let current = (!frames[index].gap)
+                .then(|| frames[index].trend().values[i])
+                .flatten();
             ui.horizontal(|ui| {
                 ui.label(title(name, 17.).color(color));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let current = frames
-                        .last()
-                        .filter(|f| !f.gap)
-                        .and_then(|f| f.trend().values[i]);
                     ui.label(title(
                         current.map_or_else(|| "—".into(), |v| number(v as f64)),
                         18.,
@@ -121,14 +124,37 @@ fn charts(ui: &mut Ui, frames: &[review::Frame]) {
             let (rect, _) = ui.allocate_exact_size(
                 vec2(
                     ui.available_width(),
-                    if compact(ui.ctx()) { 69. } else { 88. },
+                    if compact(ui.ctx()) { 83. } else { 109. },
                 ),
                 Sense::hover(),
             );
             let p = ui.painter();
             p.rect_filled(rect, 3., BG);
-            let area = rect.shrink(5.);
-            let end = frames.last().unwrap().ms.max(1);
+            let mut area = rect.shrink(6.);
+            area.max.y -= 16.;
+            let duration = frames.last().unwrap().ms;
+            let end = duration.max(1);
+            let x = |ms: u64| area.left() + area.width() * (ms.min(end) as f32 / end as f32);
+            let y = |v: u32| area.bottom() - area.height() * v as f32 / max.max(1) as f32;
+            let tick = |at, align, time, tint| {
+                p.text(
+                    pos2(at, area.bottom() + 5.),
+                    align,
+                    clock(time),
+                    FontId::proportional(11.),
+                    tint,
+                );
+            };
+            let cursor_x = x(cursor);
+            let half = area.width().clamp(0., 54.) / 2.;
+            let tag = cursor_x.max(area.left() + half).min(area.right() - half);
+            if tag - area.left() > 75. {
+                tick(area.left(), Align2::LEFT_TOP, 0, DUST);
+            }
+            if area.right() - tag > 75. {
+                tick(area.right(), Align2::RIGHT_TOP, duration, DUST);
+            }
+            tick(tag, Align2::CENTER_TOP, cursor.min(duration), PAPER);
             let mut line = vec![];
             let mut previous = None;
             let flush = |line: &mut Vec<Pos2>| {
@@ -151,10 +177,7 @@ fn charts(ui: &mut Ui, frames: &[review::Frame]) {
                     flush(&mut line);
                     continue;
                 };
-                let pt = pos2(
-                    area.left() + area.width() * f.ms as f32 / end as f32,
-                    area.bottom() - area.height() * v as f32 / max.max(1) as f32,
-                );
+                let pt = pos2(x(f.ms), y(v));
                 if line
                     .last()
                     .is_none_or(|last: &Pos2| last.distance(pt) >= 0.7)
@@ -162,10 +185,17 @@ fn charts(ui: &mut Ui, frames: &[review::Frame]) {
                     line.push(pt);
                 }
             }
-            if let Some(&pt) = line.last() {
-                p.circle_filled(pt, 3., color);
-            }
             flush(&mut line);
+            p.vline(x(cursor), area.y_range(), Stroke::new(1.2_f32, PAPER));
+            // Equal-time events share the line but can have different values.
+            if let Some(value) = current {
+                p.circle(
+                    pos2(x(cursor), y(value)),
+                    3.5,
+                    color,
+                    Stroke::new(1.2_f32, BG),
+                );
+            }
         }
         if !any {
             ui.label(small("No stats recorded yet."));
@@ -173,7 +203,88 @@ fn charts(ui: &mut Ui, frames: &[review::Frame]) {
     });
 }
 
-fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
+fn trail_stroke(color: Color32, age: u64) -> Stroke {
+    let recent = 1. - age.min(180_000) as f32 / 180_000.;
+    Stroke::new(1.3 + recent, color.gamma_multiply(0.28 + recent * 0.72))
+}
+
+// The map axes are the diagonals of the X/Z plane. Each chapter texture
+// has different margins. The centers and scales are approximate, in UVs.
+fn minimap(chapter: Option<u64>) -> Option<(&'static str, Pos2, f32)> {
+    match chapter? {
+        0 => Some(("Chapter 1", pos2(0.507, 0.489), 1. / 910.)),
+        1 => Some(("Chapter 2", pos2(0.498, 0.486), 1. / 863.)),
+        2 => Some(("Chapter 3", pos2(0.505, 0.473), 1. / 920.)),
+        _ => None,
+    }
+}
+
+fn diagonal([x, z]: Point) -> Pos2 {
+    pos2((x - z) as f32, (x + z) as f32)
+}
+
+fn projection(
+    ui: &Ui,
+    rect: Rect,
+    route: &Route,
+    chapter: Option<u64>,
+    art: &mut Art,
+) -> impl Fn(Point) -> Pos2 + use<> {
+    let area = rect.shrink(13.);
+    let mut bounds = Rect::NOTHING;
+    for &v in route
+        .tracks
+        .iter()
+        .flatten()
+        .flatten()
+        .map(|s| &s.point)
+        .chain(route.landmarks.keys())
+    {
+        bounds.extend_with(diagonal(v));
+    }
+    let p = ui.painter_at(rect);
+    let uv = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
+    // Instanced rooms use remote coordinates outside the chapter artwork.
+    let (origin, scale) = if let Some((name, center, k)) = minimap(chapter)
+        && [bounds.min, bounds.max]
+            .into_iter()
+            .all(|v| uv.shrink(0.07).contains(center + v.to_vec2() * k))
+        && let Some(id) = art(ui, name)
+    {
+        let side = rect.width().min(rect.height()) * 1.10;
+        let image = Rect::from_center_size(rect.center(), Vec2::splat(side));
+        p.image(id, image, uv, Color32::from_white_alpha(160));
+        (image.min + center.to_vec2() * side, k * side)
+    } else {
+        let scale =
+            (area.width() / bounds.width().max(1.)).min(area.height() / bounds.height().max(1.));
+        (area.center() - bounds.center().to_vec2() * scale, scale)
+    };
+    move |point| origin + diagonal(point).to_vec2() * scale
+}
+
+fn landmark_pin(p: &Painter, at: Pos2, id: Option<TextureId>, n: usize) {
+    if let Some(id) = id {
+        p.circle_filled(at, 10., Color32::from_black_alpha(165));
+        p.image(
+            id,
+            Rect::from_center_size(at, Vec2::splat(24.)),
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+            Color32::WHITE,
+        );
+    } else {
+        p.circle(at, 8., INK, Stroke::new(1_f32, GOLD));
+        p.text(
+            at,
+            Align2::CENTER_CENTER,
+            n.to_string(),
+            FontId::proportional(11.),
+            GOLD,
+        );
+    }
+}
+
+fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut Art) {
     paper(ui.ctx()).show(ui, |ui| {
         section(
             ui,
@@ -183,58 +294,71 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
             ),
             None,
         );
-        let h = if compact(ui.ctx()) { 234. } else { 288. };
+        let h = if compact(ui.ctx()) { 272. } else { 342. };
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 4., BG);
-        let area = rect.shrink(15.);
-        let xy = |[x, z]: Point| pos2(x as f32, -(z as f32));
-        let mut bounds = Rect::NOTHING;
-        for &v in route
-            .tracks
-            .iter()
-            .flatten()
-            .flatten()
-            .chain(route.landmarks.keys())
-        {
-            bounds.extend_with(xy(v));
-        }
-        let scale =
-            (area.width() / bounds.width().max(1.)).min(area.height() / bounds.height().max(1.));
-        let project = |v: Point| area.center() + (xy(v) - bounds.center()) * scale;
+        let project = projection(ui, rect, route, chapter, art);
         let colors = [MINT, ICE, VIOLET, RED];
         for (track, color) in route.tracks.iter().zip(colors) {
             for line in track {
+                // Group adjacent segments by age to avoid a draw call per sample.
+                let band = |ms| cursor.saturating_sub(ms).min(180_000) / 10_000;
                 if line.len() == 1 {
-                    p.circle_filled(project(line[0]), 1.8, color);
-                } else {
+                    let step = line[0];
+                    let stroke = trail_stroke(color, cursor.saturating_sub(step.ms));
+                    p.circle_filled(project(step.point), stroke.width, stroke.color);
+                }
+                let mut start = 0;
+                for group in line[1..].chunk_by(|a, b| band(a.ms) == band(b.ms)) {
+                    let stroke = trail_stroke(color, band(group[0].ms) * 10_000);
+                    let end = start + group.len();
                     p.add(Shape::line(
-                        line.iter().copied().map(project).collect(),
-                        Stroke::new(1.7_f32, color.gamma_multiply(0.82)),
+                        line[start..=end].iter().map(|s| project(s.point)).collect(),
+                        stroke,
                     ));
+                    start = end;
                 }
             }
         }
+        let player = |i| {
+            if i == 0 {
+                "You".to_string()
+            } else {
+                format!("Ally {i}")
+            }
+        };
         let mut labels: Vec<_> = route.landmarks.values().copied().collect();
         labels.sort_unstable();
         labels.dedup();
+        let pins: Vec<_> = labels
+            .iter()
+            .map(|label| {
+                let name = match *label {
+                    "Gold Room" | "Combat Room" | "Cursed Room" => "Thieves’ Room",
+                    name => name,
+                };
+                art(ui, name)
+            })
+            .collect();
         let mut placed: Vec<_> = route
             .latest
             .iter()
             .flatten()
             .copied()
-            .map(project)
+            .chain(route.downs.iter().map(|(_, step)| step.point))
+            .map(&project)
             .collect();
         for (&pt, label) in &route.landmarks {
             let origin = project(pt);
             let mut at = origin;
-            for radius in [0., 14., 19., 26., 34.] {
+            for radius in [0., 21., 27., 34., 42.] {
                 if let Some(place) = (0..12)
                     .map(|i| origin + Vec2::angled(i as f32 * std::f32::consts::TAU / 12.) * radius)
                     .find(|pt| {
-                        rect.shrink(9.).contains(*pt)
-                            && placed.iter().all(|other| pt.distance(*other) >= 17.)
+                        rect.shrink(11.).contains(*pt)
+                            && placed.iter().all(|other| pt.distance(*other) >= 20.)
                     })
                 {
                     at = place;
@@ -247,17 +371,10 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
             }
             placed.push(at);
             let n = labels.binary_search(label).unwrap() + 1;
-            p.circle(at, 8., INK, Stroke::new(1_f32, GOLD));
-            p.text(
-                at,
-                Align2::CENTER_CENTER,
-                n.to_string(),
-                FontId::proportional(11.),
-                GOLD,
-            );
+            landmark_pin(&p, at, pins[n - 1], n);
             if response
                 .hover_pos()
-                .is_some_and(|mouse| mouse.distance(at) < 9.)
+                .is_some_and(|mouse| mouse.distance(at) < 11.)
             {
                 response.clone().on_hover_text(*label);
             }
@@ -267,30 +384,72 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>) {
                 p.circle(project(last), 4.5, color, Stroke::new(1.5_f32, BG));
             }
         }
+        for &(slot, step) in &route.downs {
+            let at = project(step.point);
+            p.circle(at, 6., INK, Stroke::new(1_f32, colors[slot]));
+            for dy in [-3., 3.] {
+                let v = vec2(3., dy);
+                p.line_segment([at - v, at + v], Stroke::new(2_f32, RED));
+            }
+            if response
+                .hover_pos()
+                .is_some_and(|mouse| mouse.distance(at) < 7.)
+            {
+                response.clone().on_hover_text(format!(
+                    "{} · {} · Downed",
+                    clock(step.ms),
+                    player(slot)
+                ));
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             for (i, track) in route.tracks.iter().enumerate() {
                 if !track.is_empty() {
-                    ui.label(
-                        RichText::new(if i == 0 {
-                            "You".into()
-                        } else {
-                            format!("Ally {i}")
-                        })
-                        .color(colors[i]),
-                    );
+                    ui.label(RichText::new(player(i)).color(colors[i]));
                 }
             }
-            ui.label(small("Last positions · Current area"));
+            ui.label(small("Recent movement · 3 min"));
+            for &(slot, step) in &route.downs {
+                ui.label(
+                    small(format!("× {} · Downed · {}", clock(step.ms), player(slot))).color(RED),
+                );
+            }
         });
         if !labels.is_empty() {
             ui.label(small("Landmarks shown so far"));
             ui.horizontal_wrapped(|ui| {
                 for (i, label) in labels.iter().enumerate() {
-                    ui.add(Label::new(small(format!("{}  {label}", i + 1)).color(GOLD)).extend());
+                    let galley = ui.painter().layout_no_wrap(
+                        (*label).to_owned(),
+                        FontId::proportional(12.),
+                        GOLD,
+                    );
+                    let (item, _) =
+                        ui.allocate_exact_size(vec2(25. + galley.size().x, 23.), Sense::hover());
+                    landmark_pin(
+                        ui.painter(),
+                        item.left_center() + vec2(11., 0.),
+                        pins[i],
+                        i + 1,
+                    );
+                    ui.painter().galley(
+                        item.left_center() + vec2(24., -galley.size().y * 0.5),
+                        galley,
+                        GOLD,
+                    );
                 }
             });
         }
     });
+}
+
+#[test]
+fn recent_trails_fade_into_context() {
+    let stroke = |age| trail_stroke(MINT, age);
+    assert!(stroke(0).color.a() > stroke(90_000).color.a());
+    assert!(stroke(90_000).color.a() > stroke(180_000).color.a());
+    assert_eq!(stroke(180_000), stroke(300_000));
+    assert_ne!(stroke(300_000).color.a(), 0);
 }
 
 #[test]
@@ -324,7 +483,9 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
                     ..Default::default()
                 },
                 |ctx| {
-                    CentralPanel::default().show(ctx, |ui| show(ui, &run, index, 0.));
+                    CentralPanel::default().show(ctx, |ui| {
+                        show(ui, &run, index, run.frames[index].ms, 0., &mut |_, _| None)
+                    });
                 },
             );
             let has = |label: &str| {
@@ -334,6 +495,14 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
                     .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.text().contains(label)))
             };
             assert_eq!(has("Chest"), index == 80);
+            assert!(has("Peak 229"));
+            assert!(has(&clock(run.frames[index].ms)));
+            assert!(has(&clock(run.end())));
+            let cursors = frame.shapes.iter().filter(|s| matches!(&s.shape,
+                Shape::LineSegment {points,stroke} if stroke.color==PAPER && points[0].x==points[1].x && (points[1].y-points[0].y).abs()>50.
+            )).count();
+            assert_eq!(cursors, 2);
+            assert!(has(if index == 79 { "179" } else { "180" }));
             assert!(has("Recorded route") && has("Your progress") && has("Chapter comparison"));
             for s in &frame.shapes {
                 if let Shape::Rect(r) = &s.shape
@@ -348,4 +517,43 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
             }
         }
     }
+}
+
+#[test]
+fn chapter_projection_keeps_a_fixed_scale_and_skips_interiors() {
+    use review::analysis::Step;
+    let ctx = Context::default();
+    let _ = ctx.run(RawInput::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| {
+            let rect = Rect::from_min_size(Pos2::ZERO, vec2(320., 320.));
+            for chapter in 0..3 {
+                let mut route = Route::default();
+                route.tracks[0].push(vec![Step {
+                    point: [0, 0],
+                    ms: 0,
+                }]);
+                let mut requested = Vec::new();
+                let mut art = |_: &Ui, name: &str| {
+                    requested.push(name.to_owned());
+                    Some(TextureId::User(42))
+                };
+                let start = projection(ui, rect, &route, Some(chapter), &mut art);
+                route.tracks[0][0].push(Step {
+                    point: [100, 100],
+                    ms: 1000,
+                });
+                let later = projection(ui, rect, &route, Some(chapter), &mut art);
+                assert_eq!(start([0, 0]), later([0, 0]));
+                assert!(later([100, 100]).y > later([0, 0]).y);
+                assert!(later([100, -100]).x > later([0, 0]).x);
+                route.tracks[0][0] = vec![Step {
+                    point: [-370, 510],
+                    ms: 2000,
+                }];
+                let inside = projection(ui, rect, &route, Some(chapter), &mut art);
+                assert_eq!(inside([-370, 510]), rect.center());
+                assert_eq!(requested, vec![chapter_label(chapter); 2]);
+            }
+        });
+    });
 }

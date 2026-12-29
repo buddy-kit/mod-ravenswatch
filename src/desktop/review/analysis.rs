@@ -8,6 +8,9 @@ type Scope = [u64; 3];
 pub struct Position {
     scope: Scope,
     players: [Option<(u64, Point)>; 4],
+    standing: [Option<bool>; 4],
+    doors: Option<u64>,
+    deaths: Option<u64>,
     landmark: Option<(Point, &'static str)>,
 }
 
@@ -18,8 +21,10 @@ fn point(value: &Value) -> Option<Point> {
 
 fn landmark(probe: &Value) -> Option<(Point, &'static str)> {
     let ([x, _, z], family) = crate::bridge::poi::displayed(probe)?;
+    let asset = probe["sample"]["asset"].as_str()?;
     let label = match family? {
         "teleporter" => "Teleporter",
+        "stairs" if asset.ends_with("_Right") => "Stairs right",
         "stairs" => "Stairs",
         "orchard" => "Orchard",
         "well" => "Wishing Well",
@@ -27,6 +32,7 @@ fn landmark(probe: &Value) -> Option<(Point, &'static str)> {
         "stingy_jack_reward" => "Stingy Jack",
         "roc_cave" => "Roc Cave",
         "nightmare_tumor" => "Nightmare Tumor",
+        "chest" if asset.contains("_Locked") => "Locked Chest",
         "chest" => "Chest",
         "dream_crystal" => "Dream Crystal",
         "watchtower" => "Vision Tower",
@@ -57,6 +63,9 @@ impl Position {
             num(row, "chapter")?,
             num(row, "combat_run")?,
         ];
+        let hp = |r: &Row| r.get("hp")?.as_f64().filter(|v| *v >= 0.).map(|v| v > 0.);
+        let mut standing = [None; 4];
+        standing[0] = hp(row);
         let mut players = [None; 4];
         players[0] = Some((0, point(row.get("marker_hero_xyz")?)?));
         if let Some(party) = row.get("party_rows").and_then(Value::as_array) {
@@ -66,20 +75,33 @@ impl Position {
                     && let Some(pos) = point(&peer["marker_hero_xyz"])
                 {
                     players[slot] = Some((epoch, pos));
+                    if peer["observed_health"] == true {
+                        standing[slot] = peer.as_object().and_then(hp);
+                    }
                 }
             }
         }
         Some(Self {
             scope,
             players,
+            standing,
+            doors: num(row, "deathdoor_hero_count").filter(|&n| n <= 4),
+            deaths: num(row, "hero_deaths"),
             landmark: row.get("marker_probe").and_then(landmark),
         })
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Step {
+    pub point: Point,
+    pub ms: u64,
+}
+
 #[derive(Default)]
 pub struct Route {
-    pub tracks: [Vec<Vec<Point>>; 4],
+    pub tracks: [Vec<Vec<Step>>; 4],
+    pub downs: Vec<(usize, Step)>,
     pub landmarks: BTreeMap<Point, &'static str>,
     pub latest: [Option<Point>; 4],
 }
@@ -89,7 +111,7 @@ impl Route {
         let mut route = Self::default();
         let mut scope = None;
         let mut last_time = None;
-        let mut owners = [None; 4];
+        let mut previous: Option<&Position> = None;
         for frame in frames {
             if frame.gap {
                 last_time = None;
@@ -110,25 +132,44 @@ impl Route {
                 last_time.is_some_and(|t| time.checked_sub(t).is_some_and(|dt| dt <= 2500));
             last_time = Some(time);
             route.latest = p.players.map(|s| s.map(|(_, point)| point));
+            let prior = previous.filter(|_| contiguous);
+            previous = Some(p);
             for (i, sample) in p.players.iter().enumerate() {
                 let Some((epoch, pos)) = *sample else {
-                    owners[i] = None;
                     continue;
                 };
+                let step = Step {
+                    point: pos,
+                    ms: frame.ms,
+                };
                 let track = &mut route.tracks[i];
-                if contiguous
-                    && owners[i] == Some(epoch)
+                let prior =
+                    prior.filter(|old| old.players[i].is_some_and(|(owner, _)| owner == epoch));
+                // A party counter alone cannot identify who fell. A down can end
+                // in an ally revival without ever spending a feather.
+                if let Some(old) = prior
+                    && old.standing[i] == Some(true)
+                    && p.standing[i] == Some(false)
+                    && (p.doors.zip(old.doors).is_some_and(|(a, b)| a > b)
+                        || p.deaths.zip(old.deaths).is_some_and(|(a, b)| a > b))
+                {
+                    route.downs.push((i, step));
+                }
+                if prior.is_some_and(|old| old.standing[i] != Some(false))
                     && let Some(line) = track.last_mut()
-                    && let Some(&[x, z]) = line.last()
+                    && let Some(&Step { point: [x, z], .. }) = line.last()
                     && (x - pos[0]).pow(2) + (z - pos[1]).pow(2) <= 40 * 40
                 {
                     if pos != [x, z] {
-                        line.push(pos);
+                        line.push(step);
                     }
-                } else {
-                    track.push(vec![pos]);
+                } else if prior.is_none_or(|old| {
+                    old.standing[i] != Some(false)
+                        || old.players[i] != *sample
+                        || p.standing[i] != Some(false)
+                }) {
+                    track.push(vec![step]);
                 }
-                owners[i] = Some(epoch);
             }
             if let Some((pos, label)) = p.landmark {
                 route.landmarks.insert(pos, label);
@@ -150,6 +191,7 @@ impl Route {
             .iter()
             .flatten()
             .flatten()
+            .map(|step| &step.point)
             .chain(self.landmarks.keys())
             .copied()
             .map(cell)
@@ -167,8 +209,9 @@ impl Route {
         let visible = |p: Point| !occupied.contains(&cell(p));
         for (latest, lines) in self.latest.iter_mut().zip(&mut self.tracks) {
             *latest = latest.filter(|&p| visible(p));
-            lines.retain(|line| visible(line[0]));
+            lines.retain(|line| visible(line[0].point));
         }
+        self.downs.retain(|(_, s)| visible(s.point));
         self.landmarks.retain(|p, _| visible(*p));
     }
 }
@@ -295,8 +338,43 @@ mod tests {
             .scope[0] = 2;
         assert_eq!(
             Route::through(&frames, Some(0)).tracks[0],
-            vec![vec![[111, 0]]]
+            vec![vec![Step {
+                point: [111, 0],
+                ms: 6000
+            }]]
         );
+    }
+    #[test]
+    fn pin_only_observed_downs_and_split_after_revival() {
+        let mut frames = [frame(0, 0), frame(1000, 1), frame(2000, 1), frame(3000, 3)];
+        for (f, up) in frames.iter_mut().zip([true, false, false, true]) {
+            let at = Arc::get_mut(f.route.as_mut().unwrap()).unwrap();
+            at.standing[0] = Some(true);
+            at.standing[1] = Some(up);
+            at.doors = Some(u64::from(!up));
+        }
+        let route = Route::through(&frames, Some(0));
+        assert_eq!(
+            route.downs,
+            [(
+                1,
+                Step {
+                    point: [1, 3],
+                    ms: 1000
+                }
+            )]
+        );
+        assert_eq!(route.tracks[1].len(), 2);
+        assert!(Route::through(&frames[..1], Some(0)).downs.is_empty());
+        Arc::get_mut(frames[0].route.as_mut().unwrap())
+            .unwrap()
+            .players[1]
+            .as_mut()
+            .unwrap()
+            .0 = 8;
+        assert!(Route::through(&frames, Some(0)).downs.is_empty());
+        frames[0].gap = true;
+        assert!(Route::through(&frames, Some(0)).downs.is_empty());
     }
     #[test]
     fn viewport_follows_separate_interiors_both_ways() {
@@ -308,7 +386,13 @@ mod tests {
         ];
         let mut inside = Route::through(&frames[..3], Some(0));
         inside.focus();
-        assert_eq!(inside.tracks[0], vec![vec![[450, 0]]]);
+        assert_eq!(
+            inside.tracks[0],
+            vec![vec![Step {
+                point: [450, 0],
+                ms: 2000
+            }]]
+        );
         assert!(inside.landmarks.is_empty());
         let mut outside = Route::through(&frames, Some(0));
         outside.focus();
