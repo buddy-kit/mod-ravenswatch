@@ -106,6 +106,7 @@ The viewer can open existing libraries without the game. Run History lists files
 - Landmark icons show places previously displayed in that area. They do not confirm completion. Chapter map alignment is approximate. Distant rooms use a plain background. Missing artwork falls back to a plain route and numbered landmarks.
 - Hover over **?** for page shortcuts or click to pin them. Toggle help with **F1** or **?**, **Menu** on Xbox or Steam Deck, **Options** on PlayStation, or **+** on Switch. Click the end of the timeline to follow the latest event.
 - Use the bumpers to switch pages. In the Buddy plugin, either trigger opens the device picker from Run History or Saved Games. In Settings, the triggers switch sections. Browse runs and events with the D-pad, inspect items with the left stick and scroll the Chronicle with the right stick.
+- On macOS, connect a controller recognized by macOS and bring Buddy to the front. Press a D-pad button to switch to controller prompts.
 - On Windows, the viewer supports Xbox and other XInput-compatible controllers.
 - Click the active **Run History** or **Saved Games** tab to choose a library. Manage devices and friends under **Social**. **All Devices** includes paired recordings and existing cached archives.
 - Select a gaming device from the active library tab, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.

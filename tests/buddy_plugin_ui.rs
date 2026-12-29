@@ -538,3 +538,56 @@ fn open_shared_review_from_verified_cache_without_game_or_library_actions()
     assert!(!home.path().join("library").exists());
     Ok(())
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires a connected macOS extended gamepad"]
+fn hosted_gamepad_polling_follows_window_focus() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
+        .env("RW_BUDDY_HOME", home.path())
+        .args(["--buddy-plugin-ui", "--library"])
+        .arg(home.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut send = child.stdin.take().unwrap();
+    let mut recv = child.stdout.take().unwrap();
+    let mut delays = Vec::new();
+    for focused in [true, false, true] {
+        let mut frames = Vec::new();
+        for n in 0..30 {
+            api::request(
+                &mut send,
+                &Request::Window {
+                    protocol: api::PROTOCOL,
+                    input: egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1280., 800.),
+                        )),
+                        focused,
+                        ..Default::default()
+                    },
+                    closing: false,
+                    multiple: false,
+                },
+            )?;
+            let frame = api::receive_window(&mut recv)?;
+            if n >= 20 {
+                frames.push(frame.next_ms);
+            }
+            thread::sleep(Duration::from_millis(32));
+        }
+        frames.sort_unstable();
+        delays.push(frames[5]);
+    }
+    api::request(&mut send, &Request::Exit)?;
+    assert!(child.wait()?.success());
+    // Once idle, only a connected pad requests the fast 33 ms cadence.
+    assert!(
+        delays[0] <= 33 && delays[1] > 33 && delays[2] <= 33,
+        "Expected controller polling to pause and resume, got {delays:?} ms"
+    );
+    Ok(())
+}

@@ -1,6 +1,8 @@
 use eframe::egui::{self, Key};
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(all(target_os = "macos", feature = "buddy-plugin-ui"))]
+pub(super) use macos::hosted_frame;
 #[cfg(not(any(windows, target_os = "macos", target_arch = "wasm32")))]
 mod sdl;
 #[cfg(windows)]
