@@ -223,16 +223,43 @@ fn check_picker(size: Vec2) {
     let peers = app.libraries();
     assert!(peers.iter().any(|r| r.0 == "aaaaaaaa · Dingo"));
     assert!(peers.iter().any(|r| r.0 == "bbbbbbbb · DINGO"));
-    let frame = |app: &mut App, mut input: Input| {
-        let _ = ctx.run(
+    let render = |app: &mut App, mut input: Input, events| {
+        ctx.run(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                events,
                 ..Default::default()
             },
-            |ctx| {
-                app.header(ctx, None, &mut input);
+            |ctx| { app.header(ctx, None, &mut input); },
+        )
+    };
+    let output = render(&mut app, Input::default(), vec![]);
+    let mut tab = None;
+    for shape in output.shapes {
+        if let Shape::Text(text) = shape.shape {
+            assert_ne!(text.galley.text(), "All Devices");
+            if text.galley.text() == "Saved Games" {
+                tab = Some(text.pos + text.galley.size() * 0.5);
+            }
+        }
+    }
+    let pos = tab.expect("Saved Games tab");
+    for pressed in [true, false] {
+        render(&mut app, Input::default(), vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
             },
-        );
+        ]);
+    }
+    assert_eq!(app.picker.as_deref(), Some(ALL_DEVICES));
+    render(&mut app, Input { back: true, ..Default::default() }, vec![Event::PointerGone]);
+    assert!(app.picker.is_none());
+    let frame = |app: &mut App, input: Input| {
+        render(app, input, vec![]);
     };
     frame(
         &mut app,
