@@ -108,6 +108,17 @@ impl App {
                         if row.clicked() {
                             self.setting = i;
                         }
+                        if selected && input.accept && self.controls.device.pad() {
+                            let (values,current) = if i==0 {
+                                ((-2..=4).map(|step|format!("{}%", 100+step*5)).collect(),(prefs.scale_step.clamp(-2,4)+2) as usize)
+                            } else {
+                                (vec!["Off".into(),"On".into()], usize::from(prefs.prerelease))
+                            };
+                            self.nav.choose(controller::Choice {
+                                values, current, setting:i, section:self.section, label:name.into(),
+                                changes:vec![], initial:self.editor.draft, remote:self.editor.remote.clone()
+                            });
+                        }
                         let step = if selected && input.step != 0 {
                             input.step
                         } else {

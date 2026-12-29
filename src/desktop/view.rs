@@ -12,6 +12,8 @@ mod analysis;
 mod build;
 mod challenges;
 mod commands;
+mod controller;
+pub(super) use controller::Navigation;
 mod header;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod picker;
@@ -252,9 +254,9 @@ fn outcome(r: &Run) -> &str {
 fn host_owns_social(ctx: &Context) -> bool {
     #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
     {
-        return ctx.data(|d| d.get_temp::<bool>(Id::new("rw.host.social")))
+        ctx.data(|d| d.get_temp::<bool>(Id::new("rw.host.social")))
             .unwrap_or(false)
-            || (buddy_plugin_api::window_mode(ctx).is_some() && std::env::var_os("BUDDY_PERSONAL_GROUP").is_some());
+            || (buddy_plugin_api::window_mode(ctx).is_some() && std::env::var_os("BUDDY_PERSONAL_GROUP").is_some())
     }
     #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
     { let _ = ctx; false }
@@ -268,10 +270,11 @@ impl App {
                 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
                 { self.network.reset_page(); }
             } else if self.tab != Tab::Options || self.previous_page != tab {
-                self.selected = None;
-                self.search.clear();
-                self.starred = false;
+                self.swap_library_page();
             }
+            self.nav.focus = if self.analysis && tab==Tab::Runs {
+                controller::Focus::Timeline
+            } else { Default::default() };
             self.tab = tab;
             #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
             if tab == Tab::Options { self.editor.checked = None; }
@@ -350,6 +353,8 @@ impl App {
                     .collect();
                 ui.label(small(format!("{}  /  NEWEST FIRST", list.len())));
                 if list.is_empty() {
+                    self.selected = None;
+                    self.nav.focus = Default::default();
                     return;
                 }
                 let current = list
@@ -404,7 +409,9 @@ impl App {
                                 p.rect_stroke(
                                     rect,
                                     3.,
-                                    Stroke::new(1_f32, EDGE),
+                                    if self.controls.device.pad() && self.nav.focus == controller::Focus::Library {
+                                        Stroke::new(2_f32, GOLD)
+                                    } else { Stroke::new(1_f32, EDGE) },
                                     StrokeKind::Inside,
                                 );
                                 p.vline(rect.left() + 1., rect.y_range(), Stroke::new(3_f32, GOLD));
@@ -476,7 +483,7 @@ impl App {
         if input.accept {
             self.follow = true;
         }
-        if self.follow {
+        if self.follow && !self.nav.open() {
             self.cursor_event = None;
             self.cursor = r.end();
         }
@@ -655,7 +662,7 @@ impl App {
         let saved = r.save.is_some();
         let star = r.favorite(&self.settings);
         let can_restore = self.ready && self.pending == 0;
-        let mut restore = input.action && saved && can_restore;
+        let mut restore = input.action && saved && can_restore && self.src.can_restore();
         let mut stamp = format!(
             "{}   /   {}",
             r.when.format("%d %b %Y   %H:%M"),
@@ -683,8 +690,8 @@ impl App {
                 .min_size(vec2(34., 32.));
                 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
                 if !self.report_only && !saved && r.archived && buddy_plugin_api::share::available()
-                    && ui.add_enabled(self.share_task.is_none(), Button::new("Share").min_size(vec2(55., 30.)))
-                        .on_hover_text("Share only this finished run through Buddy").clicked()
+                    && (ui.add_enabled(self.share_task.is_none(), Button::new("Share").min_size(vec2(55., 30.)))
+                        .on_hover_text("Share only this finished run through Buddy").clicked() || (input.share && self.share_task.is_none()))
                 {
                     let source = self.src.clone();
                     let run = r.clone();
@@ -693,7 +700,7 @@ impl App {
                         super::plugin::share_selected(source, run).map_err(|e| e.to_string())));
                 }
                 if !self.report_only && self.report_enabled && !saved && r.archived
-                    && ui.small_button("↗").on_hover_text("Upload finished recording to Report Server").clicked()
+                    && (ui.small_button("↗").on_hover_text("Upload finished recording to Report Server").clicked() || input.upload)
                 {
                     self.report_request = Some(r.clone());
                 }
@@ -730,10 +737,13 @@ impl App {
             self.confirm = Some(r.clone());
         }
         ui.add_space(5.);
-        let jump = !saved
-            && paper(ui.ctx())
-                .show(ui, |ui| self.timeline(ui, r, input))
-                .inner;
+        let jump = if saved { false } else {
+            let time = paper(ui.ctx()).show(ui, |ui| self.timeline(ui, r, input));
+            if self.nav.focus == controller::Focus::Timeline && self.controls.device.pad() {
+                controller::outline(ui, time.response.rect);
+            }
+            time.inner
+        };
         let index = r.sample_at(self.cursor, self.cursor_event);
         if self.analysis && !saved {
             analysis::show(ui, r, index, self.cursor, input.scroll, &mut |ui, name| {
@@ -878,7 +888,14 @@ impl App {
                 d.insert_temp(id, selection);
                 old != Some(selection)
             });
-            let follow = if sidebar {
+            let entered = ui.data_mut(|d| {
+                let key=id.with("focused");
+                let previous=d.get_temp::<bool>(key).unwrap_or_default();
+                let active=self.controls.device.pad() && self.nav.focus==controller::Focus::Chronicle;
+                d.insert_temp(key,active);
+                active && !previous
+            });
+            let follow = entered || if sidebar {
                 changed || jump
             } else {
                 input.step != 0
@@ -903,6 +920,9 @@ impl App {
                     }
                     if response.hovered() || i + 1 == index {
                         p.rect_filled(area, 2., EDGE);
+                    }
+                    if i + 1 == index && self.nav.focus == controller::Focus::Chronicle && self.controls.device.pad() {
+                        controller::outline(ui, area.shrink(1.));
                     }
                     if let Some([hits, span]) = detail {
                         let text = if hits == 1 { "1 hit".into() } else { format!("{hits} hits · {}", clock(span)) };
@@ -1506,26 +1526,31 @@ impl App {
             self.friends.tick(ctx, &self.records);
             self.network.refresh_presence(&mut self.friends, ctx);
         }
-        let blocked = self.note.is_none() && self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
+        let blocked = !self.nav.open() && !self.nav.pending() && self.note.is_none() && self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
         let mut raw = if blocked {
             Input::default()
         } else {
             self.controls.read(ctx, self.tab == Tab::Options)
         };
+        self.route_controller(ctx, &mut raw, blocked);
         if self.confirm.is_some() {
             ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
         }
-        let modal = self.note.is_some() || self.confirm.is_some() || blocked;
+        let modal = self.nav.open() || self.note.is_some() || self.confirm.is_some() || blocked;
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-        if self.can_switch() && buddy_plugin_api::window_mode(ctx).is_some() && ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
+        if !modal && self.can_switch() && buddy_plugin_api::window_mode(ctx).is_some() && ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
             key: Key::Comma, pressed: true, repeat: false, modifiers, ..
         } if modifiers.command))){
             self.tab(Tab::Options);
         }
-        let help_button = self.header(ctx, switcher, &mut raw);
+        let mut idle = Input::default();
+        let help_button = self.header(ctx, switcher, if modal { &mut idle } else { &mut raw });
         let visible = self.help.update(&help_button, &mut raw, modal);
         if raw.tab != 0 {
             ctx.memory_mut(|m| m.stop_text_input());
+        }
+        if visible && self.help.pinned && self.controls.device.pad() {
+            raw = Input::default();
         }
         let input = if modal { &Input::default() } else { &raw };
         if input.tab != 0 {
@@ -1547,6 +1572,7 @@ impl App {
             }
         }
 
+        self.controller_prompts(ctx);
         let pick = if self.tab == Tab::Options {
             None
         } else {
@@ -1626,7 +1652,10 @@ impl App {
                     });
                 }
             });
-        if self.note.is_some() {
+        if self.nav.open() {
+            let idle = Input::default();
+            self.controller_panel(ctx, if modal { &raw } else { &idle });
+        } else if self.note.is_some() {
             self.note_editor(ctx,&raw);
         } else if modal {
             self.modal(ctx, &raw);
@@ -1638,13 +1667,12 @@ impl App {
         }
         // Host presentation replaces the local toast only after explicit negotiation.
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-        if buddy_plugin_api::notifications::available(ctx) {
-            if let Some((note,until))=self.toast.take() {
-                if Instant::now()<until {
-                    use buddy_plugin_api::notifications::{self, Kind, Notice};
-                    notifications::send(ctx,Notice::new(Kind::Info,note));
-                }
-            }
+        if buddy_plugin_api::notifications::available(ctx)
+            && let Some((note, until)) = self.toast.take()
+            && Instant::now() < until
+        {
+            use buddy_plugin_api::notifications::{self, Kind, Notice};
+            notifications::send(ctx, Notice::new(Kind::Info, note));
         }
         if let Some((note, until)) = &self.toast
             && Instant::now() < *until

@@ -64,7 +64,7 @@ impl App {
             self.tell("Select a recorded moment.")
         }
     }
-    fn save_note(&mut self, mut n: Note) {
+    pub(super) fn save_note(&mut self, mut n: Note) {
         n.revision = chrono::Utc::now().timestamp_micros();
         match library::root().and_then(|root| n.write(&root)) {
             Ok(()) => {
@@ -98,8 +98,8 @@ impl App {
                 save = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 cancel = input.back || ui.input(|i| i.key_pressed(Key::Escape));
                 if self.controls.device.pad() {
-                    let [a, b, x, ..] = self.controls.device.labels();
-                    ui.label(small(format!("{a} Save   {b} Cancel   {x} Edit")));
+                    let [a, b, x, y] = self.controls.device.labels();
+                    ui.label(small(format!("{a} Save   {b} Cancel   {x} Edit   {y} Delete")));
                     if input.action {
                         field.request_focus();
                     }
