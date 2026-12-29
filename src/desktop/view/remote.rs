@@ -29,17 +29,29 @@ impl App {
         }
         self.network.load();
         self.network.poll(ui.ctx());
-        let peers = &self.network.confirmed;
+        let mut peers = self.network.confirmed.clone();
+        if let Some(id) = &self.src.peer {
+            peers.retain(|p| p == id);
+        } else if !self.sources.is_empty() {
+            peers.retain(|p| self.sources.contains(p));
+        }
         if peers.is_empty() {
             self.editor = Default::default();
             self.editor.read_only = true;
-            self.setting = setting_index(self.setting.min(7), 7, input);
+            let last = 8 + self.sharing_rows(ui.ctx());
+            if input.step == 0 {
+                self.setting = setting_index(self.setting.min(last), last, input);
+            }
             ui.label(small(if self.network.paired.is_empty() {
-                if host_owns_social(ui.ctx()) { "Pair a gaming device in Buddy, then enable Ravenswatch sync below." } else { "Pair a gaming device in Connections to see its overlay and retention settings." }
+                if host_owns_social(ui.ctx()) {
+                    "Add a gaming device in Buddy Social."
+                } else {
+                    "Pair a gaming device in Connections to see its overlay and retention settings."
+                }
             } else {
                 "Waiting for a paired gaming device. Keep Buddy open on both devices."
             }));
-            self.bridge_panel(ui, input, 8);
+            self.bridge_panel(ui, input, 9);
             return;
         }
         let current = self
@@ -58,9 +70,9 @@ impl App {
         self.setting = self
             .setting
             .saturating_add_signed(input.row as isize)
-            .min(rows);
+            .min(rows + self.sharing_rows(ui.ctx()));
         let dirty = self.editor.saved.is_some_and(|s| s != self.editor.draft);
-        let switch = peers.len() > 1 && !dirty;
+        let switch = peers.len() > 1 && !dirty && !self.editor.busy;
         let (r, click) = bridge::value_row(
             ui,
             "Gaming device",
@@ -71,7 +83,9 @@ impl App {
         if r.clicked() {
             self.setting = 0;
         }
-        if dirty && !self.editor.busy && peers.len() > 1
+        if dirty
+            && !self.editor.busy
+            && peers.len() > 1
             && (ui.button("Discard changes").clicked() || (self.setting == 0 && input.accept))
         {
             self.editor.draft = self.editor.saved.unwrap();
@@ -149,7 +163,7 @@ impl App {
             ui.ctx().request_repaint_after(Duration::from_millis(150));
         }
         let rows = self.editor.remote_rows();
-        self.setting = self.setting.min(rows);
+        self.setting = self.setting.min(rows + self.sharing_rows(ui.ctx()));
         self.bridge_panel(ui, input, rows);
     }
 }

@@ -25,14 +25,6 @@ impl Source {
             return Err("Select this device first".into());
         }
         let dir = &crate::paths::current()?.config;
-        #[cfg(feature = "buddy-plugin-ui")]
-        let change = match change {
-            Some(value) => Some(Preferences {
-                backup_saves: Preferences::read(dir)?.backup_saves,
-                ..value
-            }),
-            None => None,
-        };
         if let Some(value) = change {
             value.write(dir)?
         }
@@ -49,11 +41,11 @@ impl Source {
 pub(super) struct Editor {
     pub remote: Option<String>,
     pub read_only: bool,
-    #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
     pub task: Option<std::thread::JoinHandle<anyhow::Result<crate::peers::settings::Response>>>,
-    #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
     pub screenshots: bool,
-    #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
     pub overlay_controls: bool,
     pub vulkan: bool,
     pub runtime: Runtime,
@@ -166,14 +158,14 @@ impl Source {
     }
 }
 
-#[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 impl Editor {
     pub fn remote_rows(&self) -> usize {
         match (self.screenshots, self.overlay_controls) {
-            (true, true) => 8,
-            (false, true) => 6,
-            (true, false) => 4,
-            (false, false) => 3,
+            (true, true) => 9,
+            (false, true) => 7,
+            (true, false) => 5,
+            (false, false) => 4,
         }
     }
 }

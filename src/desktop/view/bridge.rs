@@ -58,17 +58,9 @@ impl App {
         if !self.src.configurable() {
             0
         } else if cfg!(target_os = "linux") {
-            if cfg!(feature = "buddy-plugin-ui") {
-                8
-            } else {
-                9
-            }
+            9
         } else {
-            if cfg!(feature = "buddy-plugin-ui") {
-                6
-            } else {
-                7
-            }
+            7
         }
     }
     pub(super) fn bridge_panel(&mut self, ui: &mut Ui, input: &Input, rows: usize) {
@@ -118,11 +110,11 @@ impl App {
             ui.colored_label(RED, error);
         }
         let editable = !self.editor.read_only && !self.editor.busy && self.editor.saved.is_some();
-        let retry = !self.editor.busy && self.editor.saved.is_none();
+        let retry = !self.editor.busy && self.editor.saved.is_none() && (!self.editor.read_only || self.editor.remote.is_some());
         let order: &[usize] = match rows {
             8 => &[0, 4, 5, 6, 7, 8, 2, 3],
             6 => &[0, 6, 7, 8, 2, 3],
-            4 => &[0, 4, 2, 3],
+            4 => &[0, 1, 2, 3],
             3 => &[0, 2, 3],
             9 => &[0, 4, 5, 6, 7, 8, 1, 2, 3],
             7 => &[0, 6, 7, 8, 1, 2, 3],
@@ -235,7 +227,7 @@ impl App {
         if self.editor.read_only {
             if self.editor.saved.is_some() {
                 ui.label(small(
-                    "Read only · Choose Allow remote edits in Connections on the gaming device.",
+                    "Read only · Check Buddy versions and pairing on both devices.",
                 ));
             }
             return;
@@ -324,7 +316,7 @@ impl App {
             },
         );
         if apply {
-            #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
+            #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
             if self.editor.remote.is_some() {
                 self.fetch_settings(dirty);
                 return;
