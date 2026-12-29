@@ -33,22 +33,20 @@ pub enum Device {
 }
 
 impl Device {
-    pub fn labels(self) -> [&'static str; 5] {
+    pub fn labels(self) -> [&'static str; 4] {
         match self {
-            Self::PlayStation | Self::DualSense => {
-                ["Cross", "Circle", "Square", "Triangle", "L2 / R2"]
-            }
-            Self::Switch => ["B", "A", "Y", "X", "ZL / ZR"],
-            Self::Xbox => ["A", "B", "X", "Y", "LT / RT"],
-            _ => ["Enter", "Esc", "R", "F", "Tab"],
+            Self::PlayStation | Self::DualSense => ["Cross", "Circle", "Square", "Triangle"],
+            Self::Switch => ["B", "A", "Y", "X"],
+            Self::Xbox => ["A", "B", "X", "Y"],
+            _ => ["Enter", "Esc", "R", "F"],
         }
     }
-    pub fn bumpers(self) -> &'static str {
+    pub fn navigation_labels(self) -> (&'static str, &'static str) {
         match self {
-            Self::PlayStation | Self::DualSense => "L1 / R1",
-            Self::Switch => "L / R",
-            Self::Xbox => "LB / RB",
-            _ => "PgUp / PgDn",
+            Self::PlayStation | Self::DualSense => ("L1 / R1", "L2 / R2"),
+            Self::Switch => ("L / R", "ZL / ZR"),
+            Self::Xbox => ("LB / RB", "LT / RT"),
+            _ => ("Tab", "PgUp / PgDn"),
         }
     }
     pub fn pad(self) -> bool {
