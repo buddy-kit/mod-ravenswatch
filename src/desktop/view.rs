@@ -485,7 +485,8 @@ impl App {
             ui.label(small(format!("/  {}", clock(r.end()))))
                 .on_hover_text(format!("{reason} Recording length {}", clock(r.wall_ms)));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if input.bookmark || ui.small_button("Mark").on_hover_text("Bookmark this moment · M").clicked() {
+                let mark = ui.small_button("Mark").on_hover_text("Bookmark this moment · M");
+                if mark.clicked() || input.bookmark {
                     self.mark(r);
                 }
                 let toggle = ui.selectable_label(self.analysis, "Analysis")

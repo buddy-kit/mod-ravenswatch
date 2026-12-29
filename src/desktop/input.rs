@@ -283,6 +283,11 @@ impl Controls {
                     ..Default::default()
                 };
             }
+            let shortcut = |expected| {
+                i.modifiers.is_none() && i.events.iter().any(|e| matches!(e, Event::Key {
+                    key, pressed: true, repeat: false, modifiers, ..
+                } if *key == expected && modifiers.is_none()))
+            };
             let delta = |a, b| i32::from(p(b)) - i32::from(p(a));
             Input {
                 inspect: if settings {
@@ -304,8 +309,8 @@ impl Controls {
                 action: p(Key::R),
                 star: p(Key::F),
                 player: p(Key::P),
-                analysis: i.modifiers.is_none() && i.events.iter().any(|e| matches!(e, Event::Key{key:Key::I, pressed:true,repeat:false,..})),
-                bookmark: i.modifiers.is_none() && i.events.iter().any(|e| matches!(e, Event::Key{key:Key::M, pressed:true,repeat:false,..})),
+                analysis: shortcut(Key::I),
+                bookmark: shortcut(Key::M),
                 help,
             }
         })
@@ -372,6 +377,37 @@ fn left_stick_selects_one_grid_direction_and_ignores_drift() {
     assert_eq!(stick_direction(i16::MIN, 1000), [-1, 0]);
     assert_eq!(stick_direction(19000, 0), [1, 0]);
     assert_eq!(stick_direction(0, -19000), [0, -1]);
+}
+
+#[test]
+fn timeline_shortcuts_ignore_repeats_modifiers_and_typing() {
+    let press = |key, repeat, modifiers, typing| {
+        let ctx = egui::Context::default();
+        let mut input = Input::default();
+        let _ = ctx.run(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key, physical_key: None, pressed: true, repeat, modifiers,
+                }],
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    if typing {
+                        ui.text_edit_singleline(&mut String::new()).request_focus();
+                    }
+                    input = Controls::default().read(ctx, false);
+                });
+            },
+        );
+        (input.analysis, input.bookmark)
+    };
+    for key in [Key::I, Key::M] {
+        assert_eq!(press(key, false, egui::Modifiers::NONE, false), (key == Key::I, key == Key::M));
+        assert_eq!(press(key, true, egui::Modifiers::NONE, false), (false, false));
+        assert_eq!(press(key, false, egui::Modifiers::COMMAND, false), (false, false));
+        assert_eq!(press(key, false, egui::Modifiers::NONE, true), (false, false));
+    }
 }
 
 #[test]
