@@ -8,7 +8,7 @@ build = "packaging/windows/build-resource.rs"
 [features]
 windows-gui = ["desktop"]
 report-index = []
-buddy-plugin-ui = ["desktop", "dep:objc2", "dep:objc2-core-foundation", "dep:buddy-vulkan-bridge", "dep:buddy-plugin-api", "dep:buddy-net", "dep:directories", "dep:buddy-widgets", "dep:tokio", "dep:anyhow", "dep:dk2b-report-wire", "dep:dk2b-report-types", "dep:base64", "dep:uuid"]
+buddy-plugin-ui = ["desktop", "dep:buddy-vulkan-bridge", "dep:buddy-plugin-api", "dep:buddy-net", "dep:directories", "dep:buddy-widgets", "dep:tokio", "dep:anyhow", "dep:dk2b-report-wire", "dep:dk2b-report-types", "dep:base64", "dep:uuid"]
 desktop = ["dep:web-time", "dep:eframe", "dep:libloading", "dep:objc2-game-controller"]
 
 [dependencies]
@@ -62,8 +62,6 @@ signal-hook = "0.3"
 libloading = {version = "0.8", optional = true}
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2 = { version = "0.6.5", optional = true }
-objc2-core-foundation = { version = "0.3.2", default-features = false, optional = true, features = ["CFRunLoop", "CFDate", "CFString"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSFileManager", "NSPathUtilities", "NSArray", "NSURL", "NSString"] }
 objc2-game-controller = { version = "0.3.2", optional = true, default-features = false, features = [
     "std", "GCController", "GCControllerAxisInput", "GCControllerButtonInput",

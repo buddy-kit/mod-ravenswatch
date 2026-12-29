@@ -664,10 +664,6 @@ impl App {
         let embedded = buddy_plugin_api::window_mode(ctx).is_some();
         #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
         let embedded = false;
-        #[cfg(all(target_os = "macos", feature = "buddy-plugin-ui"))]
-        if embedded {
-            input::hosted_frame(ctx.input(|i| i.focused));
-        }
         if switcher.is_none() && !embedded {
             apply_viewer_zoom(ctx, self.game_mode);
         }
