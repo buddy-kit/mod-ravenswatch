@@ -1,0 +1,303 @@
+//! Local replay data only. Keep the compact samples outside portable reports.
+use super::*;
+use crate::hud::regression::markers::coordinates;
+
+pub type Point = [i64; 2];
+type Scope = [u64; 3];
+
+pub struct Position {
+    scope: Scope,
+    players: [Option<(u64, Point)>; 4],
+    landmark: Option<(Point, &'static str)>,
+}
+
+fn point(value: &Value) -> Option<Point> {
+    let [x, _, z] = coordinates(value)?;
+    Some([x, z])
+}
+
+fn landmark(probe: &Value) -> Option<(Point, &'static str)> {
+    let sample = &probe["sample"];
+    if probe["id"].as_u64()? == 0
+        || !matches!(
+            probe["change"].as_str()?,
+            "initial" | "display_on" | "activity"
+        )
+        || !["display", "small", "big"]
+            .iter()
+            .all(|k| sample[*k] == true)
+        || !(1..=120).contains(&sample["asset"].as_str()?.len())
+    {
+        return None;
+    }
+    let label = match sample["kind"].as_str()? {
+        "chest" => "Chest",
+        "dream_crystal" => "Dream Crystal",
+        "watchtower" => "Vision Tower",
+        "health_fountain" => "Healing Fountain",
+        "blood_fountain" => "Blood Fountain",
+        "key" => "Key",
+        "key_keeper" => "Key Keeper",
+        "grimoire" => "Grimoire",
+        "leprechaun_cauldron" => "Cauldron",
+        "hero_altar" => "Hero Altar",
+        "refugee_camp" => "Refugee Camp",
+        "cursed_room" => "Cursed Room",
+        "gold_room" => "Gold Room",
+        "combat_room" => "Combat Room",
+        "astral_shrine" => "Astral Shrine",
+        "boss_shrine" => "Boss Shrine",
+        "round_table_entrance" => "Round Table",
+        "ruin" => "Ruin",
+        _ => return None,
+    };
+    Some((point(&sample["xyz"])?, label))
+}
+
+impl Position {
+    pub(super) fn read(row: &Row) -> Option<Self> {
+        let scope = [
+            num(row, "marker_generation")?,
+            num(row, "chapter")?,
+            num(row, "combat_run")?,
+        ];
+        let mut players = [None; 4];
+        players[0] = Some((0, point(row.get("marker_hero_xyz")?)?));
+        if let Some(party) = row.get("party_rows").and_then(Value::as_array) {
+            for (slot, peer) in party.iter().enumerate().skip(1).take(3) {
+                if peer["slot"] == slot
+                    && let Some(epoch) = peer["epoch"].as_u64()
+                    && let Some(pos) = point(&peer["marker_hero_xyz"])
+                {
+                    players[slot] = Some((epoch, pos));
+                }
+            }
+        }
+        Some(Self {
+            scope,
+            players,
+            landmark: row.get("marker_probe").and_then(landmark),
+        })
+    }
+}
+
+#[derive(Default)]
+pub struct Route {
+    pub tracks: [Vec<Vec<Point>>; 4],
+    pub landmarks: BTreeMap<Point, &'static str>,
+}
+
+impl Route {
+    pub fn through(frames: &[Frame], chapter: Option<u64>) -> Self {
+        let mut route = Self::default();
+        let mut scope = None;
+        let mut last_time = None;
+        let mut owners = [None; 4];
+        for frame in frames {
+            if frame.gap {
+                last_time = None;
+                continue;
+            }
+            let Some(p) = &frame.route else { continue };
+            if Some(p.scope[1]) != chapter {
+                continue;
+            }
+            let time = frame.anchor.as_ref().map_or(frame.ms, |a| a.1);
+            let part = frame.anchor.as_ref().map(|a| a.0.as_ref());
+            if scope != Some((part, p.scope)) {
+                route = Self::default();
+                scope = Some((part, p.scope));
+                last_time = None;
+            }
+            let contiguous =
+                last_time.is_some_and(|t| time.checked_sub(t).is_some_and(|dt| dt <= 2500));
+            last_time = Some(time);
+            for (i, sample) in p.players.iter().enumerate() {
+                let Some((epoch, pos)) = *sample else {
+                    owners[i] = None;
+                    continue;
+                };
+                let track = &mut route.tracks[i];
+                if contiguous
+                    && owners[i] == Some(epoch)
+                    && let Some(line) = track.last_mut()
+                    && let Some(&[x, z]) = line.last()
+                    && (x - pos[0]).pow(2) + (z - pos[1]).pow(2) <= 40 * 40
+                {
+                    if pos != [x, z] {
+                        line.push(pos);
+                    }
+                } else {
+                    track.push(vec![pos]);
+                }
+                owners[i] = Some(epoch);
+            }
+            if let Some((pos, label)) = p.landmark {
+                route.landmarks.insert(pos, label);
+            }
+        }
+        route
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Trend {
+    pub chapter: Option<u64>,
+    pub values: [Option<u32>; 3],
+}
+
+impl Trend {
+    pub(super) fn read(row: &Row) -> Self {
+        let value = |n: f64| (0.0..=u32::MAX as f64).contains(&n).then_some(n as u32);
+        let stat = |key: &str| row.get(key)?.as_f64().and_then(value);
+        let totals = combat::damage_totals(row);
+        let saved = row
+            .get("saved_damage")
+            .and_then(Value::as_object)
+            .or(totals.saved.filter(|_| totals.verified.is_some()));
+        let total = totals.observed
+            + saved.map_or(0., |s| {
+                combat::KINDS
+                    .iter()
+                    .filter_map(|&k| s.get(k)?.as_f64())
+                    .sum::<f64>()
+            });
+        let damage = row
+            .get("damage")
+            .and_then(Value::as_f64)
+            .and_then(|n| combat::game_total(n, total))
+            .or_else(|| (total > 0.).then_some(total))
+            .and_then(value);
+        Self {
+            chapter: num(row, "chapter"),
+            values: [stat("hp"), stat("shards"), damage],
+        }
+    }
+}
+
+impl Frame {
+    pub fn trend(&self) -> Trend {
+        self.trend
+            .unwrap_or_else(|| self.row(0).map(Trend::read).unwrap_or_default())
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct Chapter {
+    pub id: u64,
+    pub hp_low: Option<u32>,
+    pub shards: Option<i64>,
+    pub damage: Option<i64>,
+}
+
+pub fn chapters(frames: &[Frame]) -> Vec<Chapter> {
+    let mut list: Vec<Chapter> = vec![];
+    let mut previous: Option<Trend> = None;
+    for frame in frames {
+        let curr = frame.trend();
+        let Some(id) = curr.chapter.filter(|_| !frame.gap) else {
+            previous = None;
+            continue;
+        };
+        if list.last().is_none_or(|c| c.id != id) {
+            list.push(Chapter {
+                id,
+                ..Default::default()
+            });
+        }
+        let ch = list.last_mut().unwrap();
+        if let Some(hp) = curr.values[0] {
+            ch.hp_low = Some(ch.hp_low.map_or(hp, |low| low.min(hp)));
+        }
+        if let Some(prev) = previous.filter(|p| p.chapter == curr.chapter) {
+            let delta = |i: usize| Some(i64::from(curr.values[i]?) - i64::from(prev.values[i]?));
+            if let Some(d) = delta(1) {
+                *ch.shards.get_or_insert(0) += d;
+            }
+            if let Some(d) = delta(2).filter(|n| *n >= 0) {
+                *ch.damage.get_or_insert(0) += d;
+            }
+        }
+        previous = Some(curr);
+    }
+    list
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    fn frame(ms: u64, x: i64) -> Frame {
+        let row = json!({"chapter":0,"combat_run":1,"marker_generation":1,
+            "marker_hero_xyz":[x,2,0],"party_rows":[{},{"slot":1,"epoch":1,"marker_hero_xyz":[x,0,3]}],
+            "marker_probe":{"change":"display_on","id":9,"sample":{"xyz":[5,1,7],"kind":"chest",
+                "asset":"Chest","display":true,"small":true,"big":true}}});
+        snapshot(
+            row.as_object().unwrap().clone(),
+            ms,
+            &mut Default::default(),
+        )
+    }
+    #[test]
+    fn route_breaks_at_holes_teleports_and_controller_replacements() {
+        let mut frames = [
+            frame(0, 0),
+            frame(1000, 1),
+            frame(2000, 110),
+            frame(6000, 111),
+        ];
+        Arc::get_mut(frames[1].route.as_mut().unwrap())
+            .unwrap()
+            .players[1]
+            .as_mut()
+            .unwrap()
+            .0 = 2;
+        let r = Route::through(&frames, Some(0));
+        assert_eq!(r.tracks[0].len(), 3);
+        assert_eq!(r.tracks[1].len(), 4);
+        assert_eq!(r.landmarks.len(), 1);
+        assert!(Route::through(&frames, Some(1)).tracks[0].is_empty());
+        Arc::get_mut(frames[3].route.as_mut().unwrap())
+            .unwrap()
+            .scope[0] = 2;
+        assert_eq!(
+            Route::through(&frames, Some(0)).tracks[0],
+            vec![vec![[111, 0]]]
+        );
+    }
+    #[test]
+    fn no_hidden_or_unverified_locations() {
+        let mut probe = json!({"id":4,"change":"initial","sample":{"kind":"chest","asset":"Chest",
+            "xyz":[1,2,3],"display":true,"big":true,"small":false}});
+        assert!(landmark(&probe).is_none());
+        probe["sample"]["small"] = json!(true);
+        assert!(landmark(&probe).is_some());
+        probe["sample"]["xyz"] = json!([1, 0, 1000001]);
+        assert!(landmark(&probe).is_none());
+        let row = json!({"combat_run":1,"chapter":0,"marker_generation":1,"marker_hero_xyz":[0,0,0],
+            "party_rows":[{},{"slot":2,"epoch":0,"marker_hero_xyz":[1,1,1]}]});
+        assert!(Position::read(row.as_object().unwrap()).unwrap().players[1].is_none());
+    }
+    #[test]
+    fn chapter_changes_ignore_gaps_missing_readings_and_resets() {
+        let mut frames: Vec<_> = (0..6).map(|i| frame(i, 0)).collect();
+        for (f, (chapter, shards, damage)) in frames.iter_mut().zip([
+            (0, Some(100), 100),
+            (0, Some(75), 210),
+            (0, Some(1000), 300),
+            (0, None, 400),
+            (0, Some(80), 40),
+            (1, Some(200), 500),
+        ]) {
+            f.trend = Some(Trend {
+                chapter: Some(chapter),
+                values: [Some(56), shards, Some(damage)],
+            });
+        }
+        frames[2].gap = true;
+        let list = chapters(&frames);
+        assert_eq!((list[0].shards, list[0].damage), (Some(-25), Some(110)));
+        assert_eq!((list[1].shards, list[1].damage), (None, None));
+        assert_eq!(list[1].hp_low, Some(56));
+    }
+}

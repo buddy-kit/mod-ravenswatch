@@ -1,5 +1,5 @@
 mod files;
-mod markers;
+pub(crate) mod markers;
 mod native;
 mod signals;
 mod visits;
