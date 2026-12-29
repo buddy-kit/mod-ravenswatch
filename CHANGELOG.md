@@ -2,9 +2,12 @@
 
 ## [Unreleased]
 
-Proposed release: 0.7.0-rc1.
+Private test build 0.7.0-rc2.
 
 ### Added
+
+- **Desktop** — Pair your own computers through Buddy Social to share devices and friends. Each personal device can apply settings to a selected gaming device. Keep friend access separate.
+- **Desktop** — Control co-op sharing with the D-pad. Configure automatic backups in Ravenswatch settings.
 
 - **Buddy integration** - Share selected runs with bounded hero/talent icons and health/damage graphs; open verified shared recordings read-only.
 - **Buddy integration** - Shared notifications and authenticated report v2/profile author support.

@@ -48,18 +48,18 @@ The game manager ships with the Buddy app. Updating only the Ravenswatch plugin 
 Use the bumpers (L1/R1) or Tab and Shift+Tab to switch main pages. In Settings, use the triggers (L2/R2) or Page Up and Page Down to move between tabs. Each tab remembers its selected row.
 
 - **General** controls interface scale, beta versions, networking and game management in Buddy Kit. Changes save immediately. Scale is limited by the available window size.
-- **Connections** pairs devices and controls sharing, remote edits and automatic backups. Select a library in the header.
-- **Ravenswatch** controls the local overlay, screenshot copies on Linux and retention. Apply changes and restart only when prompted. When viewing a synced or archived library, configure Bridge on the gaming device.
+- **Social** in the footer manages personal devices and friends. Select a library in the header.
+- **Ravenswatch** controls the selected gaming device’s overlay, backups, retention and Linux screenshot copies. Restart only when prompted.
 
 ## Recording and artwork sync
 
-Open **Settings → Connections** on both devices.
+Open **Social → Devices** on both computers. Choose **Add**.
 
-1. On one device choose **Show pairing code**. Keep Connections open. The code lasts five minutes.
-2. On the other device enter the code and choose **Pair device**, then **Confirm pairing**. Check that the short ID on both screens matches. Choose **Accept** on the first device. Decline any unexpected request.
+1. Read the five-minute code on the first device.
+2. Enter it on the other computer and submit. Confirm the request on the first computer only if you recognize it.
 3. In Run History or Saved Games, open the device menu with either trigger, Page Up, Page Down or a click. Use the D-pad or arrows to move, confirm to select, or Back to cancel.
 
-If a device already appears as **Trusted**, choose **Enable sync** and **Confirm sync** on both machines instead of exchanging codes. This shares Ravenswatch data only. Other games must enable their own sync and editing permissions. **Forget** removes trust and access across participating Buddy games on this computer. Downloaded runs stay on disk.
+With the current Buddy host, your existing personal pairings share friends, sync recordings and allow remote settings edits automatically. **Forget** removes access as devices reconnect. Downloaded runs stay on disk. Older hosts retain separate permissions.
 
 After both devices confirm sync, a viewer can fill missing UI artwork from a paired Ravenswatch installation. Update the plugin on both devices. An older peer can still share recordings. Friends and one-way recording shares have no artwork access. The network worker serves allowlisted UI textures from the installed game. For the three chapter backgrounds it generates 352 × 352 RGBA previews locally to fit the 512 KiB asset limit. Downloaded files are never forwarded.
 
@@ -69,13 +69,13 @@ The viewer and Bridge use the same per-user Buddy device registry. The first lau
 
 Choose **All Devices** to join chapters played on different machines. Choose one device to see only its runs and saved chapters. Paired libraries appear after the first recording or saved chapter arrives and remain available offline. Buddy remembers your selection across launches and renames. The Mac acts as a viewer and has no local game entry. **Manage devices…** opens Connections.
 
-**Rename** beside this device changes the name other paired computers see. Rename a peer to give it a local nickname. Clear the nickname to use its shared name again. Neither action changes the operating system hostname or pairing ID.
+Use **Social** to manage your profile and device list.
 
 **Pending** means the first verified sync has yet to complete. Keep both viewers open. If you have an older one-sided pairing, forget it and request a fresh code with both viewers updated. **Paired** records a successful exchange and can appear while a device is offline.
 
 On each device, choose **Always available** to sync after sign-in with the viewer closed, or keep the desktop open with **While Buddy is open**. Bridge records locally in all modes. Friend sharing requires the viewer. Each pair exchanges its own recordings and saved chapter summaries. Pair each trusted device directly. Cached data stays available offline and is never forwarded. Save profiles stay on the gaming device. To restore a save, select its local library there.
 
-On Mac, choose **Settings → Ravenswatch** and select a paired gaming device. Keep Buddy open on both devices. The five SteamOS preferences are read-only by default. To allow changes from a specific Mac, select **Allow edits** and **Confirm edits** beside its name in Connections on the gaming device. This permission includes backup and recording retention limits. Use **Revoke edits** to remove access. Forgetting the device removes the grant. Press **Apply** on the Mac and restart the game to use the new values. The plugin checks the previous settings before writing. Friends and one-way recording connections cannot access this service.
+Select a gaming device in the header, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
 
 Codes accept eight letters or digits, with or without the middle hyphen. Creating a code publishes a temporary signed lookup record on the public Mainline DHT. Lookup requires internet access. Neither step grants access on its own. If lookup is unavailable, use the command line below.
 
@@ -175,8 +175,8 @@ The independent reader uses the component layout documented by [the SDK entity r
 
 ### Comparing with a friend
 
-Choose **Settings → Connections → Friends**. Each player adds the other using a friend code. A friend code cannot pair a device. Your Steam login does not grant access.
+Choose **Social → Friends** and exchange a friend code. Confirm the request. This never grants access to your devices.
 
 Select your co-op recording in **Run History**. In the friend card, confirm live stats or a replay summary for that run. The recipient enables each feed separately. Keep both apps open. Live offers expire without updates. Replay offers last 30 minutes and the recipient can keep the latest summary. Turning off replay receipt clears that cached summary.
 
-The graph compares damage at elapsed times in the two recordings. Choose the matching run yourself. Loading pauses and different start times can shift the curves. No raw recording, Steam ID, backup, or device settings are sent to a friend.
+The graph compares damage at elapsed times in the two recordings. Choose the matching run yourself. Loading pauses and different start times can shift the curves. These feeds exclude raw recordings, Steam IDs, backups and settings. Sharing a recording in chat is a separate action.

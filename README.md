@@ -28,7 +28,7 @@ Background sync requires a supported login service. Approve it in System Setting
 
 Launch Ravenswatch with the installed SteamOS launch option or the Windows **Ravenswatch with Buddy** shortcut. The Rust Buddy Bridge runs alongside the game, feeds the HUD and archives runs independently of the desktop window. The viewer can stay closed, including on Steam Deck.
 
-Buddy uses [device pairing](BUDDY-PLUGIN.md#recording-and-artwork-sync) to follow live and completed recordings. Use the header menu to follow one device or select **All Devices** to join chapters across devices. Open **Settings → Connections** to pair with one eight-character code and approve the request on the other device.
+Buddy uses [device pairing](BUDDY-PLUGIN.md#recording-and-artwork-sync) to follow live and completed recordings. Use the header menu to follow one device or select **All Devices** to join chapters across devices. Open **Social** to pair with one eight-character code and approve the request on the other device.
 
 ## Game compatibility
 
@@ -68,9 +68,11 @@ To uninstall, remove the Buddy launch command from Steam and run `sh ~/Applicati
 
 ## Friends and private devices
 
-Under **Settings → Connections**, choose a device or friend, confirm to enter the details and use Back to return to the list. **Add device** is for your own computers. For co-op use **Add friend** on both computers, exchange five-minute friend codes privately and assign a nickname on each side. These contacts belong to this Ravenswatch installation. Friend codes never grant device access.
+Open **Social** from the Buddy footer, R3 or F7. Pair only your own computers in **Devices**. One approval lets them discover each other, exchange friends and recent messages, and change Ravenswatch settings. Existing private pairings receive this access on upgrade. Use **Friends** for other players. Exchange a friend code and accept the invitation. Friends get no device access.
 
-1. Select the co-op run in Run History. Open Connections and choose your friend. Verify their nickname and the selected run before confirming. Buddy can establish that a run was multiplayer but cannot verify that a particular friend was there.
+Open a conversation with the D-pad and confirm. Use the west button to reply or the north button for quick phrases. Select **Send** to confirm. When a replay is selected, left and right move through the preview.
+
+1. Select the co-op run in Run History. In Settings → Ravenswatch, choose your teammate under co-op sharing. Verify their nickname and the selected run before confirming. Buddy can establish that a run was multiplayer but cannot verify that a particular friend was there.
 2. **Share live stats** offers the current hero, build, chapter, level, HP and available damage for this run. **Share summary at finish** independently offers the final build and up to 121 samples when this recording closes. A completed recording can also be offered directly for 30 minutes. Keep both desktops open on the same library while sharing. Switching libraries or closing Buddy can end an offer.
 3. On the receiving side, enable live stats or **Keep latest replay summary** per friend. Both default off. The latest summary replaces the previous one, separately from your history. Compare elapsed times manually. Different clocks, recording gaps and resumes can shift them.
 4. Stop sharing to withdraw access. Removing a friend clears their local summary. A copy already received by another player stays with them.
@@ -105,9 +107,9 @@ The viewer can open existing libraries without the game. Run History lists files
 - Hover over **?** for page shortcuts or click to pin them. Toggle help with **F1** or **?**, **Menu** on Xbox or Steam Deck, **Options** on PlayStation, or **+** on Switch. Click the end of the timeline to follow the latest event.
 - Use the bumpers to switch pages. In the Buddy plugin, either trigger opens the device picker from Run History or Saved Games. In Settings, the triggers switch sections. Browse runs and events with the D-pad, inspect items with the left stick and scroll the Chronicle with the right stick.
 - On Windows, the viewer supports Xbox and other XInput-compatible controllers.
-- Choose a library from the device menu in the header. Manage devices and friends under **Settings → Connections**. **All Devices** includes paired recordings and existing cached archives.
-- On Mac, use **Settings → Ravenswatch** to inspect a paired gaming device. For remote changes, enable **Allow remote edits** for that Mac in Connections on the gaming device. Select the Mac in **Device details** to grant or revoke access. To change automatic backups, select the gaming device in **Connections**, change **Back up on Save & Quit** and confirm with **Apply**.
-- Paired devices exchange recordings and read-only saved chapter summaries. Restore from the original device’s local library. Use **Rename** in Connections to change your shared name or set a local nickname for a peer.
+- Choose a library from the device menu in the header. Manage devices and friends under **Social**. **All Devices** includes paired recordings and existing cached archives.
+- Select a gaming device in the header, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
+- Paired devices exchange recordings and read-only saved chapter summaries. Restore from the original device’s local library.
 
 ## Where Buddy stores your data
 
@@ -130,7 +132,7 @@ The game keeps its live profile in `_Save`. Device sync leaves it on the gaming 
 
 ## Save and restore
 
-Solo Save & Quit backups default to on for new installations. Existing preferences are preserved. Check **Settings → Connections → My devices → Device details → Back up on Save & Quit** before playing. Use **Save & Quit** after a boss and wait at the menu for the backup. Buddy expects one local save profile.
+Solo Save & Quit backups default to on for new installations. Existing preferences are preserved. Check **Settings → Ravenswatch → Back up on Save & Quit** before playing. Use **Save & Quit** after a boss and wait at the menu for the backup. Buddy expects one local save profile.
 
 **Restoring replaces the whole profile, including ranks and unlocks.** Close Ravenswatch and use **Saved Games → Restore** on the Linux gaming PC. Buddy verifies a recovery copy before switching. To undo, select the matching **Previous profile** by date and time. Progress from different profiles stays separate.
 
