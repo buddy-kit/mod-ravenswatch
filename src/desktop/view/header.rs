@@ -65,7 +65,7 @@ impl App {
                     .inner_margin(Margin::symmetric(16, if compact(ctx) { 4 } else { 10 })),
             )
             .show(ctx, |ui| {
-                if self.confirm.is_some() {
+                if self.confirm.is_some() || self.nav.open() || self.note.is_some() {
                     ui.disable();
                 }
                 ui.horizontal(|ui| {
@@ -107,20 +107,7 @@ impl App {
                         if let Some(switcher) = switcher {
                             switcher(ui);
                         }
-                        let device = self.controls.device;
-                        let glyph = if device.pad() {
-                            let key = self.texture(ui, "", device.sheet());
-                            self.textures.get(&key).map(|t| t.id())
-                        } else {
-                            None
-                        };
-                        let width = if !device.pad() {
-                            36.
-                        } else if glyph.is_some() {
-                            72.
-                        } else {
-                            110.
-                        };
+                        let width = 36.;
                         let help = tool(ui, "Controls", width, self.help.pinned);
                         let c = help.rect.right_center() - vec2(18., 0.);
                         ui.painter()
@@ -132,14 +119,6 @@ impl App {
                             FontId::proportional(16.),
                             GOLD,
                         );
-                        if device.pad() {
-                            super::commands::menu_key(
-                                ui.painter(),
-                                help.rect.left_center() + vec2((width - 36.) / 2., 0.),
-                                device,
-                                glyph,
-                            );
-                        }
                         let busy = self.pending != 0;
                         let scan = ui
                             .add_enabled_ui(!busy, |ui| tool(ui, "Refresh", 36., false))
