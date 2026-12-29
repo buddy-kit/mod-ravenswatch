@@ -25,7 +25,7 @@ Supported targets:
 
 The shared Buddy release wrapper generates root `manifest.json`, a uniform `buddy-plugin-ravenswatch-<version>-<target>.zip` for every platform, checksums, and `plugin-release.json`. The host can install from those archives without depending on Ravenswatch-specific package formats. Use the exact immutable Buddy commit or tag; no source checkout is needed at runtime.
 
-The current release workflow pins Buddy v0.3.0; the next RC needs the matching Buddy SDK social changes before publication. Embedded Ravenswatch uses Buddy’s common social menu for friendship and private device management. Its game-specific settings retain separate explicit recording sync, remote edit and co-op feed permissions. The co-op picker uses only currently confirmed Buddy profiles; their game endpoints are internal routing values. Older standalone contacts remain stored but are not used in the embedded viewer unless matched by a current authenticated profile. A finished run may be exported explicitly through Buddy as a bounded selected-run review (timeline, build and measured stats; private bookmarks, paths, neighboring logical runs and raw map-route samples excluded). Buddy controls recipient selection, chat preview and lazy download; the read-only viewer accepts only a verified inbox-local file and an optional recorded time. The game manager and footer use `buddy-theme.css`. Footer text uses the regular body font at 13 points. `buddy-heading.ttf` is reserved for headings.
+The current release workflow pins Buddy v0.3.0; the next RC needs the matching Buddy SDK social changes before publication. Embedded Ravenswatch uses Buddy’s common social menu for friendship and private device management. Personal devices sync recordings and allow remote settings edits. Friends only receive the co-op feeds you enable. The co-op picker uses only currently confirmed Buddy profiles; their game endpoints are internal routing values. Older standalone contacts remain stored. For a contact missing from Buddy, open **Social → Friends → +** and exchange a friend code once. A finished run may be exported explicitly through Buddy as a bounded selected-run review (timeline, build and measured stats; private bookmarks, paths, neighboring logical runs and raw map-route samples excluded). Buddy controls recipient selection, chat preview and lazy download; the read-only viewer accepts only a verified inbox-local file and an optional recorded time. The game manager and footer use `buddy-theme.css`. Footer text uses the regular body font at 13 points. `buddy-heading.ttf` is reserved for headings.
 
 `scripts/build-installer.py` consumes that target’s exact ZIP. Windows Setup and the Mac app include the archive and compile its release descriptor into the host. First installation checks the pinned digest and handshake. A completed install respects later version choices. SteamOS extracts the same files with a catalog receipt and uses a stable launcher. Only the ZIPs enter `plugin-release.json`. Installers and ZIPs both appear in `SHA256SUMS`.
 
@@ -48,7 +48,7 @@ The game manager ships with the Buddy app. Updating only the Ravenswatch plugin 
 Use the bumpers (L1/R1) or Tab and Shift+Tab to switch main pages. In Settings, use the triggers (L2/R2) or Page Up and Page Down to move between tabs. Each tab remembers its selected row.
 
 - **General** controls interface scale, beta versions, networking and game management in Buddy Kit. Changes save immediately. Scale is limited by the available window size.
-- **Social** in the footer manages personal devices and friends. Select a library in the header.
+- **Social** in the footer manages personal devices and friends. Click the active **Run History** or **Saved Games** tab to choose a library.
 - **Ravenswatch** controls the selected gaming device’s overlay, backups, retention and Linux screenshot copies. Restart only when prompted.
 
 ## Recording and artwork sync
@@ -57,7 +57,7 @@ Open **Social → Devices** on both computers. Choose **Add**.
 
 1. Read the five-minute code on the first device.
 2. Enter it on the other computer and submit. Confirm the request on the first computer only if you recognize it.
-3. In Run History or Saved Games, open the device menu with either trigger, Page Up, Page Down or a click. Use the D-pad or arrows to move, confirm to select, or Back to cancel.
+3. In Run History or Saved Games, open the device menu with either trigger, Page Up, Page Down or a click on the active tab. Use the D-pad or arrows to move, confirm to select, or Back to cancel.
 
 With the current Buddy host, your existing personal pairings share friends, sync recordings and allow remote settings edits automatically. **Forget** removes access as devices reconnect. Downloaded runs stay on disk. Older hosts retain separate permissions.
 
@@ -75,7 +75,7 @@ Use **Social** to manage your profile and device list.
 
 On each device, choose **Always available** to sync after sign-in with the viewer closed, or keep the desktop open with **While Buddy is open**. Bridge records locally in all modes. Friend sharing requires the viewer. Each pair exchanges its own recordings and saved chapter summaries. Pair each trusted device directly. Cached data stays available offline and is never forwarded. Save profiles stay on the gaming device. To restore a save, select its local library there.
 
-Select a gaming device in the header, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
+Select a gaming device from the active library tab, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
 
 Codes accept eight letters or digits, with or without the middle hyphen. Creating a code publishes a temporary signed lookup record on the public Mainline DHT. Lookup requires internet access. Neither step grants access on its own. If lookup is unavailable, use the command line below.
 
