@@ -1,6 +1,6 @@
 //! Map resource families from recorded reveal, visit and activation events.
 //! Match whole tokens so effects, loot and unrelated controllers stay out.
-pub(super) fn kind(asset: &str) -> Option<&'static str> {
+pub(crate) fn kind(asset: &str) -> Option<&'static str> {
     let name = asset
         .strip_suffix("_T1")
         .or_else(|| asset.strip_suffix("_T2"))
@@ -41,6 +41,7 @@ pub(super) fn kind(asset: &str) -> Option<&'static str> {
         "Stairs_Location_Minimap_Marker_Left" | "Stairs_Location_Minimap_Marker_Right" => "stairs",
         "Leprechaun_Cauldron_Minimap_Marker" => "leprechaun_cauldron",
         "Orchard_Minimap_Marker" => "orchard",
+        "Roc_Cave_Minimap_Marker_Location" => "roc_cave",
         "Round_Table_Room_Entrance_Minimap_Marker" => "round_table_entrance",
         "Rare_Chest" => "chest",
         "Health_Fountain" => "health_fountain",
@@ -57,8 +58,41 @@ pub(super) fn kind(asset: &str) -> Option<&'static str> {
     })
 }
 
+pub(crate) fn coordinates(value: &serde_json::Value) -> Option<[i64; 3]> {
+    let [x, y, z] = value.as_array()?.as_slice() else {
+        return None;
+    };
+    let xyz = [x.as_i64()?, y.as_i64()?, z.as_i64()?];
+    xyz.iter()
+        .all(|n| n.unsigned_abs() <= 1_000_000)
+        .then_some(xyz)
+}
+
+// Count complete display samples separately from transitions and completions.
+// A recorded family can be missing on older clients. Reject conflicting tags.
+pub(crate) fn displayed(probe: &serde_json::Value) -> Option<([i64; 3], Option<&'static str>)> {
+    let sample = &probe["sample"];
+    if probe["id"].as_u64()? == 0
+        || !matches!(
+            probe["change"].as_str()?,
+            "initial" | "display_on" | "activity"
+        )
+        || !["display", "small", "big"]
+            .iter()
+            .all(|k| sample[*k] == true)
+    {
+        return None;
+    }
+    let asset = sample["asset"]
+        .as_str()
+        .filter(|s| (1..=120).contains(&s.len()))?;
+    let family = kind(asset).filter(|k| sample["kind"].is_null() || sample["kind"] == *k);
+    Some((coordinates(&sample["xyz"])?, family))
+}
+
 // Only widen the search for marker components. A name hint alone never
 // grants a location-only watch or assigns a family.
+#[cfg(any(test, windows, target_os = "linux"))]
 pub(super) fn may_have_marker(asset: &str) -> bool {
     let name = asset.to_ascii_lowercase();
     if name.ends_with("_fx") {
@@ -96,6 +130,7 @@ fn recorded_landmarks_match_only_the_exact_resource() {
     for (asset, family) in [
         ("Leprechaun_Cauldron_Minimap_Marker", "leprechaun_cauldron"),
         ("Orchard_Minimap_Marker", "orchard"),
+        ("Roc_Cave_Minimap_Marker_Location", "roc_cave"),
         (
             "Round_Table_Room_Entrance_Minimap_Marker",
             "round_table_entrance",

@@ -129,6 +129,12 @@ A candidate needs a typed entity, finite coordinates and matching component owne
 
 Bridge checks already-read gameplay pages for up to two selection menu addresses per slice, subject to the existing 12-address limit. Menu reads still validate ownership and require matching choices. The first confirmation includes `menu_search_blocks` alongside `menu_discovery_ms`. Zero blocks means no additional search was needed. Neither measure includes rendering latency.
 
+### Replay routes
+
+Analysis projects the horizontal X/Z coordinates as a relative route. Map orientation and scale have not been calibrated against the game. The viewport follows the area containing the most recent local position. It groups adjacent occupied 64-unit cells so distant interiors stay separate. Lines stop at a recording gap, a change in owner or scope, more than 2.5 seconds between samples or movement over 40 units. This is a drawing rule. It cannot identify a teleport or prove a room visit.
+
+Only initial, display-on and activity samples with a valid marker ID, coordinates, a scoped hero position and all three display flags on qualify for the route. The regression summary counts these samples under `native_route_named_samples` and `native_route_unknown_samples`. A repeated marker can count several times. The desktop uses exact resource matches and omits conflicting or unknown labels. A marker can remain in the replay after it disappears in the game. Location-only probes never publish a landmark.
+
 ### Matching interactions in recordings
 
 Run `ravenswatch-buddy regression <recording>` for individual `map_observations`. Use `--summary` for counts in `marker_events`. New recordings use native probes exclusively. The offline reader still recognizes archived `map_signals`.

@@ -4,6 +4,7 @@
 
 ### Added
 
+- **CLI** — Count map samples with known and unknown landmark types separately in replay diagnostics.
 - **Desktop** — Open Analysis in Run History to compare chapters, see how health, shards and damage changed, and revisit build changes up to the selected moment.
 - **Desktop** — Follow recorded positions and previously displayed landmarks in Analysis. The map follows the local hero into distant rooms and draws separate ally trails when their positions are available.
 - **In-game** — Record validated ally positions alongside local map samples, including when you stand still.
@@ -20,6 +21,7 @@
 
 ### Fixed
 
+- **Desktop + In-game** — Recognize the Roc cave and use the same resource names for current and archived landmarks, including wells and mirror rooms.
 - **Desktop** — Step through every Chronicle event and bookmark its exact frame, even when several choices share a timestamp.
 - **CLI** — Include shard gains in the approach to a confirmed Thieves’ Room and associate delayed entrance markers with recent exits.
 - **In-game** — Count completed map scans even when the next pass starts immediately. Keep menu hints when a read takes the rest of a scan tick.

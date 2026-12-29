@@ -304,7 +304,7 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
             "hero_name":"Beowulf","combat_run":1,"marker_generation":1,"marker_hero_xyz":[i,0,i]});
         if i == 80 {
             row["marker_probe"] = json!({"id":4,"change":"display_on","sample":{"kind":"chest",
-                "asset":"Chest","xyz":[1,2,3],"display":true,"big":true,"small":true}});
+                "asset":"Rare_Chest","xyz":[1,2,3],"display":true,"big":true,"small":true}});
         }
         body.push_str(&format!(
             "{}\n",

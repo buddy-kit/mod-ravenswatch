@@ -1,6 +1,6 @@
 //! Local replay data only. Keep the compact samples outside portable reports.
 use super::*;
-use crate::hud::regression::markers::coordinates;
+use crate::bridge::poi::coordinates;
 
 pub type Point = [i64; 2];
 type Scope = [u64; 3];
@@ -17,20 +17,16 @@ fn point(value: &Value) -> Option<Point> {
 }
 
 fn landmark(probe: &Value) -> Option<(Point, &'static str)> {
-    let sample = &probe["sample"];
-    if probe["id"].as_u64()? == 0
-        || !matches!(
-            probe["change"].as_str()?,
-            "initial" | "display_on" | "activity"
-        )
-        || !["display", "small", "big"]
-            .iter()
-            .all(|k| sample[*k] == true)
-        || !(1..=120).contains(&sample["asset"].as_str()?.len())
-    {
-        return None;
-    }
-    let label = match sample["kind"].as_str()? {
+    let ([x, _, z], family) = crate::bridge::poi::displayed(probe)?;
+    let label = match family? {
+        "teleporter" => "Teleporter",
+        "stairs" => "Stairs",
+        "orchard" => "Orchard",
+        "well" => "Wishing Well",
+        "mirror_room" => "Mirror Room",
+        "stingy_jack_reward" => "Stingy Jack",
+        "roc_cave" => "Roc Cave",
+        "nightmare_tumor" => "Nightmare Tumor",
         "chest" => "Chest",
         "dream_crystal" => "Dream Crystal",
         "watchtower" => "Vision Tower",
@@ -51,7 +47,7 @@ fn landmark(probe: &Value) -> Option<(Point, &'static str)> {
         "ruin" => "Ruin",
         _ => return None,
     };
-    Some((point(&sample["xyz"])?, label))
+    Some(([x, z], label))
 }
 
 impl Position {
@@ -268,7 +264,7 @@ mod tests {
         let row = json!({"chapter":0,"combat_run":1,"marker_generation":1,
             "marker_hero_xyz":[x,2,0],"party_rows":[{},{"slot":1,"epoch":1,"marker_hero_xyz":[x,0,3]}],
             "marker_probe":{"change":"display_on","id":9,"sample":{"xyz":[5,1,7],"kind":"chest",
-                "asset":"Chest","display":true,"small":true,"big":true}}});
+                "asset":"Rare_Chest","display":true,"small":true,"big":true}}});
         snapshot(
             row.as_object().unwrap().clone(),
             ms,
@@ -322,7 +318,7 @@ mod tests {
 
     #[test]
     fn no_hidden_or_unverified_locations() {
-        let mut probe = json!({"id":4,"change":"initial","sample":{"kind":"chest","asset":"Chest",
+        let mut probe = json!({"id":4,"change":"initial","sample":{"kind":"chest","asset":"Rare_Chest",
             "xyz":[1,2,3],"display":true,"big":true,"small":false}});
         assert!(landmark(&probe).is_none());
         probe["sample"]["small"] = json!(true);

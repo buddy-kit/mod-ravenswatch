@@ -1,6 +1,6 @@
 //! Read-only marker diagnostics for the verified image. Component activity
 //! alone does not establish that the player can see or use a POI.
-mod poi;
+use crate::bridge::poi;
 mod sweep;
 use super::{Image, Region, menus, resource, valid};
 use crate::coach::Row;

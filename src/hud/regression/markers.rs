@@ -12,15 +12,7 @@ pub(super) struct Markers {
     pending: BTreeMap<u64, String>,
 }
 
-pub(crate) fn coordinates(value: &serde_json::Value) -> Option<[i64; 3]> {
-    let [x, y, z] = value.as_array()?.as_slice() else {
-        return None;
-    };
-    let xyz = [x.as_i64()?, y.as_i64()?, z.as_i64()?];
-    xyz.iter()
-        .all(|n| n.unsigned_abs() <= 1_000_000)
-        .then_some(xyz)
-}
+pub(super) use crate::bridge::poi::coordinates;
 
 impl Markers {
     pub fn gap(&mut self) {
@@ -87,6 +79,19 @@ impl Markers {
         if let Some(probe) = row.get("marker_probe")
             && let Some(sample) = probe.get("sample")
         {
+            if number(row, "combat_run").is_some()
+                && number(row, "chapter").is_some()
+                && number(row, "marker_generation").is_some()
+                && row.get("marker_hero_xyz").and_then(coordinates).is_some()
+                && let Some((_, family)) = crate::bridge::poi::displayed(probe)
+            {
+                let key = if family.is_some() {
+                    "native_route_named_samples"
+                } else {
+                    "native_route_unknown_samples"
+                };
+                *counts.entry(key).or_default() += 1;
+            }
             let marker = sample["big"].is_boolean() || sample["small"].is_boolean();
             let location = sample["kind"].is_string()
                 && sample["asset"].is_string()
@@ -355,4 +360,27 @@ fn native_cycles_require_the_same_marker_from_hidden_to_displayed_and_back() {
         );
         assert!(!counts.contains_key("cursed_room_reveals"));
     }
+}
+
+#[test]
+fn route_counts_require_positions_and_matching_visible_assets() {
+    let mut row = serde_json::json!({
+        "combat_run":1, "chapter":1, "marker_generation":1,
+        "marker_probe":{"id":1, "change":"initial","sample":{
+            "asset":"Roc_Cave_Minimap_Marker_Location", "xyz":[10,0,-12],
+            "big":true,"small":true,"display":true
+        }}
+    });
+    let mut state = Markers::default();
+    let mut counts = BTreeMap::new();
+    state.observe(row.as_object().unwrap(), &mut counts);
+    row["marker_hero_xyz"] = serde_json::json!([2,0,6]);
+    state.observe(row.as_object().unwrap(), &mut counts);
+    row["marker_probe"]["sample"]["kind"] = "well".into();
+    state.observe(row.as_object().unwrap(), &mut counts);
+    row["marker_probe"]["sample"]["big"] = false.into();
+    state.observe(row.as_object().unwrap(), &mut counts);
+    assert_eq!(counts["native_route_named_samples"], 1);
+    assert_eq!(counts["native_route_unknown_samples"], 1);
+    assert!(!counts.contains_key("named_reveals"));
 }
