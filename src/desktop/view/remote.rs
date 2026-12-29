@@ -23,7 +23,7 @@ impl App {
         if buddy_plugin_api::network_mode(ui.ctx()) == Some(buddy_plugin_api::NetworkMode::Disabled)
         {
             ui.label(small(
-                "Enable networking in General to change a gaming device’s settings.",
+                "Enable networking in Buddy settings to change a gaming device’s settings.",
             ));
             return;
         }
@@ -35,7 +35,7 @@ impl App {
             self.editor.read_only = true;
             self.setting = setting_index(self.setting.min(7), 7, input);
             ui.label(small(if self.network.paired.is_empty() {
-                "Pair a gaming device in Connections to see its overlay and retention settings."
+                if host_owns_social(ui.ctx()) { "Pair a gaming device in Buddy, then enable Ravenswatch sync below." } else { "Pair a gaming device in Connections to see its overlay and retention settings." }
             } else {
                 "Waiting for a paired gaming device. Keep Buddy open on both devices."
             }));

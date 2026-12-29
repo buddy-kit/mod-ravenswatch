@@ -275,10 +275,10 @@ fn keyboard_picker_remembers_offline_peer_by_id() -> Result<(), Box<dyn std::err
             time: Some(n as f64 / 30.),
             ..Default::default()
         };
-        // Open at All Devices, move up past Manage to the last peer.
+        // With management in Buddy, one step up from All Devices reaches the last peer.
         if let Some(key) = match n {
             12 | 13 => Some(egui::Key::PageDown),
-            14..=17 => Some(egui::Key::ArrowUp),
+            14 | 15 => Some(egui::Key::ArrowUp),
             18 | 19 => Some(egui::Key::Enter),
             _ => None,
         } {
@@ -370,7 +370,7 @@ fn shared_settings_roundtrip_with_game_manager() -> anyhow::Result<()> {
 }
 
 #[test]
-fn managed_settings_open_the_network_chooser() -> anyhow::Result<()> {
+fn managed_settings_use_game_manager_not_network_chooser() -> anyhow::Result<()> {
     settings_roundtrip(true)
 }
 
@@ -392,7 +392,9 @@ fn settings_roundtrip(managed: bool) -> anyhow::Result<()> {
     };
     let mut changes = vec![];
     let mut opened = 0;
-    let mut keys = vec![Key::Comma, Key::PageUp];
+    let mut keys = vec![Key::Comma];
+    // Windows/Linux start on Ravenswatch settings; macOS's old Connections
+    // default is normalized to General in the hosted two-tab layout.
     if !cfg!(target_os = "macos") {
         keys.push(Key::PageUp);
     }
@@ -449,12 +451,12 @@ fn settings_roundtrip(managed: bool) -> anyhow::Result<()> {
                 let (reply, change) = api::receive_settings(&mut recv)?;
                 (reply, change, false)
             };
-            assert!(!managed || !reply.open_games);
+            assert!(!network, "Networking chooser belongs to the Buddy footer");
             if let Some(new) = change {
                 changes.push((new.scale_step, new.prerelease));
                 general = new;
             }
-            opened += usize::from(if managed { network } else { reply.open_games });
+            opened += usize::from(reply.open_games);
         }
     }
     api::request(&mut send, &Request::Exit)?;
@@ -485,5 +487,52 @@ fn packaged_contract_matches_the_running_plugin() -> anyhow::Result<()> {
         assert!(dimension("minimum") <= dimension("fit"));
         assert!(dimension("fit") <= dimension("size"));
     }
+    Ok(())
+}
+
+#[test]
+fn open_shared_review_from_verified_cache_without_game_or_library_actions()
+    -> Result<(), Box<dyn std::error::Error>>
+{
+    let home = tempfile::tempdir()?;
+    let inbox = tempfile::tempdir()?;
+    let path = inbox.path().join("selected.rwrun");
+    let envelope = serde_json::json!({
+        "version":1,"format":"ravenswatch-run-v1","run":{
+            "id":"shared-run","parts":[],"archived":true,
+            "when":"2026-12-29T12:00:00+00:00","result":"Victory",
+            "frames":[{"ms":0,"gap":false,"offers":"","advice":"","party":[{"hero_name":"Scarlet","level":1,"hp":100}]},
+                      {"ms":1000,"gap":false,"offers":"","advice":"","party":[{"hero_name":"Scarlet","level":2,"hp":80}]}],
+            "marks":[],"save":null,"offset":0,"timing":"Recorded","wall_ms":1000
+        }
+    });
+    std::fs::write(&path, zstd::encode_all(serde_json::to_vec(&envelope)?.as_slice(), 1)?)?;
+    let binary = env!("CARGO_BIN_EXE_ravenswatch-buddy");
+    // Direct/native invocation rejects non-cache paths before opening a window.
+    let denied = Command::new(binary).env("RW_BUDDY_HOME", home.path())
+        .env("BUDDY_SHARE_INBOX", home.path())
+        .arg("--buddy-open-share").arg(&path).output()?;
+    assert!(!denied.status.success());
+    let mut child = Command::new(binary).env("RW_BUDDY_HOME", home.path())
+        .env("BUDDY_SHARE_INBOX", inbox.path())
+        .args(["--buddy-plugin-ui","--buddy-open-share"]).arg(&path)
+        .args(["--buddy-share-at","500"])
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn()?;
+    let mut send = child.stdin.take().unwrap();
+    let mut recv = child.stdout.take().unwrap();
+    for n in 0..4 {
+        api::request(&mut send, &Request::NetworkWindow {
+            protocol:api::PROTOCOL,
+            input:egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(1100.,760.))),time:Some(n as f64/30.),..Default::default()},
+            closing:false,multiple:true,general:Default::default(),mode:api::NetworkMode::Disabled,
+        })?;
+        let (reply, change, network) = api::receive_network(&mut recv)?;
+        assert!(!reply.open_games && !network && change.is_none() && reply.clipboard.is_none());
+        assert!(!reply.frame.meshes.is_empty());
+    }
+    api::request(&mut send,&Request::Exit)?;
+    assert!(child.wait()?.success());
+    // The recipient did not create favorites, restore, or import to their library.
+    assert!(!home.path().join("library").exists());
     Ok(())
 }

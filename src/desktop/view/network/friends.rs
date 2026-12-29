@@ -110,6 +110,10 @@ impl Perspective {
 #[derive(Default, Serialize, Deserialize, Clone)]
 pub(super) struct Contact {
     pub name: String,
+    #[serde(default)]
+    pub platform_friend: bool,
+    #[serde(default)]
+    pub platform_profile: Option<String>,
     pub receive_live: bool,
     pub receive_replay: bool,
     pub replay: Option<Perspective>,
@@ -155,7 +159,7 @@ struct Worker {
     shares: Arc<Mutex<Shares>>,
 }
 impl Worker {
-    fn start(dir: PathBuf, listen: bool) -> Self {
+    fn start(dir: PathBuf, listen: bool, hosted: bool) -> Self {
         let (tx, commands) = mpsc::sync_channel(64);
         let (events, rx) = mpsc::sync_channel(64);
         let shares = Arc::new(Mutex::new(Shares::new()));
@@ -172,6 +176,11 @@ impl Worker {
                     let copy = copy.clone();
                     let (net, mut incoming) =
                         rt.block_on(Transport::open_protocol(&dir, PROTOCOL, "rw-friends"))?;
+                    if hosted {
+                        // Share only our game-specific social endpoint, never
+                        // the private device grant or the recording worker key.
+                        buddy_net::social::Store::current()?.set_game_peer("ravenswatch", &net.local_id())?;
+                    }
                     rt.spawn(async move {
                         while let Some(req) = incoming.recv().await {
                             let bytes = response(&copy.lock().unwrap(), &req.peer, &req.bytes);
@@ -193,6 +202,9 @@ impl Worker {
                             .unwrap_or_default();
                             let _ = events.try_send(Event::Checked(id, true, epoch, profile));
                         });
+                        continue;
+                    }
+                    if hosted && matches!(&cmd, Command::Publish | Command::Resolve(_)) {
                         continue;
                     }
                     if social.is_none() {
@@ -275,6 +287,12 @@ impl RunKey {
 pub(in crate::desktop) struct Friends {
     worker: Option<Worker>,
     disabled: bool,
+    hosted: bool,
+    platform_checked: Option<Instant>,
+    // Only profiles confirmed by the current host snapshot. Route IDs are
+    // internal; only the profile display name reaches the hosted game UI.
+    pub(super) platform_profiles: BTreeMap<String, (String, String)>,
+    pub(super) selected_platform_profile: Option<String>,
     root: Option<PathBuf>,
     pub(super) contacts: BTreeMap<String, Contact>,
     pub(super) code: Option<Published>,
@@ -301,10 +319,9 @@ impl Friends {
             return None;
         }
         let dir = self.root.as_ref()?.clone();
-        Some(
-            self.worker
-                .get_or_insert_with(|| Worker::start(dir, !self.contacts.is_empty())),
-        )
+        let managed = self.hosted && crate::peers::host::managed();
+        let listen = managed || (!self.hosted && !self.contacts.is_empty());
+        Some(self.worker.get_or_insert_with(|| Worker::start(dir, listen, managed)))
     }
     pub(super) fn load(&mut self) {
         if self.root.is_some() {
@@ -362,7 +379,8 @@ impl Friends {
         }
         self.friends_checked = Some(Instant::now());
         let epoch = self.epoch;
-        let peers: Vec<_> = self.contacts.keys().cloned().collect();
+        let peers: Vec<_> = self.contacts.keys()
+            .filter(|id| !self.hosted || self.platform_verified(id)).cloned().collect();
         if let Some(worker) = self.ensure_worker() {
             for id in peers {
                 let _ = worker.tx.try_send(Command::CheckFriend(id, epoch));
@@ -435,7 +453,7 @@ impl Friends {
         }
     }
     pub(super) fn invite(&mut self, show: bool) {
-        if self.pending {
+        if self.hosted || self.pending {
             return;
         }
         let cmd = if show {
@@ -476,7 +494,7 @@ impl Friends {
         }
     }
     pub(super) fn share(&mut self, id: &str, feed: Feed, r: &Run) {
-        if !self.contacts.contains_key(id) {
+        if !self.contacts.contains_key(id) || (self.hosted && !self.platform_verified(id)) {
             return;
         }
         if feed == Feed::Replay && !r.archived && Perspective::from_run(r, false).is_some() {
@@ -505,7 +523,63 @@ impl Friends {
         }
         self.message.clear();
     }
+    // Merge confirmed host friendships by their explicitly advertised
+    // Ravenswatch endpoints. A new mapping has no recording or feed grants.
+    pub(super) fn platform_verified(&self, endpoint: &str) -> bool {
+        self.platform_profiles.values().any(|(id, _)| id == endpoint)
+    }
+
+    fn stop_unverified_feeds(&mut self) {
+        let stale: Vec<_> = self.contacts.keys()
+            .filter(|id| !self.platform_verified(id)).cloned().collect();
+        for id in stale {
+            self.stop(&id, Feed::Live);
+            self.stop(&id, Feed::Replay);
+            if let Some(contact) = self.contacts.get_mut(&id) { contact.live = None; }
+        }
+    }
+
+    fn apply_platform_friends(&mut self, roster: BTreeMap<String, buddy_net::social::Friend>) {
+        let mut claims = BTreeMap::new();
+        for friend in roster.values() {
+            if let Some(endpoint) = friend.game_peers.get("ravenswatch") {
+                *claims.entry(endpoint.clone()).or_insert(0usize) += 1;
+            }
+        }
+        // Ambiguous routes are never offered. A profile is the selected
+        // person; the game endpoint is just its current transport route.
+        let profiles: BTreeMap<_, _> = roster.into_iter().filter_map(|(profile_id, friend)| {
+            let endpoint = friend.game_peers.get("ravenswatch")?;
+            (claims.get(endpoint) == Some(&1)).then(|| (profile_id, (endpoint.clone(), friend.name)))
+        }).collect();
+        let endpoints: BTreeMap<_, _> = profiles.iter()
+            .map(|(profile, (route, name))| (route.clone(), (profile.clone(), name.clone()))).collect();
+        let removed: Vec<_> = self.contacts.iter().filter(|(id, c)| {
+            c.platform_friend && endpoints.get(*id).is_none_or(|(profile, _)| {
+                c.platform_profile.as_ref().is_some_and(|previous| previous != profile)
+            })
+        }).map(|(id, _)| id.clone()).collect();
+        let mut changed = !removed.is_empty();
+        for id in removed {
+            self.stop(&id, Feed::Live);
+            self.stop(&id, Feed::Replay);
+            self.contacts.remove(&id);
+        }
+        for (id, (profile, name)) in endpoints {
+            let contact = self.contacts.entry(id).or_default();
+            changed |= !contact.platform_friend || contact.name != name
+                || contact.platform_profile.as_ref() != Some(&profile);
+            contact.platform_friend = true;
+            contact.platform_profile = Some(profile);
+            contact.name = name;
+        }
+        self.platform_profiles = profiles;
+        self.stop_unverified_feeds();
+        if changed { self.save(); }
+    }
+
     pub(in crate::desktop) fn tick(&mut self, ctx: &Context, runs: &[Arc<Run>]) {
+        self.hosted = host_owns_social(ctx);
         let disabled =
             buddy_plugin_api::network_mode(ctx) == Some(buddy_plugin_api::NetworkMode::Disabled);
         if disabled && !self.disabled {
@@ -516,6 +590,8 @@ impl Friends {
             self.profiles.clear();
             self.checked = None;
             self.friends_checked = None;
+            self.platform_checked = None;
+            self.platform_profiles.clear();
             self.busy.clear();
             self.code = None;
             self.pending = false;
@@ -530,6 +606,24 @@ impl Friends {
         self.load();
         if disabled {
             return;
+        }
+        if self.hosted && crate::peers::host::managed() {
+            // Poll the atomic local snapshot; no network requests or blocking
+            // DHT lookups are performed on the UI thread.
+            if self.platform_checked.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+                self.platform_checked = Some(Instant::now());
+                match buddy_net::social::Store::current().and_then(|s| s.friends()) {
+                    Ok(roster) => self.apply_platform_friends(roster),
+                    Err(_) => {
+                        // Fail closed on an unreadable snapshot, keeping
+                        // saved preferences for a later valid refresh.
+                        self.platform_profiles.clear();
+                        self.stop_unverified_feeds();
+                    }
+                }
+                self.ensure_worker();
+            }
+            ctx.request_repaint_after(Duration::from_secs(1));
         }
         if self.next.is_none_or(|t| Instant::now() >= t) {
             self.next = Some(Instant::now() + Duration::from_secs(3));
@@ -552,7 +646,12 @@ impl Friends {
             self.offers
                 .retain(|_, t| t.elapsed() < Duration::from_secs(1800));
             let mut reads = vec![];
+            let approved: BTreeSet<_> = self.platform_profiles.values().map(|(id, _)| id.clone()).collect();
             for (id, c) in &mut self.contacts {
+                if self.hosted && !approved.contains(id) {
+                    c.live = None;
+                    continue;
+                }
                 if c.live
                     .as_ref()
                     .is_some_and(|(t, _)| t.elapsed() > Duration::from_secs(12))
@@ -613,6 +712,7 @@ impl Friends {
                 }
                 Event::Code(code) => {
                     self.pending = false;
+                    if self.hosted { self.code = None; continue; }
                     self.message = if code.is_some() {
                         ""
                     } else {
@@ -623,6 +723,7 @@ impl Friends {
                 }
                 Event::Found(found) => {
                     self.pending = false;
+                    if self.hosted { continue; }
                     if let Some(id) = found {
                         if self.contacts.iter().any(|(key, c)| {
                             key != &id && c.name.eq_ignore_ascii_case(self.name.trim())
@@ -642,7 +743,7 @@ impl Friends {
                     }
                 }
                 Event::Received(id, feed, epoch, p) => {
-                    if epoch != self.epoch {
+                    if epoch != self.epoch || (self.hosted && !self.platform_verified(&id)) {
                         continue;
                     }
                     self.busy.remove(&(id.clone(), feed));
@@ -841,4 +942,38 @@ mod tests {
         client.close().await;
         server.close().await;
     }
+}
+
+#[test]
+fn confirmed_platform_contacts_are_live_and_never_inherit_grants() {
+    let mut f = Friends { hosted: true, ..Default::default() };
+    f.contacts.insert("legacy-endpoint".into(), Contact { name: "Legacy nickname".into(), receive_live: true, ..Default::default() });
+    let friend = buddy_net::social::Friend {
+        name: "Fox".into(),
+        game_peers: [("ravenswatch".into(), "game-endpoint".into())].into(),
+    };
+    f.apply_platform_friends([("host-id".into(), friend.clone())].into());
+    assert!(!f.contacts.contains_key("host-id"));
+    let c = &f.contacts["game-endpoint"];
+    assert!(c.platform_friend && !c.receive_live && !c.receive_replay);
+    assert_eq!(c.platform_profile.as_deref(), Some("host-id"));
+    assert!(f.platform_verified("game-endpoint"));
+    assert!(!f.platform_verified("legacy-endpoint"));
+    f.contacts.get_mut("game-endpoint").unwrap().receive_live = true;
+    f.apply_platform_friends([("host-id".into(), friend.clone())].into());
+    assert!(f.contacts["game-endpoint"].receive_live);
+    // Handoff: same person, new route. No previous route grants transfer.
+    let mut moved = friend.clone();
+    moved.game_peers.insert("ravenswatch".into(), "new-route".into());
+    f.apply_platform_friends([("host-id".into(), moved)].into());
+    assert!(!f.contacts.contains_key("game-endpoint"));
+    assert!(!f.contacts["new-route"].receive_live);
+    // Refuse ambiguous game endpoint ownership, rather than picking a profile.
+    f.apply_platform_friends([("host-id".into(), friend.clone()), ("other-id".into(), friend)].into());
+    assert!(f.platform_profiles.is_empty());
+    assert!(!f.contacts.contains_key("new-route"));
+    f.apply_platform_friends(BTreeMap::new());
+    assert!(!f.contacts.contains_key("game-endpoint"));
+    assert!(f.contacts.contains_key("legacy-endpoint"));
+    assert!(f.platform_profiles.is_empty());
 }

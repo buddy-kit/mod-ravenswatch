@@ -30,6 +30,9 @@ pub struct PreparedReport {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl ReportRequest {
+    pub(super) fn new(source: Source, run: Arc<Run>) -> Self {
+        Self { source, run }
+    }
     /// Resolve only the selected run's finished recording parts. Never send live
     /// streams, unrelated library records, local paths or saved profiles.
     pub fn prepare(self) -> Result<PreparedReport> {
@@ -168,7 +171,7 @@ impl ReportViewer {
         }
         let (send, _) = mpsc::channel();
         let (_, receive) = mpsc::channel();
-        let mut app = Desktop::with_channels(
+        let mut app = Desktop::with_channels_mode(
             false,
             Source {
                 root: PathBuf::new(),
@@ -181,9 +184,9 @@ impl ReportViewer {
             Arc::new(AtomicBool::new(false)),
             send,
             receive,
+            true,
         );
         app.pending = 0;
-        app.report_only = true;
         let run = Arc::new(run);
         app.select(&run);
         Ok(Self { app, run })
@@ -191,7 +194,140 @@ impl ReportViewer {
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         self.app.report_detail(ui, &self.run);
     }
+    /// Deep link to a recorded time without carrying external navigation state.
+    pub fn seek(&mut self, milliseconds: u64) {
+        self.app.cursor = milliseconds.min(self.run.end());
+        self.app.cursor_event = None;
+        self.app.follow = false;
+    }
     pub fn clock(&self) -> f64 {
         self.app.cursor as f64 / 1000.
+    }
+}
+
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub fn raven_report(recording: PreparedReport) -> anyhow::Result<dk2b_report_types::Report> {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use dk2b_report_types::{Cursor, Packet, Report, Summary, VERSION};
+    let clock = recording.duration_ms as f64 / 1000.;
+    let count = recording.archives.len() as i64;
+    let mut packets = Vec::new();
+    for (i, archive) in recording.archives.into_iter().enumerate() {
+        let id = (i + 1) as i64;
+        let raw = serde_json::value::RawValue::from_string(serde_json::to_string(
+            &serde_json::json!({"name": archive.name, "modified_ms": archive.modified_ms, "archive_b64": STANDARD.encode(archive.bytes)}),
+        )?)?;
+        packets.push(Packet {
+            id,
+            session_id: 1,
+            received_ms: archive.modified_ms,
+            clock: (id == count).then_some(clock),
+            raw,
+        });
+    }
+    let created_ms = i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_millis(),
+    )?;
+    Ok(Report {
+        reference: None,
+        game_id: "ravenswatch".into(),
+        version: VERSION,
+        id: uuid::Uuid::new_v4().to_string(),
+        agent_version: env!("CARGO_PKG_VERSION").into(),
+        nickname: String::new(),
+        comment: String::new(),
+        created_ms,
+        summary: Summary {
+            dota_match_id: recording.recording_id.clone(),
+            hero: recording.hero,
+            mode: "Run".into(),
+            result: recording.result,
+            first_seen: recording.start_ms,
+            last_seen: recording.end_ms,
+        },
+        cursor: Cursor {
+            packet_id: count,
+            requested_clock: Some(clock),
+        },
+        packets,
+        plans: vec![],
+        teammates: vec![],
+        chat: None,
+        timeline: serde_json::json!({"recording_id": recording.recording_id, "offset_ms": recording.offset_ms}),
+    })
+}
+
+/// Upload worker is kept in the game subprocess; host's shared configuration and
+/// signed profile proof remain platform-owned. Captured target is immutable per job.
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub struct HostedReports {
+    target: Option<dk2b_report_wire::ReportTarget>,
+    next: std::time::Instant,
+    worker: Option<std::thread::JoinHandle<std::result::Result<(), String>>>,
+}
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+impl Default for HostedReports {
+    fn default() -> Self {
+        Self {
+            target: None,
+            next: std::time::Instant::now(),
+            worker: None,
+        }
+    }
+}
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+impl HostedReports {
+    pub fn before_draw(&mut self, app: &mut Desktop) {
+        if std::time::Instant::now() >= self.next {
+            self.next = std::time::Instant::now() + Duration::from_secs(2);
+            self.target = dk2b_report_wire::configured_target().ok().flatten();
+        }
+        if self.worker.as_ref().is_some_and(|w| w.is_finished()) {
+            match self.worker.take().unwrap().join() {
+                Ok(Ok(())) => app.alert("Ravenswatch report uploaded"),
+                Ok(Err(e)) => app.alert(&format!("Report failed: {e}")),
+                Err(_) => app.alert("Report worker interrupted"),
+            }
+        }
+        app.report_enabled(self.target.is_some() && self.worker.is_none());
+    }
+    pub fn after_draw(&mut self, app: &mut Desktop) {
+        let Some(request) = app.take_report_request() else {
+            return;
+        };
+        let Some(target) = self.target.clone() else {
+            app.alert("Configure a report server in General settings");
+            return;
+        };
+        if self.worker.is_some() {
+            return;
+        }
+        app.alert("Preparing Ravenswatch report");
+        self.worker = Some(std::thread::spawn(move || {
+            let result = (|| -> anyhow::Result<()> {
+                let prepared = request
+                    .prepare()
+                    .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+                let report = raven_report(prepared)?;
+                let bytes = dk2b_report_wire::encode(&report)?;
+                let dir = super::data_root()
+                    .map_err(|e| anyhow::anyhow!(e.to_string()))?
+                    .join("report-client-v2");
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()?;
+                runtime.block_on(async {
+                    let endpoint = buddy_net::report_endpoint(&dir).await?;
+                    let result = target
+                        .upload_profile_with_progress(&endpoint, &bytes, &report.id, |_| {})
+                        .await;
+                    endpoint.close().await;
+                    result
+                })
+            })();
+            result.map_err(|e| e.to_string())
+        }));
     }
 }

@@ -19,6 +19,7 @@ pub(in crate::desktop) struct Network {
     pub(super) confirmed: BTreeSet<String>,
     editors: BTreeSet<String>,
     checked: Option<Instant>,
+    host_checked: Option<Instant>,
     editing: bool,
     following: BTreeSet<String>,
     code: String,
@@ -110,6 +111,11 @@ impl Network {
         if buddy_plugin_api::network_mode(ctx) == Some(buddy_plugin_api::NetworkMode::Disabled) {
             return;
         }
+        if host_owns_social(ctx) && self.host_checked.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+            self.loaded = false;
+            self.host_checked = Some(Instant::now());
+        }
+        if host_owns_social(ctx) { ctx.request_repaint_after(Duration::from_secs(1)); }
         self.load();
         self.check_confirmation(ctx);
         friends.check_devices(&self.confirmed, ctx);
@@ -259,6 +265,7 @@ fn code_input(raw: &str) -> Option<String> {
 
 impl App {
     pub(super) fn network_settings(&mut self, ui: &mut Ui, input: &Input, start: usize) {
+        if host_owns_social(ui.ctx()) { return; }
         let selected = self.setting;
         let net = &mut self.network;
         let mut change = None;
@@ -645,7 +652,7 @@ mod tests {
         app.device_names.insert("test".into(), "very long device name ".repeat(20));
         app.friends.contacts.insert("friend".into(), friends::Contact {
             name: "Player".into(), receive_live: false, receive_replay: false,
-            replay: None, live: None,
+            replay: None, live: None, platform_friend: false, platform_profile: None,
         });
         let render = |app: &mut App, row, accept| {
             let frame = ctx.run(RawInput {
@@ -834,5 +841,65 @@ mod tests {
         assert!(app.network.confirm.is_none());
         assert!(app.network.target.is_none());
         assert!(app.network.readers.is_empty());
+    }
+}
+
+impl App {
+    pub(in crate::desktop) fn game_device_permissions(&mut self, ui: &mut Ui) {
+        if buddy_plugin_api::network_mode(ui.ctx()) == Some(buddy_plugin_api::NetworkMode::Disabled) {
+            return;
+        }
+        self.network.load();
+        let grants = self.network.trusted.clone();
+        if grants.is_empty() { return; }
+        let mut sync = None;
+        let mut edit = None;
+        paper(ui.ctx()).show(ui, |ui| {
+            section(ui, "Ravenswatch data access", None);
+            ui.label(small("Devices are trusted in Buddy. Recording sync and remote edits require separate consent for this game."));
+            for id in &grants {
+                let name = self.device_names.get(id).cloned().unwrap_or_else(|| id.chars().take(8).collect());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(small(&name));
+                    let paired = self.network.paired.contains(id);
+                    if ui.button(if paired { "Disable Ravenswatch sync" } else { "Enable Ravenswatch sync" }).clicked() {
+                        sync = Some((id.clone(), paired));
+                    }
+                    if self.network.confirmed.contains(id) && !cfg!(target_os="macos") {
+                        let allowed = self.network.editors.contains(id);
+                        let key = format!("rw-edit-{id}");
+                        let confirm = self.network.confirm.as_ref() == Some(&key);
+                        if ui.button(if allowed { "Revoke remote edits" } else if confirm { "Confirm remote edits" } else { "Allow remote edits" }).clicked() {
+                            if allowed || confirm {
+                                edit = Some((id.clone(), !allowed));
+                                self.network.confirm = None;
+                            } else {
+                                self.network.confirm = Some(key);
+                            }
+                        }
+                    }
+                });
+            }
+            if !self.network.message.is_empty() { ui.label(small(&self.network.message)); }
+        });
+        if let Some((id, paired)) = sync {
+            // Access::Forget removes only this replica's grant; forget_device
+            // revokes platform trust and belongs solely to the host.
+            let result = crate::peers::replica().and_then(|p| if paired {
+                p.set(&id, Access::Forget)
+            } else {
+                p.enable_trusted(&id)
+            });
+            self.network.message = result.err().map(|e| e.to_string()).unwrap_or_default();
+            self.network.loaded = false;
+            self.network.load();
+            crate::peers::background();
+        }
+        if let Some((id, allow)) = edit {
+            let result = crate::peers::replica().and_then(|p| p.allow_settings(&id, allow));
+            self.network.message = result.err().map(|e| e.to_string()).unwrap_or_default();
+            self.network.loaded = false;
+            self.network.load();
+        }
     }
 }

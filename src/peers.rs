@@ -13,6 +13,11 @@ use buddy_net::{
 };
 use std::path::Path;
 fn devices(root: &Path) -> Result<DeviceStore> {
+    // Portable host profiles use the same Buddy-owned registry. Standalone
+    // and tests retain their own explicit profile directories.
+    if host::managed() && let Some(dir) = std::env::var_os("BUDDY_DATA_DIR") {
+        return Ok(DeviceStore::at(std::path::PathBuf::from(dir).join("devices")));
+    }
     let isolated = std::env::var_os("RW_BUDDY_HOME").is_some();
     #[cfg(windows)]
     let isolated = isolated

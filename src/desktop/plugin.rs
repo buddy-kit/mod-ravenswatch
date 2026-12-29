@@ -1,6 +1,12 @@
 //! Entry points for hosts that already own an eframe event loop.
 mod report;
 pub use report::*;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+mod share;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub use share::open_shared;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(in crate::desktop) use share::share_selected;
 pub use super::App as Desktop;
 use super::*;
 pub use crate::hud::control::{Control, Paint, install_sink};

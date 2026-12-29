@@ -65,7 +65,7 @@ def stage_visuals(target: str, stage: Path) -> None:
     shutil.copy2(ROOT / "data" / icon, stage / "buddy-icon.png")
     shutil.copy2(ROOT / "buddy-theme.css", stage)
     shutil.copy2(ROOT / "data/germania-one/GermaniaOne-Regular.ttf", stage / "buddy-heading.ttf")
-    for name in ("README.md", "CHANGELOG.md", "buddy-window.json"):
+    for name in ("README.md", "CHANGELOG.md", "buddy-window.json", "buddy-share.json", "buddy-notifications.json"):
         shutil.copy2(ROOT / name, stage / name)
 
 
