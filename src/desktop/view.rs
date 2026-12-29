@@ -8,6 +8,7 @@ pub(super) mod notes;
 mod bridge;
 #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
 mod remote;
+mod analysis;
 mod build;
 mod challenges;
 mod commands;
@@ -487,6 +488,13 @@ impl App {
                 if input.bookmark || ui.small_button("Mark").on_hover_text("Bookmark this moment · M").clicked() {
                     self.mark(r);
                 }
+                let toggle = ui.selectable_label(self.analysis, "Analysis")
+                    .on_hover_text("Review the recorded route and stats · I");
+                if input.back {
+                    self.analysis = false;
+                } else if toggle.clicked() || input.analysis {
+                    self.analysis = !self.analysis;
+                }
                 if ui.available_width() > 130. {
                     ui.label(small(format!("{} events", r.marks.len())));
                 }
@@ -697,7 +705,12 @@ impl App {
             && paper(ui.ctx())
                 .show(ui, |ui| self.timeline(ui, r, input))
                 .inner;
-        let frame = r.frames[r.sample_at(self.cursor, self.cursor_event)].expanded();
+        let index = r.sample_at(self.cursor, self.cursor_event);
+        if self.analysis && !saved {
+            analysis::show(ui, r, index, input.scroll);
+            return;
+        }
+        let frame = r.frames[index].expanded();
         let local = &frame.party[0];
         let mut selected = frame.selected(self.player.as_ref());
         if let Some(size) = crate::party::size(local)

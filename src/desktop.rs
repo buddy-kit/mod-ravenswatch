@@ -318,6 +318,7 @@ pub struct App {
     challenge_focus: Option<Instant>,
     cursor: u64,
     cursor_event: Option<usize>,
+    analysis: bool,
     player: Option<review::Member>,
     search: String,
     local_device_name: String,
@@ -383,6 +384,7 @@ impl App {
             challenge_focus: None,
             cursor: 0,
             cursor_event: None,
+            analysis: false,
             player: None,
             search: String::new(),
             local_device_name: "Local".into(),
@@ -432,6 +434,7 @@ impl App {
         self.player = None;
         self.follow = true;
         self.cursor_event = None;
+        self.analysis = false;
         self.cursor = 0;
         self.pending = 0;
         self.src = src;
@@ -470,6 +473,7 @@ impl App {
         self.challenge_focus = None;
         self.selected = Some((run.id.clone(), run.offset));
         self.cursor_event = None;
+        self.analysis = false;
         self.cursor = run.end();
         self.follow = true;
         self.player = None;
