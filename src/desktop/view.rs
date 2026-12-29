@@ -1460,7 +1460,7 @@ impl App {
             let idx = tabs.iter().position(|&t| t == self.tab).unwrap();
             self.tab(tabs[(idx as i32 + input.tab).rem_euclid(3) as usize]);
         }
-        // Do not carry a simultaneous bumper or action into the next page.
+        // Do not carry a simultaneous section change or action into the next page.
         let input = if input.tab != 0 { &Input::default() } else { input };
         if input.back && self.tab != Tab::Runs {
             #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]

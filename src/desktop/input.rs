@@ -74,6 +74,12 @@ pub struct Input {
 }
 
 impl Input {
+    #[cfg(any(test, not(target_arch = "wasm32")))]
+    fn shoulders(&mut self, pressed: impl Fn(usize) -> bool, section: i32) {
+        self.tab = i32::from(pressed(10)) - i32::from(pressed(9));
+        self.section = if self.tab == 0 { section } else { 0 };
+    }
+
     fn navigate_settings(&mut self) {
         if self.row == 0 && self.step == 0 {
             [self.step, self.row] = self.inspect;
@@ -153,7 +159,7 @@ impl Pad {
         let now = Instant::now();
         self.connected = true;
         let old = self.previous;
-        let pages = trigger_edges(&mut self.held, triggers);
+        let section = trigger_edges(&mut self.held, triggers);
         self.previous = keys;
         if !focused {
             return;
@@ -164,7 +170,7 @@ impl Pad {
             input.scroll = -right * 16.;
         }
         let edge = |i: usize| keys[i] && !old[i];
-        let fresh = pages != 0
+        let fresh = section != 0
             || (0..keys.len()).any(edge)
             || (direction != [0, 0] && self.previous_direction != direction);
         self.previous_direction = direction;
@@ -185,8 +191,7 @@ impl Pad {
         input.inspect = direction;
         input.row = delta(11, 12);
         input.step = delta(13, 14);
-        input.tab = pages;
-        input.section = i32::from(edge(10)) - i32::from(edge(9));
+        input.shoulders(edge, section);
         input.accept = edge(0);
         input.back = edge(1);
         input.action = edge(2);
@@ -248,8 +253,6 @@ impl Controls {
         if self.device.pad() {
             if settings {
                 input.navigate_settings();
-            } else if input.tab == 0 && !cfg!(feature = "buddy-plugin-ui") {
-                input.tab = std::mem::take(&mut input.section);
             }
             return input;
         }
@@ -407,15 +410,38 @@ fn help_respects_typing_and_key_repeats() {
 
 #[cfg(any(test, not(target_arch = "wasm32")))]
 fn trigger_edges(held: &mut [bool; 2], triggers: [i16; 2]) -> i32 {
-    let mut pages = 0;
+    let mut delta = 0;
     for (i, (down, value)) in held.iter_mut().zip(triggers).enumerate() {
         let pressed = value > if *down { 8000 } else { 16000 };
         if pressed && !*down {
-            pages += if i == 0 { -1 } else { 1 };
+            delta += if i == 0 { -1 } else { 1 };
         }
         *down = pressed;
     }
-    pages
+    delta
+}
+
+#[test]
+fn bumpers_switch_pages_and_triggers_stay_on_the_current_page() {
+    let mut held = [false; 2];
+    let mut previous = [false; 2];
+    for (buttons, triggers, expected) in [
+        ([true, false], [0, 0], (-1, 0)),
+        ([true, false], [0, 0], (0, 0)),
+        ([false, true], [20000, 0], (1, 0)),
+        ([false, false], [20000, 0], (0, 0)),
+        ([false, false], [0, 20000], (0, 1)),
+        ([false, false], [20000, 0], (0, -1)),
+        ([true, true], [0, 0], (0, 0)),
+    ] {
+        let mut input = Input::default();
+        input.shoulders(
+            |i| buttons[i - 9] && !previous[i - 9],
+            trigger_edges(&mut held, triggers),
+        );
+        assert_eq!((input.tab, input.section), expected);
+        previous = buttons;
+    }
 }
 
 #[test]
