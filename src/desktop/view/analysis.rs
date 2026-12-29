@@ -91,12 +91,17 @@ fn content(
     }
 }
 
+// Keep zero on the baseline and small hits distinct without clipping boss bursts.
+fn dps_height(value: u32) -> f32 {
+    (value as f32 / 25.).ln_1p()
+}
+
 fn charts(ui: &mut Ui, frames: &[review::Frame], index: usize, cursor: u64) {
     paper(ui.ctx()).show(ui, |ui| {
         section(ui, "Your progress", None);
         let mut any = false;
         let dps = rolling_dps(frames);
-        for (i, (name, color)) in [("Health", MINT), ("Shards", GOLD), ("DPS · 5s", ICE)]
+        for (i, (name, color)) in [("Health", MINT), ("Shards", GOLD), ("DPS · 5s · log", ICE)]
             .into_iter()
             .enumerate()
         {
@@ -138,7 +143,9 @@ fn charts(ui: &mut Ui, frames: &[review::Frame], index: usize, cursor: u64) {
             let duration = frames.last().unwrap().ms;
             let end = duration.max(1);
             let x = |ms: u64| area.left() + area.width() * (ms.min(end) as f32 / end as f32);
-            let y = |v: u32| area.bottom() - area.height() * v as f32 / max.max(1) as f32;
+            let height = |v: u32| if i == 2 { dps_height(v) } else { v as f32 };
+            let span = height(max.max(1));
+            let y = |v| area.bottom() - area.height() * (height(v) / span);
             let tick = |at, align, time, tint| {
                 p.text(
                     pos2(at, area.bottom() + 5.),
@@ -447,6 +454,17 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
 }
 
 #[test]
+fn dps_scale_preserves_zero_and_makes_ordinary_fights_visible_beside_a_burst() {
+    let fraction = |v| dps_height(v) / dps_height(4548);
+    assert_eq!(fraction(0), 0.);
+    assert!(fraction(1) > 0. && fraction(1) < fraction(25));
+    assert!((0.29..0.31).contains(&fraction(94)));
+    assert!(fraction(94) < fraction(1000) && fraction(1000) < 1.);
+    assert_eq!(fraction(4548), 1.);
+    assert!(dps_height(u32::MAX).is_finite());
+}
+
+#[test]
 fn recent_trails_fade_into_context() {
     let stroke = |age| trail_stroke(MINT, age);
     assert!(stroke(0).color.a() > stroke(90_000).color.a());
@@ -505,7 +523,7 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
                 Shape::LineSegment {points,stroke} if stroke.color==PAPER && points[0].x==points[1].x && (points[1].y-points[0].y).abs()>50.
             )).count();
             assert_eq!(cursors, 3);
-            assert!(has("DPS · 5s") && has("Peak 30"));
+            assert!(has("DPS · 5s · log") && has("Peak 30"));
             assert!(has(if index == 79 { "179" } else { "180" }));
             assert!(has("Recorded route") && has("Your progress") && has("Chapter comparison"));
             for s in &frame.shapes {

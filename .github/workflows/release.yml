@@ -2,7 +2,7 @@ name: Release Ravenswatch plugin
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', '!v*-rc*']
   workflow_dispatch:
 
 permissions:
@@ -12,6 +12,8 @@ permissions:
 jobs:
   release:
     name: Release
+    # Local candidates must also stay private on manual tag runs.
+    if: github.ref_type != 'tag' || !contains(github.ref_name, '-rc')
     uses: buddy-kit/buddy/.github/workflows/plugin-release.yml@v0.3.0
     with:
       buddy_ref: v0.3.0
