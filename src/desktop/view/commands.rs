@@ -76,11 +76,11 @@ impl Action {
         let pad = device.pad();
         match self {
             Bookmark => ("Bookmark", "M", &[0]),
-            Analysis if pad => ("Toggle analysis", x, &[2]),
+            Analysis if pad => ("Toggle analysis", "Press LS", &[]),
             Analysis => ("Toggle analysis", "I", &[0]),
-            HelpKey if pad => ("Control Center", device.menu(), &[16]),
+            HelpKey if pad => ("Toggle help", device.menu(), &[16]),
             HelpKey => ("Toggle help  (or ?)", "F1", &[0]),
-            Inspect if pad => ("Actions · Inspect build", y, &[3]),
+            Inspect if pad => ("Inspect build", "LS", &[8]),
             Inspect => ("Inspect build", "WASD", &[0, 0, 0, 0]),
             Player if pad => (
                 "Switch player",
@@ -124,8 +124,8 @@ impl Action {
                 if pad { &[4, 5] } else { &[12, 13] },
             ),
             Apply => ("Apply", x, if pad { &[2] } else { &[0] }),
-            Latest => (if pad {"Timeline / Latest"} else {"Latest event"}, a, if pad { &[0] } else { &[17] }),
-            Favorite => (if pad {"Actions · Favorite"} else {"Favorite"}, y, if pad { &[3] } else { &[0] }),
+            Latest => ("Latest event", a, if pad { &[0] } else { &[17] }),
+            Favorite => ("Favorite", y, if pad { &[3] } else { &[0] }),
             Scroll => (
                 "Scroll",
                 if pad { "RS" } else { "Wheel" },
@@ -163,7 +163,7 @@ pub(super) fn confirm_buttons(
 }
 
 impl Device {
-    pub(super) fn menu(self) -> &'static str {
+    fn menu(self) -> &'static str {
         match self {
             Device::PlayStation | Device::DualSense => "Options",
             Device::Switch => "+",
@@ -283,8 +283,7 @@ fn keycaps(
     };
     for (j, cell) in keys.iter().enumerate() {
         let center = c + vec2((j as f32 - (keys.len() - 1) as f32 / 2.) * 26., 0.);
-        let index=if device==Device::Switch && *cell<2 {1-*cell}else{*cell};
-        draw_cell(p, t, center, index, 26.);
+        draw_cell(p, t, center, *cell, 26.);
         if !device.pad() && *cell == 0 {
             let text = if keys.len() > 1 {
                 &hint[j..j + 1]
@@ -300,6 +299,11 @@ fn keycaps(
             );
         }
     }
+}
+
+pub(super) fn menu_key(p: &Painter, c: Pos2, device: Device, texture: Option<TextureId>) {
+    let (_, label, keys) = HelpKey.prompt(device, false);
+    keycaps(p, c, texture, device, label, keys);
 }
 
 impl App {
