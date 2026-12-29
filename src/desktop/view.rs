@@ -1343,10 +1343,10 @@ impl App {
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         if self.sharing_rows(ui.ctx())>0 {
             #[cfg(target_os="macos")]
-            let start=if self.editor.remote.is_some(){self.editor.remote_rows()+1}else{9};
+            let start=if self.editor.remote.is_some(){self.editor.remote_rows()+1}else{8};
             #[cfg(not(target_os="macos"))]
             let start=if self.src.peer.is_some(){
-                if self.editor.remote.is_some(){self.editor.remote_rows()+1}else{9}
+                if self.editor.remote.is_some(){self.editor.remote_rows()+1}else{8}
             } else {
                 self.bridge_rows()+usize::from(cfg!(windows)&&self.src.configurable()&&!self.editor.runtime.active)
             };
@@ -1582,7 +1582,7 @@ impl App {
                         {
                             ui.label(title("Run History", 28.));
                             ui.label(small(
-                                "Open All Devices in Settings or start recording here.",
+                                "Select All Devices above or start recording here.",
                             ));
                             ui.add_space(12.);
                             self.integration.panel(ui, true);

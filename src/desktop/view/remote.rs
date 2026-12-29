@@ -38,7 +38,7 @@ impl App {
         if peers.is_empty() {
             self.editor = Default::default();
             self.editor.read_only = true;
-            let last = 8 + self.sharing_rows(ui.ctx());
+            let last = 7 + self.sharing_rows(ui.ctx());
             if input.step == 0 {
                 self.setting = setting_index(self.setting.min(last), last, input);
             }
@@ -51,7 +51,7 @@ impl App {
             } else {
                 "Waiting for a paired gaming device. Keep Buddy open on both devices."
             }));
-            self.bridge_panel(ui, input, 9);
+            self.bridge_panel(ui, input, 8);
             return;
         }
         let current = self

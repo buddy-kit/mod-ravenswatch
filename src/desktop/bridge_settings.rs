@@ -162,8 +162,8 @@ impl Source {
 impl Editor {
     pub fn remote_rows(&self) -> usize {
         match (self.screenshots, self.overlay_controls) {
-            (true, true) => 9,
-            (false, true) => 7,
+            (true, true) => 8,
+            (false, true) => 6,
             (true, false) => 5,
             (false, false) => 4,
         }
