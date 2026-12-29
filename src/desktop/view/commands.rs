@@ -75,7 +75,7 @@ impl Action {
         let (pages, sections) = device.navigation_labels();
         let pad = device.pad();
         match self {
-            Bookmark => ("Bookmark", "M", &[]),
+            Bookmark => ("Bookmark", "M", &[0]),
             Analysis if pad => ("Toggle analysis", "Press LS", &[]),
             Analysis => ("Toggle analysis", "I", &[0]),
             HelpKey if pad => ("Toggle help", device.menu(), &[16]),
@@ -400,6 +400,10 @@ impl App {
 
 #[test]
 fn help_matches_available_commands() {
+    let (_, label, cells) = Bookmark.prompt(Device::Keys, false);
+    assert_eq!(label, "M");
+    assert_eq!(cells, Favorite.prompt(Device::Keys, false).2);
+    assert_eq!(cells, &[0]);
     assert!(actions_for(Tab::Saves, true).contains(&Restore));
     assert!(!actions_for(Tab::Saves, false).contains(&Restore));
     assert!(RUNS.contains(&Latest) && !SAVES.contains(&Latest));
