@@ -664,10 +664,10 @@ impl App {
                         .color(GOLD),
                 )
                 .min_size(vec2(34., 32.));
-                if !self.report_only && self.report_enabled && !saved && r.archived {
-                    if ui.small_button("↗").on_hover_text("Upload finished recording to Report Server").clicked() {
-                        self.report_request = Some(r.clone());
-                    }
+                if !self.report_only && self.report_enabled && !saved && r.archived
+                    && ui.small_button("↗").on_hover_text("Upload finished recording to Report Server").clicked()
+                {
+                    self.report_request = Some(r.clone());
                 }
                 if !self.report_only && (ui
                     .add(favorite)

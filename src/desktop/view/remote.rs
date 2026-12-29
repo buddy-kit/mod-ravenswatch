@@ -71,10 +71,10 @@ impl App {
         if r.clicked() {
             self.setting = 0;
         }
-        if dirty && !self.editor.busy && peers.len() > 1 {
-            if ui.button("Discard changes").clicked() || (self.setting == 0 && input.accept) {
-                self.editor.draft = self.editor.saved.unwrap();
-            }
+        if dirty && !self.editor.busy && peers.len() > 1
+            && (ui.button("Discard changes").clicked() || (self.setting == 0 && input.accept))
+        {
+            self.editor.draft = self.editor.saved.unwrap();
         }
         if self.setting == 0 && input.row != 0 {
             r.scroll_to_me(None);

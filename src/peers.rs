@@ -107,21 +107,6 @@ pub fn background() {
         })
         .ok();
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn only_original_run_files_are_shared() {
-        let lib = library(Path::new("root"));
-        assert!((lib.accept)("run-20261224-211301-868800.jsonl.zst"));
-        assert!(!(lib.accept)("settings.json"));
-        assert!(!(lib.accept)("../run-20261224-211301-868800.jsonl.zst"));
-        assert!((lib.live.unwrap().accept)(
-            "run-20261224-211301-868800.jsonl"
-        ));
-        assert_eq!(lib.originals, Path::new("root/library/recordings"));
-    }
-}
 
 pub(crate) fn labels() -> std::collections::BTreeMap<String, String> {
     plugin::data_root()
@@ -211,5 +196,21 @@ pub(crate) fn rename(id: Option<&str>, name: &str) -> Result<()> {
         .map_err(|e| anyhow!("{e}"))
     } else {
         devices(&root)?.rename(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_original_run_files_are_shared() {
+        let lib = library(Path::new("root"));
+        assert!((lib.accept)("run-20261224-211301-868800.jsonl.zst"));
+        assert!(!(lib.accept)("settings.json"));
+        assert!(!(lib.accept)("../run-20261224-211301-868800.jsonl.zst"));
+        assert!((lib.live.unwrap().accept)(
+            "run-20261224-211301-868800.jsonl"
+        ));
+        assert_eq!(lib.originals, Path::new("root/library/recordings"));
     }
 }

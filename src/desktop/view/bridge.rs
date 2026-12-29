@@ -580,7 +580,7 @@ fn setting_row(
         return choices(ui, id, value, selected, editable);
     }
     if let Some(d) = draft
-        && matches!(id, 6 | 7 | 8)
+        && matches!(id, 6..=8)
     {
         let (r, response) = ui.allocate_exact_size(
             vec2(ui.available_width(), 36.),
