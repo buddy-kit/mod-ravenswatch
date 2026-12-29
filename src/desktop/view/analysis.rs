@@ -2,7 +2,7 @@ use super::build::number;
 use super::*;
 use review::analysis::{Point, Route, chapters};
 
-pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, scroll: f32) {
+pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f32) {
     let frames = &run.frames[..=index];
     let chapter = frames[index].trend().chapter;
     let mut route = Route::through(frames, chapter);
@@ -10,32 +10,33 @@ pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, scroll: f32) {
     ScrollArea::vertical()
         .id_salt(("analysis", &run.id, run.offset))
         .show(ui, |ui| {
-            content(ui, run, index, scroll, frames, chapter, &route);
+            content(ui, run, index, cursor, scroll, &route);
         });
 }
 fn content(
     ui: &mut Ui,
     run: &Run,
     index: usize,
+    cursor: u64,
     scroll: f32,
-    frames: &[review::Frame],
-    chapter: Option<u64>,
     route: &Route,
 ) {
     if scroll != 0. {
         ui.scroll_with_delta(vec2(0., scroll));
     }
+    let frames = &run.frames[..=index];
+    let chapter = frames[index].trend().chapter;
     let has_route = !route.tracks[0].is_empty();
     if has_route && ui.available_width() >= 715. {
         ui.columns(2, |cols| {
             map(&mut cols[0], route, chapter);
-            charts(&mut cols[1], frames);
+            charts(&mut cols[1], &run.frames, index, cursor);
         });
     } else {
         if has_route {
             map(ui, route, chapter);
         }
-        charts(ui, frames);
+        charts(ui, &run.frames, index, cursor);
     }
     paper(ui.ctx()).show(ui, |ui| {
         section(ui, "Chapter comparison", None);
@@ -87,7 +88,7 @@ fn content(
     }
 }
 
-fn charts(ui: &mut Ui, frames: &[review::Frame]) {
+fn charts(ui: &mut Ui, frames: &[review::Frame], index: usize, cursor: u64) {
     paper(ui.ctx()).show(ui, |ui| {
         section(ui, "Your progress", None);
         let mut any = false;
@@ -104,13 +105,10 @@ fn charts(ui: &mut Ui, frames: &[review::Frame]) {
                 continue;
             };
             any = true;
+            let current = (!frames[index].gap).then(|| frames[index].trend().values[i]).flatten();
             ui.horizontal(|ui| {
                 ui.label(title(name, 17.).color(color));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let current = frames
-                        .last()
-                        .filter(|f| !f.gap)
-                        .and_then(|f| f.trend().values[i]);
                     ui.label(title(
                         current.map_or_else(|| "—".into(), |v| number(v as f64)),
                         18.,
@@ -129,6 +127,8 @@ fn charts(ui: &mut Ui, frames: &[review::Frame]) {
             p.rect_filled(rect, 3., BG);
             let area = rect.shrink(5.);
             let end = frames.last().unwrap().ms.max(1);
+            let x = |ms: u64| area.left() + area.width() * (ms.min(end) as f32 / end as f32);
+            let y = |v: u32| area.bottom() - area.height() * v as f32 / max.max(1) as f32;
             let mut line = vec![];
             let mut previous = None;
             let flush = |line: &mut Vec<Pos2>| {
@@ -151,10 +151,7 @@ fn charts(ui: &mut Ui, frames: &[review::Frame]) {
                     flush(&mut line);
                     continue;
                 };
-                let pt = pos2(
-                    area.left() + area.width() * f.ms as f32 / end as f32,
-                    area.bottom() - area.height() * v as f32 / max.max(1) as f32,
-                );
+                let pt = pos2(x(f.ms), y(v));
                 if line
                     .last()
                     .is_none_or(|last: &Pos2| last.distance(pt) >= 0.7)
@@ -162,10 +159,12 @@ fn charts(ui: &mut Ui, frames: &[review::Frame]) {
                     line.push(pt);
                 }
             }
-            if let Some(&pt) = line.last() {
-                p.circle_filled(pt, 3., color);
-            }
             flush(&mut line);
+            p.vline(x(cursor), area.y_range(), Stroke::new(1.2_f32, PAPER));
+            // Equal-time events share the line but can have different values.
+            if let Some(value) = current {
+                p.circle(pos2(x(cursor), y(value)), 3.5, color, Stroke::new(1.2_f32, BG));
+            }
         }
         if !any {
             ui.label(small("No stats recorded yet."));
@@ -324,7 +323,7 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
                     ..Default::default()
                 },
                 |ctx| {
-                    CentralPanel::default().show(ctx, |ui| show(ui, &run, index, 0.));
+                    CentralPanel::default().show(ctx, |ui| show(ui, &run, index, run.frames[index].ms, 0.));
                 },
             );
             let has = |label: &str| {
@@ -334,6 +333,8 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
                     .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.text().contains(label)))
             };
             assert_eq!(has("Chest"), index == 80);
+            assert!(has("Peak 229"));
+            assert!(has(if index == 79 { "179" } else { "180" }));
             assert!(has("Recorded route") && has("Your progress") && has("Chapter comparison"));
             for s in &frame.shapes {
                 if let Shape::Rect(r) = &s.shape

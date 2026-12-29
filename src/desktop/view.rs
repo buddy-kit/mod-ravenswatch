@@ -485,11 +485,14 @@ impl App {
             ui.label(small(format!("/  {}", clock(r.end()))))
                 .on_hover_text(format!("{reason} Recording length {}", clock(r.wall_ms)));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let mark = ui.small_button("Mark").on_hover_text("Bookmark this moment · M");
+                let action = |ui: &mut Ui, label, active| {
+                    ui.add_sized([78., 28.], Button::new(label).selected(active))
+                };
+                let mark = action(ui, "Mark", false).on_hover_text("Bookmark this moment · M");
                 if mark.clicked() || input.bookmark {
                     self.mark(r);
                 }
-                let toggle = ui.selectable_label(self.analysis, "Analysis")
+                let toggle = action(ui, "Analysis", self.analysis)
                     .on_hover_text("Review the recorded route and stats · I");
                 if input.back {
                     self.analysis = false;
@@ -708,7 +711,7 @@ impl App {
                 .inner;
         let index = r.sample_at(self.cursor, self.cursor_event);
         if self.analysis && !saved {
-            analysis::show(ui, r, index, input.scroll);
+            analysis::show(ui, r, index, self.cursor, input.scroll);
             return;
         }
         let frame = r.frames[index].expanded();
