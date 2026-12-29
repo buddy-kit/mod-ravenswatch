@@ -98,14 +98,33 @@ For a folder outside the library, use `ravenswatch-buddy --library PATH` from th
 The viewer can open existing libraries without the game. Run History lists files directly in `recordings/`. Saved Games reads backups from `checkpoints/<backup>/`. Move copies outside those locations to keep them out of the viewer. New runs record automatically while you play through the launcher, even with the viewer closed. Completed recordings use Zstandard compression.
 
 - In **Run History**, select a run and scrub the timeline or select a Chronicle event. Step left or right to review events individually, even when the game clock was paused. Hover over a talent or item for details. Hover over the total duration to see how Buddy calculated it.
-- Select **Analysis**, press **I** or click the **left stick** in Run History. Step through events or scrub the timeline to update the view. Press Back or Escape to return to the same moment. Scroll with the right stick or mouse wheel.
+- Select **Analysis**, press **I** or use the secondary face button in Run History. Step through events or scrub the timeline to update the view. Press Back or Escape to return to the same moment. Scroll with the right stick or mouse wheel.
 - Health, shards and damage per second (DPS) charts show the full recording. DPS averages the previous five seconds of recorded time and restarts after gaps, chapter changes or damage resets. Its logarithmic scale keeps small fights visible alongside big bursts. Zero stays at the baseline. The cursor and peak show actual DPS. The run summary and chapter comparison keep damage totals. The vertical line, dots and current values follow the timeline. Peak covers the whole run.
 - Build changes and chapter comparisons stop at the selected moment. Comparisons use the lowest observed HP, net shard changes and damage increases between consecutive readings. Gaps and counter resets can leave some changes uncounted. Shard drops include purchases and losses.
 - The Chronicle groups a down and its confirmed revival at the moment the hero fell. Select the entry to inspect that moment. It shows the recovery time and identifies a feather or altar when supported. Shared feather changes stay separate when several heroes are down.
 - With position samples, the map follows the recorded hero. Trails highlight the last three minutes. Dots show the latest positions and red crosses mark where players went down. An ally can revive a downed player without spending a feather.
 - Landmark icons show places previously displayed in that area. They do not confirm completion. Chapter map alignment is approximate. Distant rooms use a plain background. Missing artwork falls back to a plain route and numbered landmarks.
-- Hover over **?** for page shortcuts or click to pin them. Toggle help with **F1** or **?**, **Menu** on Xbox or Steam Deck, **Options** on PlayStation, or **+** on Switch. Click the end of the timeline to follow the latest event.
-- Use the bumpers to switch pages. In the Buddy plugin, either trigger opens the device picker from Run History or Saved Games. In Settings, the triggers switch sections. Browse runs and events with the D-pad, inspect items with the left stick and scroll the Chronicle with the right stick.
+
+### Controller preview · 0.7.0-rc4
+
+Press **Menu** (Xbox or Deck), **Options** (PlayStation), **+** (Switch) or **F2** to open the Ravenswatch Control Center. Open it again to return directly to your run. **Back** closes one level at a time.
+
+| Control | Action |
+| --- | --- |
+| D-pad or left stick | Move focus. From the library, Right enters the timeline or inspects a save. |
+| Cross / A | Select, open a setting or follow the latest event on the timeline |
+| Circle / B | Back or cancel |
+| Triangle / Y / Switch X, F3 | Actions for the current page, including search, bookmarks, favorites and sharing when available |
+| Square / X / Switch Y | Analysis, restore confirmation or Apply, depending on the page |
+| Bumpers | Switch pages or switch tabs inside a preview |
+| Triggers | Choose a library or switch settings sections |
+| Right stick | Scroll |
+
+On the timeline, step through events with Left and Right. Down moves to the Chronicle. Browse it with Up and Down, then go Left to inspect the build. In Analysis, Left and Right seek and Up and Down scroll. Choose **Actions → Bookmark** to mark a moment. Select it again to edit, then use the secondary button for the on-screen keyboard. **Done** returns to the note before saving.
+
+**Social and Plugins are interaction previews inside Ravenswatch.** Device and friend names come from Buddy when available. Example entries, messages, device changes and installation controls are simulated. Use Buddy’s footer for real chat and pairing, or **Open Buddy manager** to manage installed games. Changes to Ravenswatch settings and recordings are real.
+
+- Hover over **?** for page shortcuts or click to pin them. Toggle help with **F1** or **?**. Click the end of the timeline to follow the latest event.
 - On Windows, the viewer supports Xbox and other XInput-compatible controllers.
 - Click the active **Run History** or **Saved Games** tab to choose a library. Manage devices and friends under **Social**. **All Devices** includes paired recordings and existing cached archives.
 - Select a gaming device from the active library tab, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
