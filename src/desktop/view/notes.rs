@@ -17,7 +17,7 @@ pub(in crate::desktop) fn attach(runs: &mut [Arc<Run>], notes: &[Note]) {
             let Some((start, _, _)) = frames.clone().next() else {
                 continue;
             };
-            let Some((end, _, _)) = frames.clone().last() else {
+            let Some((end, _, _)) = frames.clone().next_back() else {
                 continue;
             };
             if n.elapsed < start || n.elapsed > end.saturating_add(1000) {

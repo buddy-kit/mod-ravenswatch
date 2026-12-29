@@ -262,10 +262,8 @@ impl App {
         let selected = self.setting;
         let net = &mut self.network;
         let mut change = None;
-        if input.row != 0 || input.step != 0 {
-            if net.confirm.take().is_some() {
-                net.message.clear();
-            }
+        if (input.row != 0 || input.step != 0) && net.confirm.take().is_some() {
+            net.message.clear();
         }
         paper(ui.ctx()).show(ui, |ui| {
             section(ui, if net.incoming.is_some() {"Pairing request"} else if net.entry==Entry::AddDevice {"Add device"} else {"Device details"}, None);
@@ -702,8 +700,7 @@ mod tests {
 
     #[test]
     fn waiting_has_no_phantom_code_fields_and_decline_grants_nothing() {
-        let mut net = Network::default();
-        net.entry=Entry::AddDevice;
+        let mut net = Network { entry: Entry::AddDevice, ..Default::default() };
         assert_eq!(net.rows(), 4);
         let task = std::thread::spawn(|| Ok(false));
         while !task.is_finished() { std::thread::yield_now(); }

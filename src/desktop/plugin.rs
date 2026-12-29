@@ -127,8 +127,8 @@ fn mac_switcher_icon_keeps_a_transparent_margin() {
     let image = icon();
     let w = image.width as usize;
     let h = image.height as usize;
-    assert!(image.rgba.chunks_exact(4).any(|p| p[3] == 255));
-    for (i, p) in image.rgba.chunks_exact(4).enumerate() {
+    assert!(image.rgba.as_chunks::<4>().0.iter().any(|p| p[3] == 255));
+    for (i, p) in image.rgba.as_chunks::<4>().0.iter().enumerate() {
         if p[3] > 16 {
             assert!((w / 16..w - w / 16).contains(&(i % w)));
             assert!((h / 16..h - h / 16).contains(&(i / w)));
@@ -251,6 +251,23 @@ pub fn record() -> Result<()> {
     }
 }
 
+impl App {
+    /// Names are supplied by the platform; recording paths and run identities
+    /// remain the authenticated endpoint IDs. Standalone keeps its legacy labels.
+    pub fn set_device_names(
+        &mut self,
+        local: &str,
+        names: &std::collections::BTreeMap<String, String>,
+    ) {
+        if self.local_device_name != local && !local.is_empty() {
+            self.local_device_name = local.to_owned();
+        }
+        if &self.device_names != names {
+            self.device_names = names.clone();
+        }
+    }
+}
+
 #[cfg(test)]
 mod gamescope_tests {
     use super::*;
@@ -270,22 +287,5 @@ mod gamescope_tests {
         assert!(!Arc::ptr_eq(&first, &second));
         first.store(true, Ordering::Relaxed);
         assert!(!second.load(Ordering::Relaxed));
-    }
-}
-
-impl App {
-    /// Names are supplied by the platform; recording paths and run identities
-    /// remain the authenticated endpoint IDs. Standalone keeps its legacy labels.
-    pub fn set_device_names(
-        &mut self,
-        local: &str,
-        names: &std::collections::BTreeMap<String, String>,
-    ) {
-        if self.local_device_name != local && !local.is_empty() {
-            self.local_device_name = local.to_owned();
-        }
-        if &self.device_names != names {
-            self.device_names = names.clone();
-        }
     }
 }

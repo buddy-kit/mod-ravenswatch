@@ -76,7 +76,8 @@ impl Action {
         let pad = device.pad();
         match self {
             Bookmark => ("Bookmark", "M", &[]),
-            Analysis => ("Toggle analysis", if pad { "Press LS" } else { "I" }, &[]),
+            Analysis if pad => ("Toggle analysis", "Press LS", &[]),
+            Analysis => ("Toggle analysis", "I", &[0]),
             HelpKey if pad => ("Toggle help", device.menu(), &[16]),
             HelpKey => ("Toggle help  (or ?)", "F1", &[0]),
             Inspect if pad => ("Inspect build", "LS", &[8]),

@@ -149,8 +149,7 @@ fn window_settings_do_not_copy_ids_on_navigation() -> Result<(), Box<dyn std::er
         };
         let key = match n {
             2 | 3 => Some(egui::Key::Comma),
-            4 | 5 | 6 | 7 | 8 | 9 => Some(egui::Key::ArrowDown),
-            10 | 11 => Some(egui::Key::ArrowDown),
+            4..=11 => Some(egui::Key::ArrowDown),
             _ => None,
         };
         if let Some(key) = key {
