@@ -13,7 +13,6 @@ enum Action {
     Favorite,
     Scroll,
     Inspect,
-    Player,
     HelpKey,
     Setting,
     Change,
@@ -82,16 +81,6 @@ impl Action {
             HelpKey => ("Toggle help  (or ?)", "F1", &[0]),
             Inspect if pad => ("Inspect build", "LS", &[8]),
             Inspect => ("Inspect build", "WASD", &[0, 0, 0, 0]),
-            Player if pad => (
-                "Switch player",
-                device.select(),
-                if matches!(device, Device::DualSense | Device::PlayStation) {
-                    &[18]
-                } else {
-                    &[17]
-                },
-            ),
-            Player => ("Switch player", "P", &[0]),
             Pages => ("Switch page", pages, if pad { &[6, 7] } else { &[20] }),
             Browse | Setting => (
                 if self == Setting {
@@ -170,16 +159,6 @@ impl Device {
             _ => "Menu",
         }
     }
-    pub(super) fn select(self) -> &'static str {
-        match self {
-            Device::PlayStation => "Share",
-            Device::DualSense => "Create",
-            Device::Switch => "−",
-            Device::Xbox => "View",
-            _ => "P",
-        }
-    }
-
     pub(super) fn sheet(self) -> &'static str {
         match self {
             Device::PlayStation => "@ButtonsPS4",
@@ -307,7 +286,7 @@ pub(super) fn menu_key(p: &Painter, c: Pos2, device: Device, texture: Option<Tex
 }
 
 impl App {
-    pub(super) fn help_panel(&mut self, ctx: &Context, button: &Response, party: bool) {
+    pub(super) fn help_panel(&mut self, ctx: &Context, button: &Response) {
         let device = self.controls.device;
         let mut close = false;
         let shown = Area::new(Id::new("controls"))
@@ -360,7 +339,6 @@ impl App {
                             .copied()
                             .filter(|action| !device.pad() || *action != Bookmark)
                             .chain((cfg!(feature = "buddy-plugin-ui") && self.tab != Tab::Options).then_some(Devices))
-                            .chain(party.then_some(Player))
                             .chain([HelpKey])
                         {
                             let (mut label, hint, keys) =

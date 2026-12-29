@@ -139,7 +139,9 @@ impl App {
         let columns = grid_columns(width);
         let id = ui.id().with(("inspect", &self.player));
         let mut focus = ui.data(|d| d.get_temp::<(usize, usize)>(id));
-        if input.inspect != [0, 0] {
+        if self.party_focus {
+            focus = None;
+        } else if input.inspect != [0, 0] {
             focus = navigate(focus, lengths, columns, input.inspect);
         } else if matches!(self.controls.device, super::super::input::Device::Mouse)
             || input.back
@@ -148,6 +150,7 @@ impl App {
         {
             focus = None;
         }
+        self.inspect_above = focus.is_some_and(|(_, index)| index >= columns);
         if let Some(pos) = focus {
             ui.data_mut(|d| d.insert_temp(id, pos));
         } else {
