@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- **Desktop** — Keep timeline controls in place when marking a moment and ignore modified or repeated Analysis and Mark shortcuts.
 - **Desktop + In-game** — Recognize the Roc cave and use the same resource names for current and archived landmarks, including wells and mirror rooms.
 - **Desktop** — Step through every Chronicle event and bookmark its exact frame, even when several choices share a timestamp.
 - **CLI** — Include shard gains in the approach to a confirmed Thieves’ Room and associate delayed entrance markers with recent exits.
