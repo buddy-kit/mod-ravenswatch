@@ -97,7 +97,7 @@ The viewer can open existing libraries without the game. Run History lists files
 
 - In **Run History**, select a run and scrub the timeline or select a Chronicle event. Hover over a talent or item for details. Hover over the total duration to see how Buddy calculated it.
 - Hover over **?** for page shortcuts or click to pin them. Toggle help with **F1** or **?**, **Menu** on Xbox or Steam Deck, **Options** on PlayStation, or **+** on Switch. Click the end of the timeline to follow the latest event.
-- With a controller, change tabs with the triggers, browse runs and events with the D-pad, inspect items with the left stick, and scroll the Chronicle with the right stick.
+- Use the bumpers to switch pages. In the Buddy plugin, either trigger opens the device picker from Run History or Saved Games. In Settings, the triggers switch sections. Browse runs and events with the D-pad, inspect items with the left stick and scroll the Chronicle with the right stick.
 - On Windows, the viewer supports Xbox and other XInput-compatible controllers.
 - Choose a library from the device menu in the header. Manage devices and friends under **Settings → Connections**. **All Devices** includes paired recordings and existing cached archives.
 - On Mac, use **Settings → Ravenswatch** to inspect a paired gaming device. For remote changes, enable **Allow remote edits** for that Mac in Connections on the gaming device. Select the Mac in **Device details** to grant or revoke access. To change automatic backups, select the gaming device in **Connections**, change **Back up on Save & Quit** and confirm with **Apply**.

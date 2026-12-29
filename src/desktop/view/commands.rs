@@ -70,7 +70,8 @@ impl Action {
         );
     }
     fn prompt(self, device: Device, saved: bool) -> (&'static str, &'static str, &'static [usize]) {
-        let [a, b, x, y, triggers] = device.labels();
+        let [a, b, x, y] = device.labels();
+        let (pages, sections) = device.navigation_labels();
         let pad = device.pad();
         match self {
             Bookmark => ("Bookmark", "M", &[]),
@@ -88,7 +89,7 @@ impl Action {
                 },
             ),
             Player => ("Switch player", "P", &[0]),
-            Pages => ("Switch page", triggers, if pad { &[4, 5] } else { &[20] }),
+            Pages => ("Switch page", pages, if pad { &[6, 7] } else { &[20] }),
             Browse | Setting => (
                 if self == Setting {
                     "Select setting"
@@ -116,8 +117,8 @@ impl Action {
             Select => ("Select / connect", a, if pad { &[0] } else { &[17] }),
             Sections | Devices => (
                 if self == Sections { "Settings tabs" } else { "Devices" },
-                device.bumpers(),
-                if pad { &[6, 7] } else { &[12, 13] },
+                sections,
+                if pad { &[4, 5] } else { &[12, 13] },
             ),
             Apply => ("Apply", x, if pad { &[2] } else { &[0] }),
             Latest => ("Latest event", a, if pad { &[0] } else { &[17] }),
@@ -227,19 +228,28 @@ pub(super) fn section_keys(
 
 #[test]
 fn shoulder_prompts_match_controller_sheets() {
-    for device in [
-        Device::Xbox,
-        Device::DualSense,
-        Device::PlayStation,
-        Device::Switch,
+    for (device, bumpers, triggers) in [
+        (Device::Xbox, "LB / RB", "LT / RT"),
+        (Device::DualSense, "L1 / R1", "L2 / R2"),
+        (Device::PlayStation, "L1 / R1", "L2 / R2"),
+        (Device::Switch, "L / R", "ZL / ZR"),
     ] {
-        assert_eq!(Sections.prompt(device, false).2, &[6, 7]);
-        assert_eq!(Pages.prompt(device, false).2, &[4, 5]);
+        let (_, text, glyphs) = Pages.prompt(device, false);
+        assert_eq!(text, bumpers);
+        assert_eq!(glyphs, &[6, 7]);
+        for action in [Sections, Devices] {
+            let (_, text, glyphs) = action.prompt(device, false);
+            assert_eq!(text, triggers);
+            assert_eq!(glyphs, &[4, 5]);
+        }
     }
 }
 
 #[test]
 fn keyboard_page_keys_use_the_game_sheet_for_tabs_and_devices() {
+    let (_, fallback, cells) = Pages.prompt(Device::Keys, false);
+    assert_eq!(fallback, "Tab");
+    assert_eq!(cells, &[20]);
     for action in [Sections, Devices] {
         let (_, fallback, cells) = action.prompt(Device::Keys, false);
         assert_eq!(fallback, "PgUp / PgDn");

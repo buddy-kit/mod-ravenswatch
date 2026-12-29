@@ -45,7 +45,7 @@ The game manager ships with the Buddy app. Updating only the Ravenswatch plugin 
 
 ## Settings
 
-Use the triggers (L2/R2) or Tab and Shift+Tab to switch main pages. In Settings, use the bumpers (L1/R1) or Page Up and Page Down to move between tabs. Each tab remembers its selected row.
+Use the bumpers (L1/R1) or Tab and Shift+Tab to switch main pages. In Settings, use the triggers (L2/R2) or Page Up and Page Down to move between tabs. Each tab remembers its selected row.
 
 - **General** controls interface scale, beta versions, networking and game management in Buddy Kit. Changes save immediately. Scale is limited by the available window size.
 - **Connections** pairs devices and controls sharing, remote edits and automatic backups. Select a library in the header.
@@ -57,7 +57,7 @@ Open **Settings → Connections** on both devices.
 
 1. On one device choose **Show pairing code**. Keep Connections open. The code lasts five minutes.
 2. On the other device enter the code and choose **Pair device**, then **Confirm pairing**. Check that the short ID on both screens matches. Choose **Accept** on the first device. Decline any unexpected request.
-3. In Run History or Saved Games, open the device menu with either bumper, Page Up, Page Down or a click. Use the D-pad or arrows to move, confirm to select, or Back to cancel.
+3. In Run History or Saved Games, open the device menu with either trigger, Page Up, Page Down or a click. Use the D-pad or arrows to move, confirm to select, or Back to cancel.
 
 If a device already appears as **Trusted**, choose **Enable sync** and **Confirm sync** on both machines instead of exchanging codes. This shares Ravenswatch data only. Other games must enable their own sync and editing permissions. **Forget** removes trust and access across participating Buddy games on this computer. Downloaded runs stay on disk.
 
