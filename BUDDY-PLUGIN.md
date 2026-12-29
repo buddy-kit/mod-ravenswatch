@@ -139,6 +139,12 @@ A down marker requires a transition from positive to zero HP for the same player
 
 Only initial, display-on and activity samples with a valid marker ID, coordinates, a scoped hero position and all three display flags on qualify for the route. The regression summary counts these samples under `native_route_named_samples` and `native_route_unknown_samples`. A repeated marker can count several times. The desktop uses exact resource matches and omits conflicting or unknown labels. A marker can remain in the replay after it disappears in the game. Location-only probes never publish a landmark.
 
+### Chronicle revivals
+
+The Chronicle matches health transitions or explicit revival counters within each continuous recording part. The event stays on the original down sample. Duration uses the replay clock, rounded to seconds. A gap over 2.5 seconds between recording samples, a chapter change or a roster change breaks the match. An expired down timer alone does not confirm a revival.
+
+A single feather debit can belong to a confirmed recovery when only one hero was down. Explicit revival counters take precedence. Shared debits with several possible recipients stay separate. A hero name identifies who stood back up. Current recordings do not identify the rescuer.
+
 ### Matching interactions in recordings
 
 Run `ravenswatch-buddy regression <recording>` for individual `map_observations`. Use `--summary` for counts in `marker_events`. New recordings use native probes exclusively. The offline reader still recognizes archived `map_signals`.
