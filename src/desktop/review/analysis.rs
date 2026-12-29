@@ -258,6 +258,51 @@ impl Frame {
     }
 }
 
+/// A trailing five-second rate. Never borrow damage from a later cursor position.
+pub fn rolling_dps(frames: &[Frame]) -> Vec<Option<u32>> {
+    const WINDOW: u64 = 5_000;
+    let mut result = vec![None; frames.len()];
+    let mut start = 0;
+    for (i, f) in frames.iter().enumerate() {
+        let t = f.trend();
+        let Some(total) = t.values[2].filter(|_| !f.gap && t.chapter.is_some()) else {
+            start = i + 1;
+            continue;
+        };
+        if start == i {
+            continue;
+        }
+        let prev = &frames[i - 1];
+        let last = prev.trend();
+        if last.chapter != t.chapter
+            || last.values[2] > Some(total)
+            || f.ms < prev.ms
+            || f.ms - prev.ms > WINDOW
+        {
+            start = i;
+            continue;
+        }
+        let Some(cutoff) = f.ms.checked_sub(WINDOW) else {
+            continue;
+        };
+        if frames[start].ms > cutoff {
+            continue;
+        }
+        // Advance once per sample, including duplicate timestamps at the boundary.
+        while frames[start + 1].ms <= cutoff {
+            start += 1;
+        }
+        let a = &frames[start];
+        let b = &frames[start + 1];
+        if let (Some(lo), Some(hi)) = (a.trend().values[2], b.trend().values[2]) {
+            let fraction = (cutoff - a.ms) as f64 / (b.ms - a.ms) as f64;
+            let gain = f64::from(total - lo) - fraction * f64::from(hi - lo);
+            result[i] = Some((gain * 1000. / WINDOW as f64).round() as u32);
+        }
+    }
+    result
+}
+
 #[derive(Default, Debug)]
 pub struct Chapter {
     pub id: u64,
@@ -413,6 +458,61 @@ mod tests {
             "party_rows":[{},{"slot":2,"epoch":0,"marker_hero_xyz":[1,1,1]}]});
         assert!(Position::read(row.as_object().unwrap()).unwrap().players[1].is_none());
     }
+    #[test]
+    fn dps_uses_elapsed_time_and_never_looks_ahead() {
+        let mut frames = vec![];
+        for (ms, total) in [
+            (0, 100),
+            (2000, 300),
+            (5000, 600),
+            (5000, 700),
+            (6000, 700),
+            (10000, 700),
+        ] {
+            let mut f = frame(ms, 0);
+            f.trend = Some(Trend {
+                chapter: Some(0),
+                values: [None, None, Some(total)],
+            });
+            frames.push(f);
+        }
+        let rates = rolling_dps(&frames);
+        assert_eq!(
+            rates,
+            [None, None, Some(100), Some(120), Some(100), Some(0)]
+        );
+        assert_eq!(rates[..3], rolling_dps(&frames[..3]));
+        assert_eq!(chapters(&frames)[0].damage, Some(600));
+    }
+
+    #[test]
+    fn dps_restarts_after_discontinuities() {
+        for reason in 0..6 {
+            let mut frames: Vec<_> = (0..=12)
+                .map(|i| {
+                    let mut f = frame(i * 1000, 0);
+                    f.trend = Some(Trend {
+                        chapter: Some(0),
+                        values: [None, None, Some(100 + i as u32)],
+                    });
+                    f
+                })
+                .collect();
+            match reason {
+                0 => frames[6].gap = true,
+                1 => frames[6].trend.as_mut().unwrap().values[2] = None,
+                2 => frames[6].trend.as_mut().unwrap().values[2] = Some(0),
+                3 => frames[6].trend.as_mut().unwrap().chapter = Some(1),
+                4 => frames[6].ms = 0,
+                _ => frames[6].ms = 20_000,
+            }
+            let rates = rolling_dps(&frames);
+            assert_eq!(rates[5], Some(1));
+            assert!(rates[6..11].iter().all(Option::is_none));
+            assert_eq!(rates[12], Some(1));
+        }
+    }
+
     #[test]
     fn chapter_changes_ignore_gaps_missing_readings_and_resets() {
         let mut frames: Vec<_> = (0..6).map(|i| frame(i, 0)).collect();

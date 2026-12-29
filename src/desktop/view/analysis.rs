@@ -1,6 +1,6 @@
 use super::build::number;
 use super::*;
-use review::analysis::{Point, Route, chapters};
+use review::analysis::{Point, Route, chapters, rolling_dps};
 
 type Art<'a> = dyn FnMut(&Ui, &str) -> Option<TextureId> + 'a;
 
@@ -95,22 +95,25 @@ fn charts(ui: &mut Ui, frames: &[review::Frame], index: usize, cursor: u64) {
     paper(ui.ctx()).show(ui, |ui| {
         section(ui, "Your progress", None);
         let mut any = false;
-        for (i, (name, color)) in [("Health", MINT), ("Shards", GOLD), ("Damage", ICE)]
+        let dps = rolling_dps(frames);
+        for (i, (name, color)) in [("Health", MINT), ("Shards", GOLD), ("DPS · 5s", ICE)]
             .into_iter()
             .enumerate()
         {
-            let Some(max) = frames
-                .iter()
-                .filter(|f| !f.gap)
-                .filter_map(|f| f.trend().values[i])
-                .max()
-            else {
+            let value = |n: usize| {
+                if i == 2 {
+                    dps[n]
+                } else if frames[n].gap {
+                    None
+                } else {
+                    frames[n].trend().values[i]
+                }
+            };
+            let Some(max) = (0..frames.len()).filter_map(value).max() else {
                 continue;
             };
             any = true;
-            let current = (!frames[index].gap)
-                .then(|| frames[index].trend().values[i])
-                .flatten();
+            let current = value(index);
             ui.horizontal(|ui| {
                 ui.label(title(name, 17.).color(color));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -167,13 +170,13 @@ fn charts(ui: &mut Ui, frames: &[review::Frame], index: usize, cursor: u64) {
                     p.circle_filled(pt, 1.8, color);
                 }
             };
-            for f in frames {
+            for (n, f) in frames.iter().enumerate() {
                 let t = f.trend();
                 if previous != t.chapter {
                     flush(&mut line);
                     previous = t.chapter;
                 }
-                let Some(v) = t.values[i].filter(|_| !f.gap) else {
+                let Some(v) = value(n) else {
                     flush(&mut line);
                     continue;
                 };
@@ -460,7 +463,7 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
     let mut body = String::new();
     for i in 0..130 {
         let mut row = json!({"level":2,"chapter":0,"hp":100+i,"shards":100-i/2,
-            "hero_name":"Beowulf","combat_run":1,"marker_generation":1,"marker_hero_xyz":[i,0,i]});
+            "dealt_attack":i*30,"damage":i*30,"hero_name":"Beowulf","combat_run":1,"marker_generation":1,"marker_hero_xyz":[i,0,i]});
         if i == 80 {
             row["marker_probe"] = json!({"id":4,"change":"display_on","sample":{"kind":"chest",
                 "asset":"Rare_Chest","xyz":[1,2,3],"display":true,"big":true,"small":true}});
@@ -501,7 +504,8 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
             let cursors = frame.shapes.iter().filter(|s| matches!(&s.shape,
                 Shape::LineSegment {points,stroke} if stroke.color==PAPER && points[0].x==points[1].x && (points[1].y-points[0].y).abs()>50.
             )).count();
-            assert_eq!(cursors, 2);
+            assert_eq!(cursors, 3);
+            assert!(has("DPS · 5s") && has("Peak 30"));
             assert!(has(if index == 79 { "179" } else { "180" }));
             assert!(has("Recorded route") && has("Your progress") && has("Chapter comparison"));
             for s in &frame.shapes {
