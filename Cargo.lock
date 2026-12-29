@@ -418,6 +418,9 @@ version = "0.2.0-rc1"
 dependencies = [
  "dk2b-overlay-wire",
  "egui",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-game-controller",
  "serde",
  "serde_json",
 ]
@@ -3891,7 +3894,7 @@ dependencies = [
 
 [[package]]
 name = "ravenswatch-buddy"
-version = "0.7.0-rc6"
+version = "0.7.0-rc7"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3911,8 +3914,6 @@ dependencies = [
  "image",
  "libloading",
  "memchr",
- "objc2 0.6.5",
- "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "objc2-game-controller",
  "rustix 1.1.6",
