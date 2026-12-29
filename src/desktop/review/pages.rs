@@ -22,9 +22,9 @@ thread_local! {
 
 impl Frame {
     #[cfg(target_arch = "wasm32")]
-    pub(super) fn expanded(&self) -> Cow<'_, Self> { Cow::Borrowed(self) }
+    pub(crate) fn expanded(&self) -> Cow<'_, Self> { Cow::Borrowed(self) }
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn expanded(&self) -> Cow<'_, Self> {
+    pub(crate) fn expanded(&self) -> Cow<'_, Self> {
         let Some(Entry(block, index)) = &self.page else {
             return Cow::Borrowed(self);
         };
