@@ -2,13 +2,9 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc4.
+Private test build 0.7.0-rc2.
 
 ### Added
-
-- **Desktop** — Open the experimental Control Center with Menu, Options, + or F2. Try Social and Plugins navigation without sending messages or changing installations. Buddy’s own footer remains available.
-- **Desktop** — Use the D-pad or left stick across the library, timeline, Chronicle and build. Open contextual actions with Triangle, Y, Switch X or F3. Enter searches and notes with the controller keyboard.
-- **Desktop** — Preview setting choices before confirming. Run History and Saved Games remember their own selection and search when switching pages.
 
 - **Desktop** — Pair your own computers through Buddy Social to share devices and friends. Each personal device can apply settings to a selected gaming device. Keep friend access separate.
 - **Desktop** — Control co-op sharing with the D-pad. Configure automatic backups in Ravenswatch settings.
