@@ -375,3 +375,29 @@ mod chapter_tests {
         }
     }
 }
+
+// Keep the gamble marker available even without installed game textures.
+pub(super) fn die(img: &mut RgbaImage, left: u32, top: u32, side: u32) {
+    for y in 0..side {
+        for x in 0..side {
+            let u = (x as f32 + 0.5) / side as f32 - 0.5;
+            let v = (y as f32 + 0.5) / side as f32 - 0.5;
+            if (u.abs() - 0.34).max(0.).hypot((v.abs() - 0.34).max(0.)) > 0.16 {
+                continue;
+            }
+            let pip = u.hypot(v) < 0.105 || (u.abs() - 0.26).hypot(v.abs() - 0.26) < 0.105;
+            let [r, g, b] = if pip { [36, 31, 32] } else { GOLD };
+            img.put_pixel(left + x, top + y, Rgba([r, g, b, 255]));
+        }
+    }
+}
+
+#[test]
+fn gamble_marker_has_five_pips_at_small_scale() {
+    let mut image = RgbaImage::new(16, 16);
+    die(&mut image, 1, 1, 14);
+    for (x, y) in [(4, 4), (4, 11), (7, 7), (11, 4), (11, 11)] {
+        assert_eq!(image.get_pixel(x, y).0, [36, 31, 32, 255]);
+    }
+    assert_eq!(image.get_pixel(4, 7).0[0], GOLD[0]);
+}

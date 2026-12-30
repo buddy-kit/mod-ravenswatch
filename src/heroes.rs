@@ -1582,3 +1582,49 @@ fn all_hero_descriptions_resolve_including_runtime_aliases() {
         }
     }
 }
+
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(crate) fn plan_catalog()
+-> impl Iterator<Item = (&'static str, impl Iterator<Item = (&'static str, u8, u64)>)> {
+    HEROES.iter().map(|h| {
+        (
+            h.name.as_str(),
+            h.talents.iter().map(|t| (t.name.as_str(), t.stage, t.rank)),
+        )
+    })
+}
+
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(crate) fn target_talent(row: &Row, goals: &[String]) -> Option<String> {
+    let hero = identify(row)?;
+    if row.get("talent_stage").is_some_and(|s| s == "unverified") {
+        return None;
+    }
+    let offered = if row.get("talent_stage").is_some_and(|s| s == "starting") {
+        starter(hero, row)?;
+        (1..=4)
+            .filter_map(|i| hero.lookup(row.get(&format!("candidate_{i}"))?.as_str()?))
+            .collect::<Vec<_>>()
+    } else if row.get("talent_stage").is_some_and(|s| s == "ultimate") {
+        ultimate(row)?;
+        (1..=2)
+            .filter_map(|i| hero.lookup(row.get(&format!("offer_{i}"))?.as_str()?))
+            .collect()
+    } else {
+        ranked_offers(hero, row)?
+            .cards
+            .into_iter()
+            .map(|(_, t, _)| t)
+            .collect()
+    };
+    let rank = hero.rank(row).unwrap_or(1);
+    offered
+        .into_iter()
+        .find(|t| {
+            t.rank <= rank
+                && t.partner.as_ref().is_none_or(|p| partner_present(row, p))
+                && goals.contains(&t.name)
+                && !hero.held(row).any(|h| h.name == t.name)
+        })
+        .map(|t| t.name.clone())
+}

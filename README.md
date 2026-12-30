@@ -124,6 +124,12 @@ The viewer can open existing libraries without the game. Run History lists files
 
 Open a received card in Social with confirm or a click. **Back to chat**, controller Back or Escape closes the replay. Select a build card anywhere on the row to see all talents and magical objects. The final **[…]** tile marks the full view. Scroll with up and down. **Import** saves a private copy under Buddy’s `builds/ravenswatch` folder. **Cancel** or Back returns to the conversation. Neither action changes your active recommendations.
 
+### Builds
+
+Use the bumpers or Tab to open **Builds**. Create a plan, extract the final build from a run in the selected library, or choose **Import from chat or Downloads**. Open a shared replay first to download it. For chat builds, use **Import** on the card. Only compatible Ravenswatch builds are offered. Saving an edit creates a private copy and leaves the original file alone.
+
+Use the D-pad or left stick to browse. Confirm toggles a talent or adds an object. Left removes one copy. Back returns to the editor. Save, select the build and choose **Set as target**. The overlay on this device favors missing goals among verified offers for the matching hero. Unknown ranks, incomplete offers and unsupported menus can limit suggestions. **Clear target** restores ordinary advice. Targets and favorites stay on the device where you set them.
+
 ## Where Buddy stores your data
 
 Close the old viewer and game before updating. The first launch moves managed data from the old `ravenswatch-overlay` folder, or from the previous portable layout. Buddy checks the copied files before removing originals. Leave enough free space for a second copy during the move. If two recordings conflict, Buddy stops and keeps both. Manually archived runs stay where you put them.

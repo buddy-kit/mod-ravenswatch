@@ -670,3 +670,62 @@ fn finished_run_keyboard_stages_only_the_chosen_attachment() -> anyhow::Result<(
     child.wait()?;
     result
 }
+
+#[test]
+fn build_editor_saves_activates_and_cancels_delete_on_handheld() -> anyhow::Result<()> {
+    use egui::Key::*;
+    let home = tempfile::tempdir()?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
+        .env("RW_BUDDY_HOME", home.path())
+        .env("BUDDY_DATA_DIR", home.path())
+        .args(["--buddy-plugin-ui", "--library"])
+        .arg(home.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut send = child.stdin.take().unwrap();
+    let mut recv = child.stdout.take().unwrap();
+    let mut frame = 0;
+    for key in [
+        Tab, Tab, Enter, Enter, ArrowDown, Enter, ArrowDown, Enter, Escape, ArrowDown,
+        Enter, ArrowDown, ArrowRight, ArrowRight, ArrowLeft, Escape, ArrowUp, ArrowUp, Enter, Enter, Enter, Enter,
+        ArrowUp, Enter, Escape,
+    ] {
+        for pressed in [true, false] {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280., 800.),
+                )),
+                time: Some(frame as f64 / 30.),
+                ..Default::default()
+            };
+            frame += 1;
+            input.events.push(egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers: Default::default(),
+            });
+            api::request(
+                &mut send,
+                &Request::Window {
+                    protocol: api::PROTOCOL,
+                    input,
+                    closing: false,
+                    multiple: false,
+                },
+            )?;
+            api::receive_window(&mut recv)?;
+        }
+    }
+    api::request(&mut send, &Request::Exit)?;
+    assert!(child.wait()?.success());
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.path().join("config/builds-v1.json"))?)?;
+    assert_eq!(saved[0]["active"], true);
+    assert_eq!(saved[0]["goals"]["items"][0]["count"], 1);
+    assert_eq!(saved[0]["goals"]["talents"].as_array().unwrap().len(), 1);
+    Ok(())
+}
