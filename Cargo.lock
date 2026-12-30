@@ -3894,7 +3894,7 @@ dependencies = [
 
 [[package]]
 name = "ravenswatch-buddy"
-version = "0.7.0-rc9"
+version = "0.7.0-rc10"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
