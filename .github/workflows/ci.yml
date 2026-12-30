@@ -27,10 +27,15 @@ jobs:
         with:
           persist-credentials: false
           path: mod-ravenswatch
+      - id: sdk
+        shell: bash
+        run: |
+          ref=$(bash mod-ravenswatch/packaging/buddy-ref.sh)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: buddy-kit/buddy
-          ref: 8b0f8ba750dce82e4a956ca1cc98b79a833d607d
+          ref: ${{ steps.sdk.outputs.ref }}
           path: Buddy
           persist-credentials: false
       - name: Set up Rust

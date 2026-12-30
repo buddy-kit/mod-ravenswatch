@@ -39,6 +39,8 @@ Private test build 0.7.0-rc18.
 
 ### Changed
 
+- **Installer** — Use the same Buddy revision for verification, packaging and installation notes. Require a stable Buddy tag for public packages.
+
 - **Desktop** — Open Settings directly to the game controls. Find preview builds in Plugin Manager and version information in the footer. Both Bridge groups show when changes apply, with a red restart warning beside pending edits during a game.
 
 - **Desktop** — Match Social to the Ravenswatch theme and show the device type and presence from existing private checks. Buddy nicknames appear in the library picker.
