@@ -25,6 +25,7 @@ enum Page {
 #[derive(Default)]
 pub(in crate::desktop) struct Planner {
     page: Page,
+    parents: Vec<(Page, usize)>,
     cursor: usize,
     saved: Vec<Plan>,
     index: Option<usize>,
@@ -39,6 +40,12 @@ pub(in crate::desktop) struct Planner {
 }
 
 fn imports() -> (Vec<(String, Plan)>, usize) {
+    scan(
+        std::env::var_os("BUDDY_DATA_DIR").map(PathBuf::from),
+        directories::UserDirs::new().and_then(|u| u.download_dir().map(PathBuf::from)),
+    )
+}
+fn scan(root: Option<PathBuf>, downloads: Option<PathBuf>) -> (Vec<(String, Plan)>, usize) {
     let mut found = vec![];
     let mut skipped = 0;
     let files = |dir: PathBuf| {
@@ -49,7 +56,7 @@ fn imports() -> (Vec<(String, Plan)>, usize) {
             .take(1000)
     };
     let mut dirs = vec![];
-    if let Some(root) = std::env::var_os("BUDDY_DATA_DIR").map(PathBuf::from) {
+    if let Some(root) = root {
         dirs.push(("Chat", root.join("builds/ravenswatch")));
         for peer in files(root.join("social/chat/downloads")) {
             if !peer.file_type().is_ok_and(|t| t.is_dir()) {
@@ -64,19 +71,24 @@ fn imports() -> (Vec<(String, Plan)>, usize) {
                 if path.extension().is_none_or(|x| x != "bin") {
                     continue;
                 }
-                if let Ok(run) = share::read_review(&path)
-                    && !run.frames.is_empty()
-                    && let Ok((build, _)) = plan::plan(run.last())
-                    && let Ok(p) = Plan::import(build)
-                {
-                    found.push((format!("Replay · {}", run.when.format("%b %d %H:%M")), p));
+                if let Ok(build) = Build::read(&path, "ravenswatch") {
+                    match Plan::import(build) {
+                        Ok(p) => found.push(("Chat".into(), p)),
+                        Err(_) => skipped += 1,
+                    }
+                } else if let Ok(run) = share::read_review(&path) {
+                    if let Ok((build, _)) = plan::plan(run.last())
+                        && let Ok(p) = Plan::import(build)
+                    {
+                        found.push((format!("Replay · {}", run.when.format("%b %d %H:%M")), p));
+                    } else {
+                        skipped += 1;
+                    }
                 }
             }
         }
     }
-    if let Some(user) = directories::UserDirs::new()
-        && let Some(d) = user.download_dir()
-    {
+    if let Some(d) = downloads {
         dirs.push(("Downloads", d.to_owned()))
     }
     for (source, dir) in dirs {
@@ -95,6 +107,10 @@ fn imports() -> (Vec<(String, Plan)>, usize) {
         }
     }
     found.sort_by(|a, b| (&a.0, &a.1.name).cmp(&(&b.0, &b.1.name)));
+    let mut seen = std::collections::HashSet::new();
+    found.retain(|(_, plan)| {
+        seen.insert((plan.name.clone(), serde_json::to_string(&plan.goals).ok()))
+    });
     (found, skipped)
 }
 
@@ -112,6 +128,11 @@ impl Planner {
         }
     }
     fn go(&mut self, page: Page) {
+        if page == Page::Library {
+            self.parents.clear();
+        } else {
+            self.parents.push((self.page, self.cursor));
+        }
         self.page = page;
         self.cursor = 0;
         self.reveal = true;
@@ -144,6 +165,12 @@ impl Planner {
                 next.push(self.draft.clone())
             }
         }
+        let current = plans::load()?;
+        if current != self.saved {
+            self.saved = current;
+            self.go(Page::Library);
+            return Err("Builds changed in another window. Library refreshed.".into());
+        }
         plans::save(&next)?;
         self.saved = next;
         self.go(Page::Library);
@@ -167,22 +194,21 @@ impl Planner {
         ids
     }
     fn back(&mut self) -> bool {
-        let next = match self.page {
-            Page::Library => return true,
-            Page::Detail | Page::Heroes | Page::Runs | Page::Imports => Page::Library,
-            Page::Talents | Page::Objects => Page::Edit,
-            Page::Rename => {
-                self.draft.name = self.original.clone();
-                Page::Edit
-            }
-            Page::Delete => Page::Detail,
-            Page::Edit if self.index.is_some() => {
-                self.draft = self.saved[self.index.unwrap()].clone();
-                Page::Detail
-            }
-            Page::Edit => Page::Library,
+        let Some((parent, cursor)) = self.parents.pop() else {
+            return true;
         };
-        self.go(next);
+        if self.page == Page::Rename {
+            self.draft.name = self.original.clone();
+        }
+        if self.page == Page::Edit
+            && let Some(i) = self.index
+        {
+            self.draft = self.saved[i].clone();
+        }
+        self.page = parent;
+        self.cursor = cursor;
+        self.reveal = true;
+        self.message.clear();
         false
     }
 }
@@ -232,7 +258,7 @@ impl App {
                 .map_err(|_| "Could not read imports")?;
             m.imports = plans;
             if m.page == Imports && bad > 0 {
-                m.message = format!("Skipped {bad} incompatible files")
+                m.message = format!("Skipped {bad} files without compatible goals")
             }
         }
         let page = m.page;
@@ -321,7 +347,8 @@ impl App {
                     || ui.input(|i| i.key_pressed(Key::Enter)))
                     && !m.draft.name.trim().is_empty()
                 {
-                    m.go(Edit)
+                    m.original = m.draft.name.clone();
+                    m.back();
                 }
             });
             return Ok(());
@@ -616,10 +643,12 @@ impl App {
                 if i == 1 {
                     m.commit(true)?
                 } else {
-                    m.go(Detail)
+                    m.back();
                 }
             }
-            Talents | Objects if i == 0 => m.go(Edit),
+            Talents | Objects if i == 0 => {
+                m.back();
+            }
             Talents => {
                 let name = talents[i - 1].0;
                 let list = &mut m.draft.goals.talents;
@@ -651,5 +680,19 @@ impl App {
             Rename => {}
         }
         Ok(())
+    }
+}
+
+#[test]
+fn shared_build_is_available_once_before_and_after_host_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let chat = dir.path().join("social/chat/downloads/peer/ravenswatch");
+    let inbox = dir.path().join("builds/ravenswatch");
+    let data = br#"{"format":"buddy.build","version":1,"plugin":"ravenswatch","build_version":1,"name":"Wind","build":{"hero":"Pied Piper","talents":["Virtuoso"],"items":[]}}"#;
+    for file in [chat.join("attachment.bin"), inbox.join("saved.buddybuild")] {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, data).unwrap();
+        let (found, skipped) = scan(Some(dir.path().into()), None);
+        assert_eq!((found.len(), skipped), (1, 0));
     }
 }

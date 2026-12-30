@@ -19,7 +19,7 @@ pub struct Goals {
     pub items: Vec<Goal>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
 pub struct Plan {
     pub name: String,
     pub goals: Goals,
@@ -154,7 +154,7 @@ pub fn guidance(row: &Row, base: Advice) -> Advice {
 
 fn targeted(row: &Row, plan: &Plan, base: &Advice) -> Option<Advice> {
     let g = &plan.goals;
-    if heroes::identify(row)?.name != g.hero {
+    if heroes::identify(row)?.name != g.hero || items::prioritize_survival(row) {
         return None;
     }
     if row.get("skill_menu").and_then(|v| v.as_u64()) == Some(1) {
@@ -167,6 +167,7 @@ fn targeted(row: &Row, plan: &Plan, base: &Advice) -> Option<Advice> {
         });
     }
     if !matches!(base.kind, AdviceKind::Slot(_) | AdviceKind::Equal)
+        || row.get("inventory_status")?.as_str()? != "reconciled"
         || row.get("shop").is_some_and(|s| s == 1)
     {
         return None;
@@ -201,7 +202,7 @@ fn missing_stacks_only_on_confirmed_offers() {
     let mut r = json!({"hero_name":"Beowulf","selection_screen":"SelectionMenu","item_menu":1,
  "selection_kind":"item_or_reward","stock_sources":"owner_resource|owner_resource|owner_resource",
  "stock_probe":"Damage_Per_Cursed_Over_Legendary|Dash_Apply_Vulnerable|Extra_MO_Choice",
- "chapter":0,"rerolls":1,"item_stacks":{}});
+ "inventory_status":"reconciled","chapter":0,"rerolls":1,"item_stacks":{}});
     let p = Plan {
         name: "Night".into(),
         goals: Goals {
@@ -220,6 +221,13 @@ fn missing_stacks_only_on_confirmed_offers() {
     r["item_stacks"]["Dash_Apply_Vulnerable"] = json!(1);
     assert!(pick(&r).is_none());
     r["item_stacks"] = json!({});
+    r["inventory_status"] = json!("partial");
+    assert!(pick(&r).is_none());
+    r["inventory_status"] = json!("reconciled");
+    r["hp"] = json!(10);
+    r["max_hp"] = json!(100);
+    assert!(pick(&r).is_none());
+    r["hp"] = json!(100);
     r["stock_sources"] = json!("unknown");
     assert!(pick(&r).is_none());
 }
