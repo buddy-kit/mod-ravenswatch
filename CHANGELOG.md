@@ -46,6 +46,8 @@ Private test build 0.7.0-rc12.
 
 ### Fixed
 
+- **Desktop** — Use [Buddy #20](https://github.com/buddy-kit/buddy/pull/20) so Networking keeps responding after a pause and the controller can reach Save and Cancel.
+
 - **Desktop** — Keep the overlay preview steady across descriptions and resize it only on the Scale row. Match slider and selector heights.
 - **Desktop** — In the paired Buddy test build, arrows edit the underlined code character. Use Tab or a shoulder button to leave the field without losing the partial code, or Back to return to the list.
 
