@@ -10,7 +10,7 @@ use buddy_plugin_api::{
 use serde_json::json;
 use std::io::Write;
 
-fn plan(row: &crate::coach::Row) -> Result<(Build, Vec<Cell>)> {
+pub(super) fn plan(row: &crate::coach::Row) -> Result<(Build, Vec<Cell>)> {
     let hero = review::hero(row);
     if !crate::heroes::known(hero) {
         return Err("Unknown hero".into());
@@ -68,6 +68,15 @@ pub(in crate::desktop) fn preview(row: &crate::coach::Row) -> Vec<String> {
         .unwrap_or_default()
 }
 
+pub(super) fn view(source_blake3: Option<String>) -> share::CardView<'static> {
+    share::CardView {
+        groups: &[("talents", "Talents"), ("items", "Magical objects")],
+        scope: Some("hero"),
+        source_blake3,
+        ..Default::default()
+    }
+}
+
 pub(in crate::desktop) fn share_build(source: Source, run: Arc<Run>) -> Result<()> {
     let run = selected_review(source, run)?;
     let (plan, mut cells) = plan(run.last())?;
@@ -84,6 +93,7 @@ pub(in crate::desktop) fn share_build(source: Source, run: Arc<Run>) -> Result<(
             cell.value.push_str(&format!(" ×{count}"));
         }
     }
+    let source_blake3 = super::share::review_digest(run).ok();
     let bytes = serde_json::to_vec_pretty(&plan)?;
     Build::parse(&bytes, "ravenswatch")?;
     let path = share::new_export("buddybuild")?;
@@ -103,7 +113,7 @@ pub(in crate::desktop) fn share_build(source: Source, run: Arc<Run>) -> Result<(
                 )
             })
             .to_vec();
-        share::offer(Draft {
+        view(source_blake3).offer(Draft {
             title: plan.name,
             stats,
             cells,

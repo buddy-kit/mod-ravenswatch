@@ -2,9 +2,11 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc17.
+Private test build 0.7.0-rc18.
 
 ### Added
+
+- **Desktop** — Inspect the final build in a shared replay. Open the original run from a build when the same replay was shared earlier in that chat.
 
 - **Desktop** — Show party size below the portrait for co-op runs in Run History. Remove the Map label from the list while keeping maps in Analysis.
 
