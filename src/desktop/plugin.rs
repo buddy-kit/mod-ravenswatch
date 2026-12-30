@@ -4,6 +4,8 @@ pub use report::*;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod share;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(in crate::desktop) mod plan;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub use share::open_shared;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub(in crate::desktop) use share::share_selected;

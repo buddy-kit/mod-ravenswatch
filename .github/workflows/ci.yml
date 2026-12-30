@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: buddy-kit/buddy
-          ref: f539edebc5a4a071171220abc4768c5295e623f3
+          ref: 240e9b72117c91e85d58678c2f2453f4a0a07a98
           path: Buddy
           persist-credentials: false
       - name: Set up Rust

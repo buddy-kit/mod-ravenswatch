@@ -128,7 +128,6 @@ fn embedded_share_ui(path: std::path::PathBuf, at: Option<u64>) -> Result<(), Bo
         &ctx, std::io::stdin().lock(), std::io::stdout().lock(), |_, _| {},
         |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                ui.small("Shared run · Read only");
                 viewer.draw(ui);
             });
         },
@@ -146,8 +145,20 @@ fn standalone_share_ui(path: std::path::PathBuf, at: Option<u64>) -> Result<(), 
     struct SharedWindow(plugin::ReportViewer);
     impl eframe::App for SharedWindow {
         fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+            let size = ctx.content_rect().size() * ctx.zoom_factor();
+            let zoom = (size.x / 1100.).min(size.y / 720.).clamp(0.45, 0.9);
+            if (ctx.zoom_factor() - zoom).abs() > 0.001 {
+                ctx.set_zoom_factor(zoom);
+            }
             egui::CentralPanel::default().show(ctx, |ui| {
-                ui.small("Shared run · Read only");
+                ui.horizontal(|ui| {
+                    if ui.add_sized([144., 36.], egui::Button::new("Back to chat")).clicked()
+                        || ctx.input(|i| i.key_pressed(egui::Key::Escape))
+                    {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                    ui.small("Shared run · Read only");
+                });
                 self.0.draw(ui);
             });
         }

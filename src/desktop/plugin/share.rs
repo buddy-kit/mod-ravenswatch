@@ -137,7 +137,7 @@ fn clean_review(mut run: Run) -> Result<Run> {
     Ok(run)
 }
 
-fn selected_review(source: Source, run: Arc<Run>) -> Result<Run> {
+pub(super) fn selected_review(source: Source, run: Arc<Run>) -> Result<Run> {
     // Existing archive verification resolves only the selected run's parts.
     // Drop the archive bytes before building the portable review. Sending those
     // bytes could reveal other runs from a single finalized recording.
@@ -231,7 +231,7 @@ fn preview_series(run: &Run) -> Vec<Series> {
 
 // Small authentic pixels from the locally installed game only. No remote
 // artwork lookup or path enters the preview. Fit the host's bounded PNG budget.
-fn preview_icon(icons: &mut crate::hud::icons::Icons, hero: &str, name: &str) -> Option<Vec<u8>> {
+pub(super) fn preview_icon(icons: &mut crate::hud::icons::Icons, hero: &str, name: &str) -> Option<Vec<u8>> {
     let (art, _) = icons.get(hero, name)?;
     for size in [32, 24, 20, 16, 12] {
         let thumbnail = image::imageops::resize(art, size, size, image::imageops::FilterType::Triangle);

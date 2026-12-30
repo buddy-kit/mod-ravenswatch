@@ -473,6 +473,7 @@ fn packaged_contract_matches_the_running_plugin() -> anyhow::Result<()> {
     }
     assert_eq!(metadata["protocol"], api::PROTOCOL);
     assert_eq!(window["shared_settings"], true);
+    assert_eq!(window["chat_replay_v1"], true);
     assert_eq!(window["network_host_v1"], true);
     assert_eq!(window["bridge_v1"], true);
     for axis in 0..2 {
@@ -581,4 +582,74 @@ fn hosted_gamepad_polling_follows_window_focus() -> anyhow::Result<()> {
         "Expected controller polling to pause and resume, got {delays:?} ms"
     );
     Ok(())
+}
+
+#[test]
+fn finished_run_keyboard_stages_only_the_chosen_attachment() -> anyhow::Result<()> {
+    use egui::Key;
+    let library = tempfile::tempdir()?;
+    let staging = tempfile::tempdir()?;
+    let recordings = library.path().join("recordings");
+    std::fs::create_dir(&recordings)?;
+    let row = serde_json::json!({"hero_name":"Scarlet","chapter":0,"hp":50,"level":2,
+        "saved_talents":[{"name":"Adrenaline","tier":1}]});
+    let mut body = Vec::new();
+    for (ms, data) in [(0, row.clone()), (1000, row), (2000, serde_json::json!({"buddy_status":"defeat"}))] {
+        serde_json::to_writer(&mut body, &serde_json::json!({
+            "version":1,"elapsed_ms":ms,"snapshot":{"status":"fresh","data":data}
+        }))?;
+        body.push(b'\n');
+    }
+    std::fs::write(recordings.join("run-20261224-184808-905610.jsonl.zst"), zstd::encode_all(body.as_slice(), 1)?)?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
+        .env("RW_BUDDY_HOME", library.path())
+        .env("BUDDY_SHARE_DIR", staging.path())
+        .args(["--buddy-plugin-ui", "--library"]).arg(library.path())
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let mut send = child.stdin.take().unwrap();
+    let mut recv = child.stdout.take().unwrap();
+    let result = (|| -> anyhow::Result<()> {
+        for i in 0..110 {
+            let key = match i {
+                30|40|70 => Some(Key::R),
+                32 => Some(Key::Escape),
+                42 => Some(Key::ArrowDown),
+                44|72 => Some(Key::Enter),
+                _ => None,
+            };
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.,760.))),
+                focused:true,time:Some(i as f64/30.),..Default::default()
+            };
+            if let Some(key) = key {
+                for pressed in [true,false] {
+                    input.events.push(egui::Event::Key{key,physical_key:None,pressed,repeat:false,modifiers:Default::default()});
+                }
+            }
+            api::request(&mut send,&Request::Render{protocol:api::PROTOCOL,input})?;
+            api::receive(&mut recv)?;
+            thread::sleep(Duration::from_millis(12));
+            if [39,69,109].contains(&i) {
+                let mut formats = vec![];
+                for f in staging.path().read_dir()? {
+                    let p=f?.path();
+                    if p.to_string_lossy().ends_with(".offer.json") {
+                        let draft:api::share::Draft=serde_json::from_slice(&std::fs::read(p)?)?;
+                        formats.push(draft.format);
+                    }
+                }
+                formats.sort();
+                let expected: &[&str] = match i {
+                    39 => &[],
+                    69 => &["buddybuild-v1"],
+                    _ => &["buddybuild-v1","ravenswatch-run-v1"],
+                };
+                anyhow::ensure!(formats==expected,"Frame {i}: {formats:?}");
+            }
+        }
+        Ok(())
+    })();
+    api::request(&mut send,&Request::Exit)?;
+    child.wait()?;
+    result
 }
