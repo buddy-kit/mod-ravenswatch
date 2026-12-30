@@ -139,7 +139,7 @@ Trails fade over 180 seconds of replay time. Lines break at a recording gap, a c
 
 A down marker requires a transition from positive to zero HP for the same player and an increase in `deathdoor_hero_count` or `hero_deaths` in the same interval. Ally health must be observed. Feather use alone cannot identify the player or the location. Sparse recordings may miss downs.
 
-Only initial, display-on and activity samples with a valid marker ID, coordinates, a scoped hero position and all three display flags on qualify for the route. The regression summary counts these samples under `native_route_named_samples` and `native_route_unknown_samples`. A repeated marker can count several times. The desktop uses exact resource matches and omits conflicting or unknown labels. A marker can remain in the replay after it disappears in the game. Location-only probes never publish a landmark.
+Initial, display-on and activity samples with a valid marker ID, coordinates, a scoped hero position and all three display flags on qualify for the route. For a known teleporter without a display component, both map flags and explicit activation are required. The nearest undimmed pin is measured in a straight line from the last recorded position. This does not imply a walkable path or a usable destination. The regression summary counts these samples under `native_route_named_samples` and `native_route_unknown_samples`. A repeated marker can count several times. The desktop uses exact resource matches and omits conflicting or unknown labels. A marker can remain in the replay after it disappears in the game. Location-only probes never publish a landmark.
 
 ### Chronicle revivals
 

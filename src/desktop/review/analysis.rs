@@ -94,10 +94,13 @@ impl Position {
             }),
             hidden: row.get("marker_probe").and_then(|probe| {
                 let sample = &probe["sample"];
-                if probe["change"] != "display_off"
-                    || !["display", "small", "big"]
-                        .iter()
-                        .all(|k| sample[*k] == false)
+                let inactive = probe["change"] == "activity"
+                    && sample["activated"] == false
+                    && sample["display"].is_null()
+                    && crate::bridge::poi::kind(sample["asset"].as_str()?) == Some("teleporter")
+                    && (sample["kind"].is_null() || sample["kind"] == "teleporter");
+                if !(inactive || (probe["change"] == "display_off" && sample["display"] == false))
+                    || !["small", "big"].iter().all(|k| sample[*k] == false)
                 {
                     return None;
                 }
@@ -261,6 +264,21 @@ impl Route {
         self.downs.retain(|(_, s)| visible(s.point));
         self.landmarks.retain(|p, _| visible(*p));
         self.sightings.retain(|p, _| visible(*p));
+    }
+
+    pub fn nearest(&self) -> Option<(&'static str, f64, u64)> {
+        let [x, z] = self.latest[0]?;
+        self.landmarks
+            .iter()
+            .filter_map(|(point, &name)| {
+                let sighting = self.sightings.get(point)?;
+                if sighting.hidden.is_some() {
+                    return None;
+                }
+                let distance = ((point[0] - x) as f64).hypot((point[1] - z) as f64);
+                Some((name, distance, sighting.first))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     pub fn distance(&self, slot: usize) -> f64 {
@@ -439,6 +457,11 @@ mod tests {
             p.hidden = Some(([5, 7], id));
         }
         let status = |n| Route::through(&frames[..n], Some(0)).sightings[&[5, 7]];
+        assert_eq!(
+            Route::through(&frames[..2], Some(0)).nearest().unwrap().0,
+            "Chest"
+        );
+        assert!(Route::through(&frames[..3], Some(0)).nearest().is_none());
         assert_eq!(status(2).hidden, None);
         assert_eq!(status(3).hidden, Some(2000));
         assert_eq!(status(4).hidden, None);

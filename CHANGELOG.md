@@ -8,7 +8,7 @@
 - **Desktop + In-game** — Set a local target for each hero to guide verified talent and magical object offers. Completed stacks stop receiving priority.
 - **Desktop** — Show stacked effects for all 30 collectible objects and distinguish active bonuses from missing copies.
 - **In-game** — Mark confirmed corpse gambles with a die alongside the potential reward and risk, even without game textures.
-- **Desktop** — Review distance along recorded trails, first sightings and hidden map pins. Compare observed ally damage gains and low health within the current party.
+- **Desktop** — Review distance along recorded trails, first sightings, activated teleporters, the nearest undimmed pin and hidden map pins. Compare observed ally damage gains and low health within the current party.
 - **In-game** — Sample moving heroes twice a second and keep stationary positions fresh during long stops.
 
 ### Changed

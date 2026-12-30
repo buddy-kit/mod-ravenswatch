@@ -436,15 +436,18 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
             placed.push(at);
             let n = labels.binary_search(label).unwrap() + 1;
             landmark_pin(&p, at, pins[n - 1], n);
-            let sighting=route.sightings.get(&pt);
-            if sighting.is_some_and(|s|s.hidden.is_some()){
-                p.circle_filled(at,10.,Color32::from_black_alpha(155));
+            let sighting = route.sightings.get(&pt);
+            if sighting.is_some_and(|s|s.hidden.is_some()) {
+                p.circle_filled(at, 10., Color32::from_black_alpha(155));
             }
             if response
                 .hover_pos()
                 .is_some_and(|mouse| mouse.distance(at) < 11.)
             {
-                let detail=sighting.map_or_else(||label.to_string(),|s|format!("{label} · Seen {}{}",clock(s.first),s.hidden.map_or_else(String::new,|t|format!(" · Hidden {}",clock(t)))));
+                let detail = sighting.map_or_else(|| label.to_string(), |s| {
+                    let hidden = s.hidden.map_or_else(String::new, |t| format!(" · Hidden {}", clock(t)));
+                    format!("{label} · Seen {}{hidden}", clock(s.first))
+                });
                 response.clone().on_hover_text(detail);
             }
         }
@@ -485,14 +488,17 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
             }
         });
         if !labels.is_empty() {
-            let hidden=route.sightings.values().filter(|s|s.hidden.is_some()).count();
+            if let Some((name, distance, first)) = route.nearest() {
+                ui.label(small(format!("Nearest pin · {name} · {distance:.0} units straight line · Seen {}", clock(first))).color(GOLD));
+            }
+            let hidden = route.sightings.values().filter(|s|s.hidden.is_some()).count();
             ui.label(small(format!("{} landmarks seen · {hidden} last seen hidden · Dimmed markers do not confirm completion",route.landmarks.len())));
             ui.horizontal_wrapped(|ui| {
                 for (i, label) in labels.iter().enumerate() {
-                    let first=route.landmarks.iter().filter(|(_,name)|*name==label)
-                        .filter_map(|(pt,_)|route.sightings.get(pt).map(|s|s.first)).min();
+                    let first = route.landmarks.iter().filter(|(_, name)| *name == label)
+                        .filter_map(|(pt, _)| route.sightings.get(pt).map(|s| s.first)).min();
                     let galley = ui.painter().layout_no_wrap(
-                        first.map_or_else(||(*label).to_owned(),|t|format!("{} · {label}",clock(t))),
+                        first.map_or_else(|| (*label).to_owned(), |t| format!("{} · {label}", clock(t))),
                         FontId::proportional(12.),
                         GOLD,
                     );
