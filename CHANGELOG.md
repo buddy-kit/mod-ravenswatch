@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop** — Show stacked effects for all 30 collectible objects and distinguish active bonuses from missing copies.
+- **In-game** — Mark confirmed corpse gambles with a die alongside the potential reward and risk, even without game textures.
+
 ### Changed
 
 - **Desktop** — Show the Ravenswatch companion icon beside the title in the repository guide.

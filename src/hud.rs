@@ -524,7 +524,8 @@ impl Renderer {
             return (img, 0);
         }
         let wording = panel.wording();
-        if let Some(cards) = self.cards(panel, &wording) {
+        let gamble = wording.heading == "CORPSE";
+        if !gamble && let Some(cards) = self.cards(panel, &wording) {
             return (cards, 0);
         }
         if panel.title.is_empty() {
@@ -558,8 +559,13 @@ impl Renderer {
         let mut img = self.frame(panel, outer, 56 + offset + extra);
         let lift = img.height() - self.px(top + 56 + offset);
         if show_tag {
+            let center = outer / 2 + if gamble { 10 } else { 0 };
+            if gamble {
+                let left = center - (self.heading().measure(&caption, 13.) / 2.) as u32 - 20;
+                cards::die(&mut img, self.px(left), self.px(top + 7), self.px(14));
+            }
             self.heading()
-                .centered(&mut img, (outer / 2, top + 19), 13., accent, &caption);
+                .centered(&mut img, (center, top + 19), 13., accent, &caption);
         }
         let y = top + offset;
         let baseline = if reason.is_empty() { y + 34 } else { y + 23 };

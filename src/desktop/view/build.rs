@@ -366,7 +366,11 @@ impl Entry {
         {
             ui.separator();
             ui.label(
-                small(format!("{} / {n}   ·   {bonus}", self.count)).color(if self.count >= n {
+                small(if self.count >= n {
+                    format!("Active · {bonus}")
+                } else {
+                    format!("{} / {n} · {} more for {bonus}", self.count, n - self.count)
+                }).color(if self.count >= n {
                     MINT
                 } else {
                     GOLD
@@ -425,6 +429,11 @@ fn stack_effect(name: &str, n: u64) -> Option<String> {
         "Thunderstone" => format!("+{n} SPECIAL charges"),
         "Charmstone" => format!("+{n} DASH charges"),
         "Adder Stone" => format!("+{n} DEFENSE charges"),
+        "Joker Card" => format!("{n} Jokers · only other card types you own are copied"),
+        "Cryptic Prophecy" => format!("+{} DMG per completed Common or Rare collection", 6 * n),
+        "Horn of Plenty" => format!("{} consumables across {n} pickups", 2 * n),
+        "Fairy Dust" => format!("Up to {} SHIELD if all {n} copies trigger", 10 * n),
+        "Unicorn Horn" => format!("Up to +{} REGENERATION if all {n} copies trigger", 4 * n),
         "Vajra" => format!("DASH deals {} damage to enemies passed", 40 * n),
         _ => return None,
     })
@@ -433,6 +442,17 @@ fn stack_effect(name: &str, n: u64) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn all_collectible_stacks_explain_their_effect_and_bonus() {
+        for item in crate::inventory::CATALOG.values() {
+            if items::set_size(&item.rarity, false).is_some() {
+                let name = item.name.as_deref().unwrap();
+                assert!(stack_effect(name, 2).is_some(), "{name}");
+                assert!(items::collection_bonus(&item.id).is_some(), "{name}");
+            }
+        }
+    }
+
     #[test]
     fn grid_uses_full_size_icons_in_standard_build_panels() {
         for width in [228., 320., 640.] {
