@@ -288,14 +288,15 @@ impl App {
         }
     }
     fn favorite(&mut self, run: &Run) {
-        if run.favorite(&self.settings) {
+        let star = !run.favorite(&self.settings);
+        if !star {
             for id in &run.parts {
                 self.settings.favorites.remove(id);
             }
         } else {
             self.settings.favorites.insert(run.id.clone());
         }
-        self.request(Request::Favorites(self.settings.clone()));
+        self.request(Request::Favorite(run.parts.clone(), star));
     }
     fn list(&mut self, ctx: &Context, input: &Input) -> Option<Arc<Run>> {
         let mut pick = None;

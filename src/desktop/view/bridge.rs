@@ -524,7 +524,7 @@ const HELP: [(&str, &str); 8] = [
     ),
     (
         "Run history",
-        "Keep the newest runs plus local favorites. Star runs on the gaming device in its own library to protect them from cleanup.",
+        "Keep this device’s newest unstarred runs plus favorites. Applying a limit removes older runs and paired copies after all devices sync.",
     ),
     (
         "Saved games",

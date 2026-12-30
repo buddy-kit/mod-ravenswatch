@@ -122,6 +122,11 @@ pub fn trim(root: &Path, archive: Archive, row: &Row) -> Result<()> {
     if !dir.is_dir() {
         return Ok(());
     }
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    if matches!(archive, Archive::Runs) && root == crate::paths::current()?.library() {
+        crate::peers::replica()?.request_cleanup()?;
+        return Ok(());
+    }
     let settings = Favorites::read(root)?;
     let mut entries = Vec::new();
     for entry in fs::read_dir(dir)? {

@@ -1,6 +1,6 @@
 [package]
 name = "ravenswatch-buddy"
-version = "0.7.0-rc12"
+version = "0.7.0-rc13"
 edition = "2024"
 publish = false
 build = "packaging/windows/build-resource.rs"
