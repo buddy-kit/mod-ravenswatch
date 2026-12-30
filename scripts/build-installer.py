@@ -15,6 +15,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 SDK = ROOT.parent / "Buddy"
 sys.path.insert(0, str(SDK / "scripts"))
+import buddy_artwork
 import plugin_release
 
 
@@ -78,14 +79,7 @@ def mac(binary, archive, release, work, dest):
                  ProgramArguments=["buddy", "--network"], RunAtLoad=True,
                  KeepAlive={"SuccessfulExit": False}, ProcessType="Background")
     (agents / (label + ".plist")).write_bytes(plistlib.dumps(agent))
-    icons = work / "AppIcon.iconset"
-    icons.mkdir()
-    for size in (16, 32, 128, 256, 512):
-        for factor, suffix in [(1, ""), (2, "@2x")]:
-            pixels = str(size * factor)
-            run("sips", "-z", pixels, pixels, "data/app-icon-macos.png", "--out",
-                icons / f"icon_{size}x{size}{suffix}.png", stdout=subprocess.DEVNULL)
-    run("iconutil", "-c", "icns", icons, "-o", resources / "AppIcon.icns")
+    shutil.copy2(buddy_artwork.ASSETS / "AppIcon.icns", resources / "AppIcon.icns")
     run("codesign", "--force", "--sign", os.getenv("BUDDY_SIGN_IDENTITY", "-"), app)
     run("codesign", "--verify", "--strict", app)
     smoke(exe, release, work)
@@ -101,6 +95,7 @@ def mac(binary, archive, release, work, dest):
 def windows(binary, archive, release, work, dest):
     exe = work / "buddy.exe"
     shutil.copy2(binary, exe)
+    shutil.copy2(buddy_artwork.ASSETS / "buddy.ico", work / "host.ico")
     shutil.copy2(archive, work / "buddy-plugin.zip")
     smoke(exe, release, work)
     compiler = shutil.which("ISCC") or r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
@@ -122,7 +117,7 @@ def linux(binary, archive, release, work, dest):
     shutil.copy2(work / "HostNotices.txt", stage / "licenses")
     shutil.copy2(binary, stage / "buddy")
     shutil.copy2(ROOT / "src/steam.sh", stage)
-    shutil.copy2(SDK / "app/assets/buddy.png", stage / "artwork/icon.png")
+    buddy_artwork.steam(stage)
     for path in stage.glob("*.sh"):
         path.chmod(0o755)
     payload = work / "payload.tar.gz"

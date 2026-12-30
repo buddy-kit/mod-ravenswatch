@@ -10,6 +10,7 @@ import unittest
 
 PACKAGE = Path(sys.argv.pop(1)).resolve()
 sys.path.insert(0, str(PACKAGE))
+import buddy_art
 import steam_art
 import steam_live
 import shutil
@@ -207,14 +208,14 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
         (self.config / "shortcuts.vdf").write_bytes(shortcut(self.app / "viewer.sh"))
         self.command("--sync-artwork")
         import hashlib
-        for source, suffix in steam_art.ART.items():
+        for source, suffix in buddy_art.ART.items():
             dest = self.config / f"grid/3500000001{suffix}"
             original = dest.read_bytes()
             dest.write_bytes(b"custom")
             steam_art.sync(self.config, self.app, self.desktop)
             self.assertEqual(dest.read_bytes(), b"custom")
             digest = hashlib.sha256(b"custom").hexdigest()
-            with patch.dict(steam_art.LEGACY, {source: {digest}}):
+            with patch.dict(buddy_art.LEGACY, {source: {digest}}):
                 steam_art.sync(self.config, self.app, self.desktop)
                 self.assertEqual(dest.read_bytes(), original)
         (self.config / "shortcuts.vdf").write_bytes(b"\x00shortcuts\0")
