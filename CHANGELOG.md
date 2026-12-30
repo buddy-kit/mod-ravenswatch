@@ -2,94 +2,34 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc18.
+## [0.7.0] - 2026-12-30
+
+Revisit a run chapter by chapter, follow your team on the map and share a replay or just the build with a friend. The new controller layout puts Social, Analysis and help within reach on Steam Deck.
 
 ### Added
 
-- **Desktop** — Inspect the final build in a shared replay. Open the original run from a build when the same replay was shared earlier in that chat.
-
-- **Desktop** — Show party size below the portrait for co-op runs in Run History. Remove the Map label from the list while keeping maps in Analysis.
-
-- **Desktop** — Show up to seven talents and magical objects on shared build cards. Open the full plan with one press and inspect stack counts before importing a private copy.
-
-- **Desktop** — Spot runs with recorded player positions by the Map badge below the portrait. Analysis explains when the current chapter or run has no route.
-
-- **Desktop** — Choose Replay or Build when sharing a finished run. Build cards include a preview of talents and magical objects and open as read-only plans.
-- **Desktop** — Open chat replays inside Buddy at a size that fits the display. Use Back to chat, Escape or controller Back to return to the conversation.
-
-- **Desktop** — Share run favorites across paired devices. Applying a changed run limit or archiving a run can permanently delete older unstarred runs and their matching paired copies. Cleanup waits for every paired device to sync favorites. Update all devices before lowering a limit.
-
-- **Desktop** — Open Social with Options, Menu or + and toggle page help with the right stick. Show matching artwork for the new shortcuts and trigger tabs in Buddy.
-
-- **Desktop** — Show local Ravenswatch controls in Buddy Social for keyboard, PlayStation, Xbox and Switch. The host keeps its built-in prompts when artwork is unavailable.
-
-- **Desktop** — Pair your own computers through Buddy Social to share devices and friends. Each personal device can apply settings to a selected gaming device. Keep friend access separate.
-- **Desktop** — Control co-op sharing with the D-pad. Configure automatic backups in Ravenswatch settings.
-
-- **Buddy integration** - Share selected runs with bounded hero/talent icons and health/damage graphs; open verified shared recordings read-only.
-- **Buddy integration** - Shared notifications and authenticated report v2/profile author support.
-
-- **CLI** — Count map samples with known and unknown landmark types separately in replay diagnostics.
-- **Desktop** — Open Analysis in Run History to compare chapters, see how health, shards and damage changed, and revisit build changes up to the selected moment.
-- **Desktop** — Follow recorded positions and previously displayed landmarks in Analysis. The map follows the local hero into distant rooms and draws separate ally trails when their positions are available.
-- **In-game** — Record validated ally positions alongside local map samples, including when you stand still.
-- **CLI** — Locate unfamiliar corpse encounters in replay diagnostics by chapter, time and position when available.
-- **CLI** — Inspect experimental chapter layouts in new Bridge recordings. The regression summary separates placed tiles and interiors from marker changes and reports missing or partial reads. These diagnostics do not reveal locations in the overlay.
-- **CLI** — Compare map changes with nearby menus, stat changes and key activity. Review doubled chest rewards and net shard changes inside Thieves’ Rooms.
+- **Desktop** — Compare health, shards and damage in Analysis. Scrub to a moment to inspect the build you had then. [#62](https://github.com/buddy-kit/mod-ravenswatch/pull/62)
+- **Desktop** — Follow recorded routes, ally trails, downs and landmarks on chapter maps. Older runs without position data still show their timeline. [#65](https://github.com/buddy-kit/mod-ravenswatch/pull/65)
+- **Desktop** — Share a read-only replay or send a build without its recording. Inspect talents, item stacks and the final build in chat. Jump back to a matching replay if it was shared there. [#84](https://github.com/buddy-kit/mod-ravenswatch/pull/84) [#90](https://github.com/buddy-kit/mod-ravenswatch/pull/90)
+- **Desktop** — Pair your own devices in Social to manage settings and share favorites. Friend requests do not grant device access.
+- **Desktop** — **Update all paired devices before lowering a run limit.** Applying a changed limit or archiving a run can permanently delete older unstarred runs and their paired copies. Cleanup waits for every paired device to sync favorites. [#83](https://github.com/buddy-kit/mod-ravenswatch/pull/83)
+- **In-game** — Record validated ally positions even when your hero stands still. Keep tracking interactive objects in crowded chapters.
+- **CLI** — Inspect chapter layouts, unknown landmarks and shard changes around Thieves’ Rooms in replay diagnostics.
 
 ### Changed
 
-- **Installer** — Use Buddy’s Grimoire on Steam, the macOS app and Windows setup. Keep the game icon for Ravenswatch shortcuts and the active plugin.
-
-- **Installer** — Give the shared Buddy shortcut its own Steam artwork. Replace previous bundled images while preserving custom artwork and the Ravenswatch plugin icon.
-
-- **Installer** — Use the same Buddy revision for verification, packaging and installation notes. Require a stable Buddy tag for public packages.
-
-- **Desktop** — Open Settings directly to the game controls. Find preview builds in Plugin Manager and version information in the footer. Both Bridge groups show when changes apply, with a red restart warning beside pending edits during a game.
-
-- **Desktop** — Match Social to the Ravenswatch theme and show the device type and presence from existing private checks. Buddy nicknames appear in the library picker.
-
-- **Desktop** — Choose the active library in the top row of Run History or Saved Games. Either trigger or Page Up / Page Down opens the menu.
-- **Desktop** — Compare party cards at the current replay time. Inspect a hero with the left stick or mouse. History portraits now cast soft shadows.
-- **Desktop** — Show a stick-click icon for Analysis. Remove duplicate game management, manual interface scale and overlay position reset from plugin settings.
-
-- **Buddy integration** - Embedded Ravenswatch now uses Buddy’s social footer for managing friends and devices. Keep the game’s library selector and explicitly grant recording sync, remote edit access, or co-op feeds in Ravenswatch settings.
-
-- **Desktop** — Group a down and its confirmed revival into a single Chronicle entry. Jump to the original down and see how long recovery took, including feather or altar use when known. Ambiguous co-op feather changes stay separate.
-- **Desktop** — Keep the full health, shards and five-second DPS charts visible while scrubbing. A shared time marker and values follow the selected moment. A logarithmic DPS scale keeps smaller fights visible alongside boss bursts. Totals remain in the damage summary and chapter comparison. Analysis and Mark now use the same button size.
-- **Desktop** — Show chapter backgrounds and landmark icons from the game in Analysis. Trails highlight the last three minutes and red crosses mark recorded downs. Paired devices can sync map previews.
-- **Desktop** — Switch pages with the bumpers. Use the triggers for Settings tabs or the device picker in Run History and Saved Games. Help and controller icons show the new controls.
-- **Installer** — Credit PegaS as the plugin author in the Buddy catalog.
-- **In-game** — Prioritize confirmed tile locations and nearby or changing map markers within the existing scan budget.
-- **In-game** — Reuse gameplay scans to find selection menus earlier and record how much searching each confirmed menu required.
+- **Desktop** — Open Social with Options, Menu or +. Use bumpers to switch sections, triggers for tabs or the device picker, and R3 for help. [#81](https://github.com/buddy-kit/mod-ravenswatch/pull/81)
+- **Desktop** — Identify co-op runs by party size below the hero portrait. Jump from a confirmed revival to the original down in the Chronicle. [#66](https://github.com/buddy-kit/mod-ravenswatch/pull/66) [#89](https://github.com/buddy-kit/mod-ravenswatch/pull/89)
+- **Desktop** — Configure automatic backups in game settings and see which pending changes require a game restart. Preview versions are now in Plugin Manager.
+- **Installer** — Bundle Buddy 0.4.0 with shared Grimoire artwork. Preserve custom Steam artwork and existing game shortcuts. [#93](https://github.com/buddy-kit/mod-ravenswatch/pull/93)
 
 ### Fixed
 
-- **Installer** — Include the missing third-party notice for Mac notifications so both Mac installers can be packaged.
+- **Desktop** — Keep controller input working after returning from Social on Mac and when reopening Networking. [#76](https://github.com/buddy-kit/mod-ravenswatch/pull/76)
+- **Desktop** — Bookmark the exact Chronicle event even when several choices share a timestamp. [#61](https://github.com/buddy-kit/mod-ravenswatch/pull/61)
+- **Desktop + In-game** — Recognize the Roc cave and match names for live and recorded landmarks, including wells and mirror rooms.
 
-- **Desktop** — Match Back and Settings in the Social header when using a mouse. Keep the larger controller layout.
-
-- **Desktop** — Use locally cached high-resolution art for talents and magical objects in shared build previews and details.
-
-- **Desktop** — Use installed game textures as well as synced artwork for shared builds. Refresh the local lookup when new textures arrive.
-
-- **Desktop** — Use [Buddy #20](https://github.com/buddy-kit/buddy/pull/20) so Networking keeps responding after a pause and the controller can reach Save and Cancel.
-
-- **Desktop** — Keep the overlay preview steady across descriptions and resize it only on the Scale row. Match slider and selector heights.
-- **Desktop** — In the paired Buddy test build, arrows edit the underlined code character. Use Tab or a shoulder button to leave the field without losing the partial code, or Back to return to the list.
-
-- **Desktop** — Refresh paired device status and platform icons through Buddy’s private sync even when the Ravenswatch viewer is closed.
-
-- **Desktop** — Buddy now handles macOS controller focus for the embedded viewer. Returning from Social resumes controller input without a second event loop in Ravenswatch.
-
-- **Desktop** — Fixed controller detection in the Ravenswatch viewer on macOS when opened through Buddy.
-- **Desktop** — Show the game’s M keycap for Bookmark in keyboard Help.
-- **Desktop** — Keep timeline controls in place when marking a moment and ignore modified or repeated Analysis and Mark shortcuts.
-- **Desktop + In-game** — Recognize the Roc cave and use the same resource names for current and archived landmarks, including wells and mirror rooms.
-- **Desktop** — Step through every Chronicle event and bookmark its exact frame, even when several choices share a timestamp.
-- **CLI** — Include shard gains in the approach to a confirmed Thieves’ Room and associate delayed entrance markers with recent exits.
-- **In-game** — Count completed map scans even when the next pass starts immediately. Keep menu hints when a read takes the rest of a scan tick.
-- **In-game** — Keep scanning the chapter when the marker list fills up. Confirmed landmarks with coordinates alone now free space for interactive objects.
+[Full comparison](https://github.com/buddy-kit/mod-ravenswatch/compare/v0.6.0...v0.7.0)
 
 ## [0.6.0] - 2026-12-28
 
@@ -357,7 +297,8 @@ Windows x64 support debuts in this release with an experimental installer and a 
 - **Installer** — Drag-to-install disk image for Apple silicon Macs.
 - **Desktop + In-game** — Opt-in chapter backups, local whole-profile recovery, and separate retention settings for runs and saves.
 
-[Unreleased]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/buddy-kit/mod-ravenswatch/compare/ddb1f0f1ee5f151d3e5338ab3d0ef5d2a63fcd49...v0.5.0
