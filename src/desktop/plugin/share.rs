@@ -232,13 +232,17 @@ fn preview_series(run: &Run) -> Vec<Series> {
 // Small authentic pixels from the locally installed game only. No remote
 // artwork lookup or path enters the preview. Fit the host's bounded PNG budget.
 pub(super) fn preview_icon(icons: &mut crate::hud::icons::Icons, hero: &str, name: &str) -> Option<Vec<u8>> {
+    sized_icon(icons, hero, name, 1024)
+}
+
+pub(super) fn sized_icon(icons: &mut crate::hud::icons::Icons, hero: &str, name: &str, max: usize) -> Option<Vec<u8>> {
     let (art, _) = icons.get(hero, name)?;
-    for size in [32, 24, 20, 16, 12] {
+    for size in [32, 24, 20, 16, 12, 10] {
         let thumbnail = image::imageops::resize(art, size, size, image::imageops::FilterType::Triangle);
         let mut bytes = std::io::Cursor::new(Vec::new());
         image::DynamicImage::ImageRgba8(thumbnail).write_to(&mut bytes, image::ImageFormat::Png).ok()?;
         let bytes = bytes.into_inner();
-        if bytes.len() <= 1024 { return Some(bytes); }
+        if bytes.len() <= max { return Some(bytes); }
     }
     None
 }
