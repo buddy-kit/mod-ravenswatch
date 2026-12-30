@@ -205,6 +205,16 @@ impl Run {
             .filter(|&i| self.frames.get(i).is_some_and(|frame| frame.ms == ms))
             .unwrap_or_else(|| self.frames.partition_point(|f| f.ms <= ms).saturating_sub(1))
     }
+    pub(super) fn coop_size(&self) -> Option<usize> {
+        if self.save.is_some() {
+            return None;
+        }
+        self.frames.iter().filter_map(|frame| {
+            frame.party.first().and_then(crate::party::recorded_size)
+                .or_else(|| (2..=4).contains(&frame.party.len()).then_some(frame.party.len()))
+        }).max()
+    }
+
     pub fn last(&self) -> &Row {
         &self.frames.last().unwrap().party[0]
     }
@@ -2363,6 +2373,17 @@ mod tests {
         let last = run.at(0);
         assert_eq!(last.party[1]["enemy_damage_attack"], 70);
         assert_eq!(last.party[2]["enemy_damage_attack"], 30);
+    }
+
+    #[test]
+    fn history_party_size_ignores_transient_actors_and_survives_gaps() {
+        let solo = json!({"combat_run":1,"hero_name":"Juliet","hero_count":2});
+        assert_eq!(timed(&[(0, solo.clone())]).coop_size(), None);
+        for n in 2..=4 {
+            let mut party = solo.clone();
+            party["game_session_size"] = json!(n);
+            assert_eq!(timed(&[(0, party), (100, solo.clone())]).coop_size(), Some(n));
+        }
     }
 
     #[test]

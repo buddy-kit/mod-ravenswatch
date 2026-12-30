@@ -431,13 +431,16 @@ impl App {
                                     if chosen { GOLD } else { DUST },
                                 );
                             }
-                            if r.save.is_none() && review::analysis::has_map(&r.frames) {
-                                let map = Rect::from_center_size(
-                                    rect.left_bottom() + vec2(27., -10.), vec2(36., 16.),
-                                );
-                                p.rect_filled(map, 4., BG);
-                                p.text(map.center(), Align2::CENTER_CENTER, "Map",
-                                    FontId::proportional(12.), ICE);
+                            if let Some(size) = r.coop_size() {
+                                let key = self.texture(ui, "@Party", &size.to_string());
+                                let pos = rect.left_bottom() + vec2(27., -12.);
+                                if let Some(texture) = self.textures.get(&key) {
+                                    p.image(texture.id(), Rect::from_center_size(pos, Vec2::splat(18.5)),
+                                        Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)), Color32::WHITE);
+                                } else {
+                                    p.text(pos, Align2::CENTER_CENTER, format!("{size}P"),
+                                        FontId::proportional(12.), GOLD);
+                                }
                             }
                             if star {
                                 p.text(
@@ -640,7 +643,7 @@ impl App {
                 [img.width() as usize, img.height() as usize],
                 img.as_raw(),
             );
-            let options = if matches!(hero, "@Challenge" | "@Map") {
+            let options = if matches!(hero, "@Challenge" | "@Map" | "@Party") {
                 TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear))
             } else {
                 TextureOptions::LINEAR
