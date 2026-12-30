@@ -30,6 +30,13 @@ fn content(
     let frames = &run.frames[..=index];
     let chapter = frames[index].trend().chapter;
     let has_route = !route.tracks[0].is_empty();
+    if !has_route {
+        ui.label(small(if review::analysis::has_map(&run.frames) {
+            "No route here. Move the timeline to a recorded part of the map."
+        } else {
+            "No player positions were recorded for this run."
+        }));
+    }
     if has_route && ui.available_width() >= 715. {
         ui.columns(2, |cols| {
             map(&mut cols[0], route, chapter, cursor, art);

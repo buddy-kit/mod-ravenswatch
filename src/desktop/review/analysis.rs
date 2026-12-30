@@ -106,6 +106,10 @@ pub struct Route {
     pub latest: [Option<Point>; 4],
 }
 
+pub(crate) fn has_map(frames: &[Frame]) -> bool {
+    frames.iter().any(|f| !f.gap && f.route.is_some())
+}
+
 impl Route {
     pub fn through(frames: &[Frame], chapter: Option<u64>) -> Self {
         let mut route = Self::default();
@@ -359,6 +363,17 @@ mod tests {
             &mut Default::default(),
         )
     }
+    #[test]
+    fn map_badge_requires_a_recorded_player_position() {
+        let mut sample = frame(0, 0);
+        assert!(has_map(std::slice::from_ref(&sample)));
+        sample.gap = true;
+        assert!(!has_map(std::slice::from_ref(&sample)));
+        sample.gap = false;
+        sample.route = None;
+        assert!(!has_map(&[sample]));
+    }
+
     #[test]
     fn route_breaks_at_holes_teleports_and_controller_replacements() {
         let mut frames = [
