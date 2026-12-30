@@ -113,6 +113,14 @@ The viewer can open existing libraries without the game. Run History lists files
 - Select a gaming device from the top-row device menu, then open **Settings**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
 - Paired devices exchange recordings and read-only saved chapter summaries. Restore from the original device’s local library.
 
+### Share a replay or build
+
+1. In **Run History**, select a finished run. Choose **Share** beside the star, press **R**, or use the left face button (PlayStation Square, Xbox X, Switch Y).
+2. Pick **Replay** for the timeline and stats, or **Build** for the final hero, talents and magical objects. Build needs at least one recognized talent or item. Press confirm to choose a friend.
+3. Move up or down to select the recipient. Check **Send to** and confirm. For a build, move right to **Save a copy** to keep a `.buddybuild` file in Downloads. Back or Escape cancels.
+
+Open a received card in Social with confirm or a click. **Back to chat**, controller Back or Escape closes the replay. On a build, choose **[ ... ]** to inspect the plan. Up and down change pages. Left and right select Save a copy, Copy JSON or Close. Opening a plan leaves your game and recommendations unchanged.
+
 ## Where Buddy stores your data
 
 Close the old viewer and game before updating. The first launch moves managed data from the old `ravenswatch-overlay` folder, or from the previous portable layout. Buddy checks the copied files before removing originals. Leave enough free space for a second copy during the move. If two recordings conflict, Buddy stops and keeps both. Manually archived runs stay where you put them.
@@ -156,7 +164,7 @@ Use `ravenswatch-buddy regression --summary` to scan local and paired recordings
 
 ## Build from source
 
-For this private candidate, check out [Buddy f539ede](https://github.com/buddy-kit/buddy/tree/f539edebc5a4a071171220abc4768c5295e623f3) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
+For this private candidate, check out [Buddy 240e9b7](https://github.com/buddy-kit/buddy/tree/240e9b72117c91e85d58678c2f2453f4a0a07a98) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
 
 - Linux x64 — `bash package.sh`
 - macOS with Xcode command line tools — `bash package.sh --macos`

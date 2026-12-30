@@ -13,6 +13,8 @@ mod build;
 mod roster;
 mod challenges;
 mod commands;
+#[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+pub(super) mod sharing;
 mod header;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod picker;
@@ -683,14 +685,9 @@ impl App {
                 .min_size(vec2(34., 32.));
                 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
                 if !self.report_only && !saved && r.archived && buddy_plugin_api::share::available()
-                    && ui.add_enabled(self.share_task.is_none(), Button::new("Share").min_size(vec2(55., 30.)))
-                        .on_hover_text("Share only this finished run through Buddy").clicked()
+                    && self.share_task.is_none()
                 {
-                    let source = self.src.clone();
-                    let run = r.clone();
-                    self.tell("Preparing this recording for Buddy…");
-                    self.share_task = Some(std::thread::spawn(move ||
-                        super::plugin::share_selected(source, run).map_err(|e| e.to_string())));
+                    self.share_button(ui, r, input);
                 }
                 if !self.report_only && self.report_enabled && !saved && r.archived
                     && ui.small_button("↗").on_hover_text("Upload finished recording to Report Server").clicked()
@@ -1493,7 +1490,11 @@ impl App {
             self.friends.tick(ctx, &self.records);
             self.network.refresh_presence(&mut self.friends, ctx);
         }
-        let blocked = self.note.is_none() && self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
+        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+        let sharing = self.share_choice.is_some();
+        #[cfg(not(all(feature="buddy-plugin-ui",not(target_arch="wasm32"))))]
+        let sharing = false;
+        let blocked = !sharing && self.note.is_none() && self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
         let mut raw = if blocked {
             Input::default()
         } else {
@@ -1502,7 +1503,7 @@ impl App {
         if self.confirm.is_some() {
             ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
         }
-        let modal = self.note.is_some() || self.confirm.is_some() || blocked;
+        let modal = sharing || self.note.is_some() || self.confirm.is_some() || blocked;
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         if self.can_switch() && buddy_plugin_api::window_mode(ctx).is_some() && ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
             key: Key::Comma, pressed: true, repeat: false, modifiers, ..
@@ -1611,6 +1612,11 @@ impl App {
                     });
                 }
             });
+        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+        if self.share_choice.is_some() {
+            self.share_menu(ctx, &raw, sharing);
+            return;
+        }
         if self.note.is_some() {
             self.note_editor(ctx,&raw);
         } else if modal {

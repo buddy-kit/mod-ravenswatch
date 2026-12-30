@@ -374,6 +374,8 @@ pub struct App {
     report_enabled: bool,
     report_request: Option<Arc<Run>>,
     #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    share_choice: Option<view::sharing::Choice>,
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
     share_task: Option<std::thread::JoinHandle<std::result::Result<(), String>>>,
 }
 impl App {
@@ -450,6 +452,8 @@ impl App {
             report_enabled: false,
             report_request: None,
             #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+            share_choice: None,
+            #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
             share_task: None,
         }
     }
@@ -528,7 +532,7 @@ impl App {
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         if let Some(task) = self.share_task.take_if(|job| job.is_finished()) {
             match task.join() {
-                Ok(Ok(())) => self.tell("Recording ready. Choose a friend in Buddy."),
+                Ok(Ok(())) => self.tell("Ready. Choose a friend in Buddy."),
                 Ok(Err(error)) => self.tell(format!("Share unavailable: {error}")),
                 Err(_) => self.tell("Could not prepare the selected recording."),
             }

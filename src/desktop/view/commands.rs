@@ -3,6 +3,7 @@ use Action::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
+    Share,
     Bookmark,
     Analysis,
     Pages,
@@ -27,7 +28,7 @@ enum Action {
 const SETTINGS: &[Action] = &[
     Pages, Setting, Change, Select, Apply, Scroll, Back,
 ];
-const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, Favorite, Bookmark, Analysis, Scroll];
+const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, Favorite, Share, Bookmark, Analysis, Scroll];
 const SAVES: &[Action] = &[Pages, Browse, Inspect, Restore, Favorite, Scroll];
 fn actions_for(tab: Tab, local_restore: bool) -> &'static [Action] {
     match tab {
@@ -104,6 +105,7 @@ impl Action {
                 "Left / Right",
                 if pad { &[12, 13] } else { &[10, 11] },
             ),
+            Share => ("Share replay or build", if pad {x} else {"R"}, if pad { &[2] } else { &[0] }),
             Restore => ("Restore", x, if pad { &[2] } else { &[0] }),
             Cancel => ("Cancel", b, if pad { &[1] } else { &[0] }),
             Confirm => ("OK", a, if pad { &[0] } else { &[17] }),
@@ -254,6 +256,12 @@ fn keycaps(
     }
 }
 
+#[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+pub(super) fn share_key(p: &Painter, c: Pos2, device: Device, texture: Option<TextureId>) {
+    let (_, hint, keys) = Share.prompt(device, false);
+    keycaps(p, c, texture, device, hint, keys);
+}
+
 pub(super) fn help_key(p: &Painter, c: Pos2, device: Device, texture: Option<TextureId>) {
     let (_, label, keys) = HelpKey.prompt(device, false);
     keycaps(p, c, texture, device, label, keys);
@@ -312,6 +320,7 @@ impl App {
                             .iter()
                             .copied()
                             .filter(|action| !device.pad() || *action != Bookmark)
+                            .filter(|action| cfg!(feature = "buddy-plugin-ui") || *action != Share)
                             .chain((cfg!(feature = "buddy-plugin-ui") && self.tab != Tab::Options).then_some(Devices))
                             .chain((cfg!(feature = "buddy-plugin-ui")).then_some(Social))
                             .chain([HelpKey])

@@ -2,9 +2,12 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc13.
+Private test build 0.7.0-rc14.
 
 ### Added
+
+- **Desktop** — Choose Replay or Build when sharing a finished run. Build cards include a preview of talents and magical objects and open as read-only plans.
+- **Desktop** — Open chat replays inside Buddy at a size that fits the display. Use Back to chat, Escape or controller Back to return to the conversation.
 
 - **Desktop** — Share run favorites across paired devices. Applying a changed run limit or archiving a run can permanently delete older unstarred runs and their matching paired copies. Cleanup waits for every paired device to sync favorites. Update all devices before lowering a limit.
 
