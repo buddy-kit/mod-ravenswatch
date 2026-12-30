@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc7.
+Private test build 0.7.0-rc8.
 
 ### Added
 
@@ -21,6 +21,8 @@ Private test build 0.7.0-rc7.
 - **CLI** — Compare map changes with nearby menus, stat changes and key activity. Review doubled chest rewards and net shard changes inside Thieves’ Rooms.
 
 ### Changed
+
+- **Desktop** — Match Social to the Ravenswatch theme and show the device type and presence from existing private checks. Buddy nicknames appear in the library picker.
 
 - **Desktop** — Choose the active library in the top row of Run History or Saved Games. Either trigger or Page Up / Page Down opens the menu.
 - **Desktop** — Compare party cards at the current replay time. Inspect a hero with the left stick or mouse. History portraits now cast soft shadows.
