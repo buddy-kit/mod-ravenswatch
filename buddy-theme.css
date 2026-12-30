@@ -6,6 +6,14 @@
   --buddy-muted: #C0AE9D;
   --buddy-accent: #F7BB61;
   --buddy-hover: #513827;
-  --buddy-footer-background: #1D1D23;
-  --buddy-footer-font-size: 13px;
+  --buddy-footer-background: #1E1D23;
+  --buddy-footer-font-size: 16px;
+  --buddy-social-background: #201F25;
+  --buddy-social-header: #262329;
+  --buddy-social-edge: #89653E;
+  --buddy-social-highlight: #BE904F;
+  --buddy-social-tab: #513C2E;
+  --buddy-social-focus: #523629;
+  --buddy-social-footer: #17161C;
+  --buddy-social-avatar-radius: 10px;
 }
