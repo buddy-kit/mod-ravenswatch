@@ -25,7 +25,7 @@ Supported targets:
 
 The shared Buddy release wrapper generates root `manifest.json`, a uniform `buddy-plugin-ravenswatch-<version>-<target>.zip` for every platform, checksums, and `plugin-release.json`. The host can install from those archives without depending on Ravenswatch-specific package formats. Use the exact immutable Buddy commit or tag; no source checkout is needed at runtime.
 
-This candidate pins the SDK source at `9c7280830836f223f543ff8def48bc4b2a2c68fb` from [Buddy draft #20](https://github.com/buddy-kit/buddy/pull/20) for controller prompts and private device presence. Switch to a matching released SDK before publication. Embedded Ravenswatch uses Buddy’s common social menu for friendship and private device management. Personal devices sync recordings and allow remote settings edits. Friends only receive the co-op feeds you enable. The co-op picker uses only currently confirmed Buddy profiles; their game endpoints are internal routing values. Older standalone contacts remain stored. For a contact missing from Buddy, open **Social → Friends → +** and exchange a friend code once. A finished run may be exported explicitly through Buddy as a bounded selected-run review (timeline, build and measured stats; private bookmarks, paths, neighboring logical runs and raw map-route samples excluded). Buddy controls recipient selection, chat preview and lazy download; the read-only viewer accepts only a verified inbox-local file and an optional recorded time. The game manager and footer use `buddy-theme.css`. The footer uses the regular body font at 16 points and expands to 18 in Social. The theme sets the Steam avatar radius and drawer colors. `buddy-heading.ttf` is reserved for headings.
+This candidate pins the SDK source at `dbe378d8d3f38a573f511b3eaa0a4adba49f4318` from [Buddy draft #20](https://github.com/buddy-kit/buddy/pull/20) for controller prompts and private device presence. Switch to a matching released SDK before publication. Embedded Ravenswatch uses Buddy’s common social menu for friendship and private device management. Personal devices sync recordings and allow remote settings edits. Friends only receive the co-op feeds you enable. The co-op picker uses only currently confirmed Buddy profiles; their game endpoints are internal routing values. Older standalone contacts remain stored. For a contact missing from Buddy, open **Social → Friends → +** and exchange a friend code once. A finished run may be exported explicitly through Buddy as a bounded selected-run review (timeline, build and measured stats; private bookmarks, paths, neighboring logical runs and raw map-route samples excluded). Buddy controls recipient selection, chat preview and lazy download; the read-only viewer accepts only a verified inbox-local file and an optional recorded time. The game manager and footer use `buddy-theme.css`. The footer uses the regular body font at 16 points and expands to 18 in Social. The theme sets the Steam avatar radius and drawer colors. `buddy-heading.ttf` is reserved for headings.
 
 `scripts/build-installer.py` consumes that target’s exact ZIP. Windows Setup and the Mac app include the archive and compile its release descriptor into the host. First installation checks the pinned digest and handshake. A completed install respects later version choices. SteamOS extracts the same files with a catalog receipt and uses a stable launcher. Only the ZIPs enter `plugin-release.json`. Installers and ZIPs both appear in `SHA256SUMS`.
 
@@ -48,7 +48,7 @@ The game manager ships with the Buddy app. Updating only the Ravenswatch plugin 
 Use the bumpers (L1/R1) or Tab and Shift+Tab to switch main pages. Settings opens directly to the game controls. Use up/down to select a row and left/right to adjust it.
 
 - **Plugin Manager** controls preview builds and game installation. The footer shows both versions and the plugin API.
-- **Social** in the footer manages personal devices and friends. Use the top-row device menu in **Run History** or **Saved Games** to choose a library.
+- **Social** in the footer manages personal devices and friends. Options, Menu or + opens Social. Bumpers switch between Social and Plugins. Triggers switch Friends and Devices. The west button opens Social settings from either list. Click the right stick for help. Use the top-row device menu in **Run History** or **Saved Games** to choose a library.
 - **Settings** controls the selected gaming device’s overlay, backups, retention and Linux screenshot copies. Bridge reads these groups at launch. A red restart warning appears beside pending edits while the game is running.
 
 ## Recording and artwork sync
@@ -180,3 +180,13 @@ Choose **Social → Friends** and exchange a friend code. Confirm the request. T
 Select your co-op recording in **Run History**. In the friend card, confirm live stats or a replay summary for that run. The recipient enables each feed separately. Keep both apps open. Live offers expire without updates. Replay offers last 30 minutes and the recipient can keep the latest summary. Turning off replay receipt clears that cached summary.
 
 The graph compares damage at elapsed times in the two recordings. Choose the matching run yourself. Loading pauses and different start times can shift the curves. These feeds exclude raw recordings, Steam IDs, backups and settings. Sharing a recording in chat is a separate action.
+
+### Verify input artwork
+
+The default plugin tests check the keyboard, mouse, PS4, PS5, Xbox and Switch prompt mappings against the artwork catalog. Before a private deployment, run the following check on a machine with a synced cache or set `RW_BUDDY_GAME_DIR` to a local game installation.
+
+```sh
+cargo test --locked --features buddy-plugin-ui --lib desktop::view::commands::coverage -- --include-ignored --nocapture
+```
+
+This reads the real textures, checks each referenced cell for visible pixels and validates the Buddy prompt strips. Keyboard letters use the blank keycap with text drawn on top. No game files are bundled in the tests.

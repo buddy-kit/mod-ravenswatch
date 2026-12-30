@@ -194,8 +194,8 @@ impl Pad {
         input.back = edge(1);
         input.action = edge(2);
         input.star = edge(3);
-        input.analysis = edge(7) && !keys[8];
-        input.help = edge(6);
+        input.analysis = edge(7);
+        input.help = edge(8);
     }
 }
 #[derive(Default)]

@@ -2,9 +2,11 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc11.
+Private test build 0.7.0-rc12.
 
 ### Added
+
+- **Desktop** — Open Social with Options, Menu or + and toggle page help with the right stick. Show matching artwork for the new shortcuts and trigger tabs in Buddy.
 
 - **Desktop** — Show local Ravenswatch controls in Buddy Social for keyboard, PlayStation, Xbox and Switch. The host keeps its built-in prompts when artwork is unavailable.
 
