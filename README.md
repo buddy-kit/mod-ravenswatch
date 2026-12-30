@@ -165,7 +165,7 @@ Use `ravenswatch-buddy regression --summary` to scan local and paired recordings
 
 ## Build from source
 
-For this private candidate, check out [Buddy 6b2f5ae](https://github.com/buddy-kit/buddy/tree/6b2f5aeabb76d36b184878078773ea7a7b97fc28) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
+For this private candidate, check out [Buddy 8b0f8ba](https://github.com/buddy-kit/buddy/tree/8b0f8ba750dce82e4a956ca1cc98b79a833d607d) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
 
 - Linux x64 — `bash package.sh`
 - macOS with Xcode command line tools — `bash package.sh --macos`

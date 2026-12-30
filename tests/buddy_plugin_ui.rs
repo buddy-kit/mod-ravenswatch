@@ -496,7 +496,7 @@ fn open_shared_review_from_verified_cache_without_game_or_library_actions()
             "id":"shared-run","parts":[],"archived":true,
             "when":"2026-12-29T12:00:00+00:00","result":"Victory",
             "frames":[{"ms":0,"gap":false,"offers":"","advice":"","party":[{"hero_name":"Scarlet","level":1,"hp":100}]},
-                      {"ms":1000,"gap":false,"offers":"","advice":"","party":[{"hero_name":"Scarlet","level":2,"hp":80}]}],
+                      {"ms":1000,"gap":false,"offers":"","advice":"","party":[{"hero_name":"Scarlet","level":2,"hp":80,"saved_talents":[{"name":"Cleave","tier":1}]}]}],
             "marks":[],"save":null,"offset":0,"timing":"Recorded","wall_ms":1000
         }
     });
@@ -509,6 +509,7 @@ fn open_shared_review_from_verified_cache_without_game_or_library_actions()
     assert!(!denied.status.success());
     let mut child = Command::new(binary).env("RW_BUDDY_HOME", home.path())
         .env("BUDDY_SHARE_INBOX", inbox.path())
+        .env("BUDDY_REPLAY_PLAN", home.path().join("plan"))
         .args(["--buddy-plugin-ui","--buddy-open-share"]).arg(&path)
         .args(["--buddy-share-at","500"])
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn()?;
@@ -526,6 +527,8 @@ fn open_shared_review_from_verified_cache_without_game_or_library_actions()
     }
     api::request(&mut send,&Request::Exit)?;
     assert!(child.wait()?.success());
+    let plan = api::build::Build::read(&home.path().join("plan"), "ravenswatch")?;
+    assert_eq!(plan.build["talents"], serde_json::json!(["Cleave"]));
     // The recipient did not create favorites, restore, or import to their library.
     assert!(!home.path().join("library").exists());
     Ok(())
@@ -631,12 +634,26 @@ fn finished_run_keyboard_stages_only_the_chosen_attachment() -> anyhow::Result<(
             thread::sleep(Duration::from_millis(12));
             if [39,69,109].contains(&i) {
                 let mut formats = vec![];
+                let mut source = None;
+                let mut replay = None;
                 for f in staging.path().read_dir()? {
                     let p=f?.path();
                     if p.to_string_lossy().ends_with(".offer.json") {
-                        let draft:api::share::Draft=serde_json::from_slice(&std::fs::read(p)?)?;
+                        let bytes = std::fs::read(p)?;
+                        let draft:api::share::Draft=serde_json::from_slice(&bytes)?;
+                        if draft.format == api::build::FORMAT {
+                            let offer: serde_json::Value = serde_json::from_slice(&bytes)?;
+                            source = offer["source_blake3"].as_str().map(str::to_owned);
+                            assert!(draft.stats.iter().any(|(k,_)| k=="@group:items"));
+                        } else {
+                            replay = Some(blake3::hash(&std::fs::read(&draft.path)?).to_hex().to_string());
+                        }
                         formats.push(draft.format);
                     }
+                }
+                if i == 109 {
+                    assert!(source.is_some());
+                    assert_eq!(source, replay);
                 }
                 formats.sort();
                 let expected: &[&str] = match i {

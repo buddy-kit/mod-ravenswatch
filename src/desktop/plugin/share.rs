@@ -145,14 +145,24 @@ pub(super) fn selected_review(source: Source, run: Arc<Run>) -> Result<Run> {
     clean_review(serde_json::from_value(run.portable()?)?)
 }
 
-fn write_review(file: File, run: Run) -> Result<()> {
+fn encode_review<W: Write>(file: W, run: Run) -> Result<W> {
     let bytes = serde_json::to_vec(&Envelope {
         version: 1, format: FORMAT.into(), run,
     })?;
     if bytes.len() > MAX_REVIEW { return Err("Selected review is too large to share".into()); }
     let mut encoder = zstd::Encoder::new(file, 3)?;
     encoder.write_all(&bytes)?;
-    let file = encoder.finish()?;
+    Ok(encoder.finish()?)
+}
+
+// Use the same sanitized bytes as Share replay. No second file is staged.
+pub(super) fn review_digest(run: Run) -> Result<String> {
+    let digest = encode_review(blake3::Hasher::new(), run)?;
+    Ok(digest.finalize().to_hex().to_string())
+}
+
+fn write_review(file: File, run: Run) -> Result<()> {
+    let file = encode_review(file, run)?;
     file.sync_all()?;
     if file.metadata()?.len() > MAX_COMPRESSED {
         return Err("Selected review is too large to share".into());
@@ -194,6 +204,12 @@ pub fn open_shared(path: &Path) -> Result<ReportViewer> {
         .ok_or("Shared recording must be opened by Buddy")?;
     let path = inbox_path(path, Path::new(&inbox))?;
     let run = read_review(&path)?;
+    if let Ok((plan, _)) = super::plan::plan(run.last()) {
+        // A missing plan channel must never prevent viewing the recording.
+        if let Err(e) = share::replay_plan(&plan) {
+            eprintln!("Could not preview replay build: {e}");
+        }
+    }
     ReportViewer::from_index(serde_json::to_value(run)?)
 }
 
@@ -306,7 +322,7 @@ pub(in crate::desktop) fn share_selected(source: Source, run: Arc<Run>) -> Resul
     let path = share::new_export("rwrun")?;
     let file = OpenOptions::new().write(true).create_new(true).open(&path)?;
     let result = write_review(file, run).and_then(|()| {
-        share::offer(Draft {
+        super::plan::view(None).offer(Draft {
             title: format!("{hero} · {result}"),
             stats, cells, series, accent:Some([247,187,97]), format:FORMAT.into(), path:path.clone(),
         })?;
@@ -337,7 +353,9 @@ mod tests {
         let run = clean_review(serde_json::from_value(value)?)?;
         let tmp = tempfile::tempdir()?;
         let path = tmp.path().join("selected.rwrun");
+        let digest = review_digest(run.clone())?;
         write_review(File::create(&path)?, run)?;
+        assert_eq!(digest, blake3::hash(&fs::read(&path)?).to_hex().to_string());
         let decoded = read_review(&path)?;
         assert_eq!(decoded.result, "Victory");
         assert_eq!(decoded.last()["level"], 3);
