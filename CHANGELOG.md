@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc9.
+Private test build 0.7.0-rc10.
 
 ### Added
 
@@ -41,6 +41,8 @@ Private test build 0.7.0-rc9.
 - **In-game** — Reuse gameplay scans to find selection menus earlier and record how much searching each confirmed menu required.
 
 ### Fixed
+
+- **Desktop** — Refresh paired device status and platform icons through Buddy’s private sync even when the Ravenswatch viewer is closed.
 
 - **Desktop** — Buddy now handles macOS controller focus for the embedded viewer. Returning from Social resumes controller input without a second event loop in Ravenswatch.
 
