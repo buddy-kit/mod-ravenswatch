@@ -1,6 +1,6 @@
 [package]
 name = "ravenswatch-buddy"
-version = "0.7.0-rc16"
+version = "0.7.0-rc17"
 edition = "2024"
 publish = false
 build = "packaging/windows/build-resource.rs"
@@ -24,9 +24,6 @@ fontdue = "0.9"
 bcdec_rs = "0.2.1"
 memchr = "2"
 
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-sha2 = "0.10.9"
-
 [target.'cfg(windows)'.build-dependencies]
 winresource = { version = "0.1.34", default-features = false }
 
@@ -45,6 +42,7 @@ rustix = { version = "1", features = ["fs", "process"] }
 x11rb = { version = "0.13", features = ["shape"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+sha2 = "0.10.9"
 buddy-plugin-api = { path = "../Buddy/rust/plugin-api", optional = true }
 buddy-net = { path = "../Buddy/rust/buddy-net", optional = true }
 directories = { version = "6", optional = true }
