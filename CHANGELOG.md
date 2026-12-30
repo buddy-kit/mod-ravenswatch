@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc16.
+Private test build 0.7.0-rc17.
 
 ### Added
 
@@ -54,6 +54,8 @@ Private test build 0.7.0-rc16.
 - **In-game** — Reuse gameplay scans to find selection menus earlier and record how much searching each confirmed menu required.
 
 ### Fixed
+
+- **Desktop** — Use locally cached high-resolution art for talents and magical objects in shared build previews and details.
 
 - **Desktop** — Use installed game textures as well as synced artwork for shared builds. Refresh the local lookup when new textures arrive.
 

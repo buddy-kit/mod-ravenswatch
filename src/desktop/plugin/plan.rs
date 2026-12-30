@@ -154,8 +154,23 @@ pub(in crate::desktop) fn cache_art(root: &std::path::Path) -> Result<()> {
     let dir = root.join("build-art");
     let path = dir.join("ravenswatch.json");
     let mut icons = super::share::share_icons();
+    let local = dir.join("ravenswatch");
+    std::fs::create_dir_all(&local)?;
     let mut art = std::collections::BTreeMap::new();
     let mut add = |id: String, hero: &str, name: &str| {
+        use sha2::{Digest, Sha256};
+        let path = local.join(format!("{:x}.png", Sha256::digest(id.as_bytes())));
+        if !path.is_file()
+            && let Some((source, _)) = icons.get(hero, name)
+        {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            let image = image::DynamicImage::ImageRgba8(source.clone()).thumbnail(96, 96);
+            if image.write_to(&mut bytes, image::ImageFormat::Png).is_ok()
+                && let Err(e) = crate::library::atomic(&path, bytes.get_ref())
+            {
+                eprintln!("Could not cache local build icon: {e}");
+            }
+        }
         let png = sized_icon(&mut icons, hero, name, 1024)
             .map(|bytes| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>())
             .unwrap_or_default();
