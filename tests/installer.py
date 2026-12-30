@@ -206,16 +206,17 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
             "desktop": True, "steam": str(self.config), "artwork": True}))
         (self.config / "shortcuts.vdf").write_bytes(shortcut(self.app / "viewer.sh"))
         self.command("--sync-artwork")
-        hero = self.config / "grid/3500000001_hero.jpg"
-        original = hero.read_bytes()
-        hero.write_bytes(b"custom")
-        steam_art.sync(self.config, self.app, self.desktop)
-        self.assertEqual(hero.read_bytes(), b"custom")
-        from unittest.mock import patch
         import hashlib
-        with patch.object(steam_art, "OLD_HERO", hashlib.sha256(b"custom").hexdigest()):
+        for source, suffix in steam_art.ART.items():
+            dest = self.config / f"grid/3500000001{suffix}"
+            original = dest.read_bytes()
+            dest.write_bytes(b"custom")
             steam_art.sync(self.config, self.app, self.desktop)
-            self.assertEqual(hero.read_bytes(), original)
+            self.assertEqual(dest.read_bytes(), b"custom")
+            digest = hashlib.sha256(b"custom").hexdigest()
+            with patch.dict(steam_art.LEGACY, {source: {digest}}):
+                steam_art.sync(self.config, self.app, self.desktop)
+                self.assertEqual(dest.read_bytes(), original)
         (self.config / "shortcuts.vdf").write_bytes(b"\x00shortcuts\0")
         with self.assertRaises(ValueError):
             steam_art.find_id(self.config, self.app, self.desktop)
@@ -267,7 +268,11 @@ cp "$HOME/sample" "$HOME/.local/share/Steam/userdata/42/config/shortcuts.vdf"
             self.assertIn("exec ./buddy", (self.app / "viewer.sh").read_text())
             self.assertTrue((active / "buddy-window.json").is_file())
             self.assertEqual((active / "buddy-icon.png").read_bytes(),
-                             (self.app / "artwork/icon.png").read_bytes())
+                             (PACKAGE / "buddy-icon.png").read_bytes())
+            self.assertEqual((self.app / "artwork/icon.png").read_bytes(),
+                             (PACKAGE / "artwork/icon.png").read_bytes())
+            self.assertNotEqual((active / "buddy-icon.png").read_bytes(),
+                                (self.app / "artwork/icon.png").read_bytes())
             for resource in ("buddy-theme.css", "buddy-heading.ttf"):
                 self.assertEqual((active / resource).read_bytes(), (PACKAGE / resource).read_bytes())
             layer = json.loads((active / "vulkan/buddy.json").read_text())["layer"]
