@@ -2,7 +2,7 @@
 mod report;
 pub use report::*;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-mod share;
+pub(in crate::desktop) mod share;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub(in crate::desktop) mod plan;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]

@@ -276,6 +276,8 @@ impl Panel {
             }
         };
         if let Some(advice) = recommendation {
+            #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+            let advice=crate::plans::guidance(row,advice);
             return Some(Self {
                 rarities: rarities(row),
                 banner: false,

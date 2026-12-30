@@ -10,7 +10,7 @@ use buddy_plugin_api::{
 use serde_json::json;
 use std::io::Write;
 
-pub(super) fn plan(row: &crate::coach::Row) -> Result<(Build, Vec<Cell>)> {
+pub(in crate::desktop) fn plan(row: &crate::coach::Row) -> Result<(Build, Vec<Cell>)> {
     let hero = review::hero(row);
     if !crate::heroes::known(hero) {
         return Err("Unknown hero".into());
@@ -79,10 +79,49 @@ pub(super) fn view(source_blake3: Option<String>) -> share::CardView<'static> {
 
 pub(in crate::desktop) fn share_build(source: Source, run: Arc<Run>) -> Result<()> {
     let run = selected_review(source, run)?;
-    let (plan, mut cells) = plan(run.last())?;
+    let (plan, cells) = plan(run.last())?;
+    offer(plan, cells, super::share::review_digest(run).ok())
+}
+
+pub(in crate::desktop) fn share_saved(p: &crate::plans::Plan) -> Result<()> {
+    let g = &p.goals;
+    let mut cells = Vec::new();
+    for (label, values) in [
+        ("Talent", g.talents.clone()),
+        (
+            "Item",
+            g.items
+                .iter()
+                .map(|o| items::name(&o.id).to_string())
+                .collect(),
+        ),
+    ] {
+        let limit = if label == "Talent" {
+            7 - g.items.len().min(3)
+        } else {
+            7 - cells.len()
+        };
+        for value in values.into_iter().take(limit) {
+            cells.push(Cell {
+                label: label.into(),
+                tooltip: format!("{label} · {value}"),
+                value,
+                icon_png: None,
+            });
+        }
+    }
+    offer(p.export()?, cells, None)
+}
+
+fn offer(plan: Build, mut cells: Vec<Cell>, source_blake3: Option<String>) -> Result<()> {
     let mut icons = super::share::share_icons();
     for cell in &mut cells {
-        cell.icon_png = sized_icon(&mut icons, review::hero(run.last()), &cell.value, 5120 / 7);
+        cell.icon_png = sized_icon(
+            &mut icons,
+            plan.build["hero"].as_str().unwrap_or_default(),
+            &cell.value,
+            5120 / 7,
+        );
     }
     for (cell, item) in cells
         .iter_mut()
@@ -93,7 +132,7 @@ pub(in crate::desktop) fn share_build(source: Source, run: Arc<Run>) -> Result<(
             cell.value.push_str(&format!(" ×{count}"));
         }
     }
-    let source_blake3 = super::share::review_digest(run).ok();
+
     let bytes = serde_json::to_vec_pretty(&plan)?;
     Build::parse(&bytes, "ravenswatch")?;
     let path = share::new_export("buddybuild")?;

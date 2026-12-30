@@ -73,12 +73,12 @@ impl App {
                         crest(ui);
                     }
                     let reserve = if cfg!(feature = "buddy-plugin-ui") { 265. } else { 166. };
-                    let stride = ((ui.available_width() - reserve) / 3.).clamp(86., 120.);
-                    let (tabs, _) = ui.allocate_exact_size(vec2(3. * stride + 4., 42.), Sense::hover());
+                    let count = PAGES.len() as f32;
+                    let stride = ((ui.available_width() - reserve) / count).clamp(76., 120.);
+                    let (tabs, _) = ui.allocate_exact_size(vec2(count * stride + 4., 42.), Sense::hover());
                     ui.painter().rect_filled(tabs, 21., BG);
                     for (i, (tab, name)) in
-                        [(Tab::Runs, "Run History"), (Tab::Saves, "Saved Games"), (Tab::Options, "Settings")]
-                            .into_iter()
+                        PAGES.iter().copied()
                             .enumerate()
                     {
                         let active = self.tab == tab;
@@ -87,7 +87,7 @@ impl App {
                             vec2(stride - 2., 36.),
                         );
                         let button =
-                            Button::new(title(name, if stride < 108. { 15. } else { 18. }).color(if active { GOLD } else { DUST }))
+                            Button::new(title(if stride < 94. {match tab {Tab::Runs=>"Runs",Tab::Saves=>"Saves",_=>name}} else {name}, if stride < 108. { 15. } else { 18. }).color(if active { GOLD } else { DUST }))
                                 .fill(if active { EDGE } else { Color32::TRANSPARENT })
                                 .stroke(Stroke::NONE)
                                 .corner_radius(18);

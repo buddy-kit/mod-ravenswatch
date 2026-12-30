@@ -301,6 +301,11 @@ pub(crate) fn keyed_offers(row: &Row, fewer_choices: bool) -> Vec<String> {
         .unwrap_or_default()
 }
 
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(crate) fn prioritize_survival(row: &Row) -> bool {
+    Build::from(row).fragile
+}
+
 impl<'a> Build<'a> {
     fn from(row: &'a Row) -> Self {
         let hero = crate::heroes::identify(row);
