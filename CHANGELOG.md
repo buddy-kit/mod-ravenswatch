@@ -39,6 +39,8 @@ Private test build 0.7.0-rc18.
 
 ### Changed
 
+- **Installer** — Use Buddy’s Grimoire on Steam, the macOS app and Windows setup. Keep the game icon for Ravenswatch shortcuts and the active plugin.
+
 - **Installer** — Give the shared Buddy shortcut its own Steam artwork. Replace previous bundled images while preserving custom artwork and the Ravenswatch plugin icon.
 
 - **Installer** — Use the same Buddy revision for verification, packaging and installation notes. Require a stable Buddy tag for public packages.

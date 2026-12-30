@@ -14,6 +14,7 @@ import tempfile
 
 SOURCE = Path(__file__).resolve().parent
 sys.path.insert(0, str(SOURCE))
+import buddy_art
 import steam_art
 import launch_options
 
@@ -34,9 +35,9 @@ GAME_FILES = ("manifest.json", "buddy-window.json", "buddy-notifications.json", 
               "licenses/GermaniaOne-OFL.txt", ".buddy-install.json")
 FILES = (
     "buddy", "licenses/HostNotices.txt", "licenses/VulkanNotices.txt", "viewer.sh", "steam.sh",
-    "install.sh", "uninstall.sh", "buddy_setup.py", "steam_art.py", "launch_options.py", "steam_live.py",
+    "install.sh", "uninstall.sh", "buddy_setup.py", "steam_art.py", "buddy_art.py", "launch_options.py", "steam_live.py",
     "README.md", "CHANGELOG.md", "licenses/ThirdPartyNotices.txt", "licenses/GermaniaOne-OFL.txt",
-    *("artwork/" + name for name in steam_art.ART),
+    *("artwork/" + name for name in buddy_art.ART),
 )
 
 

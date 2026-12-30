@@ -1,29 +1,12 @@
 """Read Steam's shortcut IDs. All shortcut writes go through SteamOS."""
 from pathlib import Path
-import hashlib
+import buddy_art
 import shutil
 import struct
 import subprocess
 import time
 
 NAME = "Buddy"
-LEGACY = {
-    "hero.jpg": {
-        "3c5271c53e91afcd60961a20173d49d7ebbb98435c214ae6d198b5115d1140a3",
-        "a2aa7eddb0e7779c484de56ca72f9b8b29dc5bf8462a4fc55a2460c70ce6f801",
-    },
-    "landscape.jpg": {
-        "664770e5970248c8cbb6d15ad16277fbe2d273a4fd0a026306ca91cdab849656",
-    },
-    "portrait.jpg": {
-        "ce6a4e69bbb2c9af77bd9600c5a020ebebafd9ee8647111a69f2dabe24d20cc1",
-    },
-    "icon.png": {
-        "8feac7dbf77272131db406078d9d45e3ed77a677996c1e1b18d7453d0c896687",
-    },
-}
-ART = {"portrait.jpg": "p.jpg", "landscape.jpg": ".jpg", "hero.jpg": "_hero.jpg",
-       "icon.png": "_icon.png"}
 
 
 def shortcuts(file):
@@ -98,21 +81,7 @@ def sync(config, app, desktop, remove=False):
     appid = find_id(config, app, desktop)
     if not appid:
         return False
-    grid = config / "grid"
-    if not remove:
-        grid.mkdir(exist_ok=True)
-    for source, suffix in ART.items():
-        dest = grid / f"{appid}{suffix}"
-        src = app / "artwork" / source
-        if remove:
-            if dest.is_file() and src.exists() and dest.read_bytes() == src.read_bytes():
-                dest.unlink()
-        elif (dest.is_file() and not dest.is_symlink()
-              and hashlib.sha256(dest.read_bytes()).hexdigest() in LEGACY[source]):
-            shutil.copyfile(src, dest)
-        elif not any(dest.with_suffix(ext).exists() for ext in (".png", ".jpg", ".jpeg", ".webp")):
-            # Do not replace custom artwork.
-            shutil.copyfile(src, dest)
+    buddy_art.sync(config, app, appid, remove)
     return True
 
 
