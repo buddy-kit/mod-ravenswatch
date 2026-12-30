@@ -9,6 +9,8 @@ mod bridge;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod remote;
 mod analysis;
+#[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+pub(super) mod planner;
 mod build;
 mod roster;
 mod challenges;
@@ -266,7 +268,18 @@ fn host_owns_social(ctx: &Context) -> bool {
     { let _ = ctx; false }
 }
 
+const PAGES: &[(Tab,&str)] = &[
+    (Tab::Runs, "Run History"), (Tab::Saves, "Saved Games"),
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    (Tab::Builds,"Builds"),
+    (Tab::Options,"Settings"),
+];
 impl App {
+    fn planning(&self)->bool {
+        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+        if self.tab==Tab::Builds { return true; }
+        false
+    }
     fn tab(&mut self, tab: Tab) {
         if self.tab != tab {
             if tab == Tab::Options {
@@ -279,6 +292,8 @@ impl App {
                 self.search.clear();
                 self.starred = false;
             }
+            #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+            if tab==Tab::Builds {self.planner.enter();}
             self.tab = tab;
             #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
             if tab == Tab::Options { self.editor.checked = None; }
@@ -1509,7 +1524,7 @@ impl App {
         let mut raw = if blocked {
             Input::default()
         } else {
-            self.controls.read(ctx, self.tab == Tab::Options)
+            self.controls.read(ctx, self.tab == Tab::Options || self.planning())
         };
         if self.confirm.is_some() {
             ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
@@ -1528,13 +1543,12 @@ impl App {
         }
         let input = if modal { &Input::default() } else { &raw };
         if input.tab != 0 {
-            let tabs = [Tab::Runs, Tab::Saves, Tab::Options];
-            let idx = tabs.iter().position(|&t| t == self.tab).unwrap();
-            self.tab(tabs[(idx as i32 + input.tab).rem_euclid(3) as usize]);
+            let idx = PAGES.iter().position(|&(t,_)| t == self.tab).unwrap();
+            self.tab(PAGES[(idx as i32 + input.tab).rem_euclid(PAGES.len() as i32) as usize].0);
         }
         // Do not carry a simultaneous section change or action into the next page.
         let input = if input.tab != 0 { &Input::default() } else { input };
-        if input.back && self.tab != Tab::Runs {
+        if input.back && self.tab != Tab::Runs && !self.planning() {
             #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
             let returned=!host_owns_social(ctx) && self.tab==Tab::Options && self.section==Section::Connections && !ctx.wants_keyboard_input() && self.roster_back();
             #[cfg(not(all(feature="buddy-plugin-ui",not(target_arch="wasm32"))))]
@@ -1546,7 +1560,7 @@ impl App {
             }
         }
 
-        let pick = if self.tab == Tab::Options {
+        let pick = if self.tab == Tab::Options || self.planning() {
             None
         } else {
             self.list(ctx, input)
@@ -1561,6 +1575,8 @@ impl App {
                 if compact(ctx) {
                     ui.spacing_mut().item_spacing.y = 4.;
                 }
+                #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+                if self.planning() {self.plans_ui(ui,input); return;}
                 if self.tab == Tab::Options {
                     ScrollArea::vertical().id_salt(self.section).show(ui, |ui| {
                         if input.scroll != 0. {

@@ -326,6 +326,8 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
 enum Tab {
     Runs,
     Saves,
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    Builds,
     Options,
 }
 pub struct App {
@@ -345,6 +347,8 @@ pub struct App {
     library_warning: Option<String>,
     settings: Favorites,
     ready: bool,
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    planner: view::planner::Planner,
     tab: Tab,
     previous_page: Tab,
     selected: Option<(String, u64)>,
@@ -420,6 +424,8 @@ impl App {
             library_warning: None,
             settings: Favorites::default(),
             ready: false,
+            #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+            planner: Default::default(),
             tab: Tab::Runs,
             previous_page: Tab::Runs,
             selected: None,

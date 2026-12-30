@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop** — Create, edit, favorite and share plans in Builds. Extract goals from local, paired and downloaded runs or import a compatible Ravenswatch build from Social or Downloads.
+- **Desktop + In-game** — Set a local target for each hero to guide verified talent and magical object offers. Completed stacks stop receiving priority.
+
 ### Changed
 
 - **Desktop** — Show the Ravenswatch companion icon beside the title in the repository guide.
