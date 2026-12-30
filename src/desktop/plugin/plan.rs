@@ -71,14 +71,9 @@ pub(in crate::desktop) fn preview(row: &crate::coach::Row) -> Vec<String> {
 pub(in crate::desktop) fn share_build(source: Source, run: Arc<Run>) -> Result<()> {
     let run = selected_review(source, run)?;
     let (plan, mut cells) = plan(run.last())?;
-    if let Ok(paths) = crate::paths::current() {
-        let mut icons = crate::hud::icons::Icons::combined(
-            std::iter::empty::<std::path::PathBuf>(),
-            &paths.artwork(),
-        );
-        for cell in &mut cells {
-            cell.icon_png = sized_icon(&mut icons, review::hero(run.last()), &cell.value, 5120 / 7);
-        }
+    let mut icons = super::share::share_icons();
+    for cell in &mut cells {
+        cell.icon_png = sized_icon(&mut icons, review::hero(run.last()), &cell.value, 5120 / 7);
     }
     for (cell, item) in cells
         .iter_mut()
@@ -155,11 +150,10 @@ fn build_only_contains_known_goals() {
 }
 
 // Local lookup for the complete plan, including goals outside the seven chat slots.
-pub(super) fn cache_art(root: &std::path::Path) -> Result<()> {
+pub(in crate::desktop) fn cache_art(root: &std::path::Path) -> Result<()> {
     let dir = root.join("build-art");
     let path = dir.join("ravenswatch.json");
-    let cache = crate::paths::current()?.artwork();
-    let mut icons = crate::hud::icons::Icons::combined(std::iter::empty(), &cache);
+    let mut icons = super::share::share_icons();
     let mut art = std::collections::BTreeMap::new();
     let mut add = |id: String, hero: &str, name: &str| {
         let png = sized_icon(&mut icons, hero, name, 1024)
