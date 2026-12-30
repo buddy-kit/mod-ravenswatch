@@ -169,7 +169,12 @@ pub(crate) fn names() -> std::collections::BTreeMap<String, String> {
         visible.extend(readers);
         visible.extend(followed);
         names.retain(|id, _| visible.contains(id));
+        let shared = host::managed().then(|| devices(&root).ok()).flatten();
         for id in visible {
+            if let Some(alias) = shared.as_ref().and_then(|store| store.alias(&id)) {
+                names.insert(id, alias);
+                continue;
+            }
             if names.contains_key(&id) {
                 continue;
             }

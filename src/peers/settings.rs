@@ -183,7 +183,7 @@ pub(crate) struct Profile {
 pub(crate) async fn profile(id: &str) -> Option<Profile> {
     let peer = replica().ok()?;
     let bytes = host::request(&peer, id, br#""Read""#).await.ok()?;
-    match serde_json::from_slice(&bytes) {
+    let profile = match serde_json::from_slice(&bytes) {
         Ok(Response::Current {
             device,
             writable,
@@ -206,6 +206,15 @@ pub(crate) async fn profile(id: &str) -> Option<Profile> {
                 backup: None,
             })
         }
-        _ => Some(Profile::default()),
+        _ => return None,
+    }?;
+    // Reuse the private status check. No second request or settings in the host.
+    if host::managed()
+        && let Ok(root) = plugin::data_root()
+        && let Ok(store) = devices(&root)
+        && let Ok(serde_json::Value::String(kind)) = serde_json::to_value(profile.device)
+    {
+        let _ = store.observe_device(id, &kind);
     }
+    Some(profile)
 }
