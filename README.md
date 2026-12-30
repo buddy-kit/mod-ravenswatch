@@ -4,6 +4,8 @@ Review your Ravenswatch runs, get on-device build recommendations and back up so
 
 ## Install
 
+**Upgrading a Mac with Always available enabled?** Before closing Buddy or replacing the app, follow [Buddy’s Mac upgrade check](https://github.com/buddy-kit/buddy#replacing-a-mac-app-bundle). If the signing check fails, leave Buddy running and keep the installed app. You can still update the plugin separately.
+
 Close the game and Buddy, then choose a download from [the latest release](https://github.com/buddy-kit/mod-ravenswatch/releases/latest). Each installer includes Buddy and Ravenswatch.
 
 | System | Download | First step |

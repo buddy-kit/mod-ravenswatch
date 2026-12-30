@@ -28,7 +28,9 @@ cat <<EOF
 
 Download the **.desktop** file for SteamOS, **-setup.exe** for Windows x64, or **.dmg** for Mac (aarch64 for Apple silicon, x86_64 for Intel). Each includes [$host](https://github.com/buddy-kit/buddy/$link). Mac is a viewer for paired gaming devices.
 
-Already using Buddy? Update Buddy first for Social and shared builds. Then refresh **Your games** and select **Ravenswatch**. Keep the existing game launcher. ZIP updates leave Steam launch options and Windows shortcuts alone.
+On Mac with **Always available**, [check signing compatibility](https://github.com/buddy-kit/buddy#replacing-a-mac-app-bundle) before replacing Buddy. If the check fails, keep the installed app.
+
+Social and shared builds require an up-to-date Buddy host. Then refresh **Your games** and select **Ravenswatch**. Keep the existing game launcher. ZIP updates leave Steam launch options and Windows shortcuts alone.
 
 [Setup and backup guide](https://github.com/buddy-kit/mod-ravenswatch/blob/v$version/README.md)
 EOF
