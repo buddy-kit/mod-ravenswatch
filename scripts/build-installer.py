@@ -122,7 +122,7 @@ def linux(binary, archive, release, work, dest):
     shutil.copy2(work / "HostNotices.txt", stage / "licenses")
     shutil.copy2(binary, stage / "buddy")
     shutil.copy2(ROOT / "src/steam.sh", stage)
-    shutil.copy2(ROOT / "data/app-icon.png", stage / "artwork/icon.png")
+    shutil.copy2(SDK / "app/assets/buddy.png", stage / "artwork/icon.png")
     for path in stage.glob("*.sh"):
         path.chmod(0o755)
     payload = work / "payload.tar.gz"

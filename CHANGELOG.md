@@ -39,6 +39,8 @@ Private test build 0.7.0-rc18.
 
 ### Changed
 
+- **Installer** — Give the shared Buddy shortcut its own Steam artwork. Replace previous bundled images while preserving custom artwork and the Ravenswatch plugin icon.
+
 - **Installer** — Use the same Buddy revision for verification, packaging and installation notes. Require a stable Buddy tag for public packages.
 
 - **Desktop** — Open Settings directly to the game controls. Find preview builds in Plugin Manager and version information in the footer. Both Bridge groups show when changes apply, with a red restart warning beside pending edits during a game.
