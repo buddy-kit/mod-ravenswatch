@@ -1748,3 +1748,15 @@ fn stationary_local_hero_still_provides_a_clock_for_other_players() {
         assert_eq!(row.get("marker_hero_xyz").is_some(), ms != 500);
     }
 }
+
+#[test]
+fn stationary_solo_has_bounded_position_heartbeats() {
+    let g = coop_fixture();
+    let mut probe = markers::Probe::default();
+    let now = std::time::Instant::now();
+    for ms in [0, 500, 1000, 1500, 2000] {
+        let mut row = crate::coach::Row::new();
+        probe.observe(&g, LOCAL, &mut row, now + std::time::Duration::from_millis(ms), &mut Default::default());
+        assert_eq!(row.contains_key("marker_hero_xyz"), ms % 2000 == 0);
+    }
+}

@@ -11,7 +11,8 @@ pub struct Position {
     standing: [Option<bool>; 4],
     doors: Option<u64>,
     deaths: Option<u64>,
-    landmark: Option<(Point, &'static str)>,
+    landmark: Option<(Point, &'static str, u64)>,
+    hidden: Option<(Point, u64)>,
 }
 
 fn point(value: &Value) -> Option<Point> {
@@ -87,7 +88,24 @@ impl Position {
             standing,
             doors: num(row, "deathdoor_hero_count").filter(|&n| n <= 4),
             deaths: num(row, "hero_deaths"),
-            landmark: row.get("marker_probe").and_then(landmark),
+            landmark: row.get("marker_probe").and_then(|probe| {
+                let (point, name) = landmark(probe)?;
+                Some((point, name, probe["id"].as_u64()?))
+            }),
+            hidden: row.get("marker_probe").and_then(|probe| {
+                let sample = &probe["sample"];
+                let inactive = probe["change"] == "activity"
+                    && sample["activated"] == false
+                    && sample["display"].is_null()
+                    && crate::bridge::poi::kind(sample["asset"].as_str()?) == Some("teleporter")
+                    && (sample["kind"].is_null() || sample["kind"] == "teleporter");
+                if !(inactive || (probe["change"] == "display_off" && sample["display"] == false))
+                    || !["small", "big"].iter().all(|k| sample[*k] == false)
+                {
+                    return None;
+                }
+                Some((point(&sample["xyz"])?, probe["id"].as_u64()?))
+            }),
         })
     }
 }
@@ -98,10 +116,18 @@ pub struct Step {
     pub ms: u64,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Sighting {
+    id: u64,
+    pub first: u64,
+    pub hidden: Option<u64>,
+}
+
 #[derive(Default)]
 pub struct Route {
     pub tracks: [Vec<Vec<Step>>; 4],
     pub downs: Vec<(usize, Step)>,
+    pub sightings: BTreeMap<Point, Sighting>,
     pub landmarks: BTreeMap<Point, &'static str>,
     pub latest: [Option<Point>; 4],
 }
@@ -118,6 +144,7 @@ impl Route {
         let mut previous: Option<&Position> = None;
         for frame in frames {
             if frame.gap {
+                route.latest = [None; 4];
                 last_time = None;
                 continue;
             }
@@ -175,7 +202,26 @@ impl Route {
                     track.push(vec![step]);
                 }
             }
-            if let Some((pos, label)) = p.landmark {
+            if let Some((pos, id)) = p.hidden
+                && let Some(s) = route.sightings.get_mut(&pos)
+                && s.id == id
+            {
+                s.hidden = Some(frame.ms);
+            }
+            if let Some((pos, label, id)) = p.landmark {
+                let first = route
+                    .sightings
+                    .get(&pos)
+                    .filter(|s| s.id == id && route.landmarks.get(&pos) == Some(&label))
+                    .map_or(frame.ms, |s| s.first);
+                route.sightings.insert(
+                    pos,
+                    Sighting {
+                        id,
+                        first,
+                        hidden: None,
+                    },
+                );
                 route.landmarks.insert(pos, label);
             }
         }
@@ -217,6 +263,34 @@ impl Route {
         }
         self.downs.retain(|(_, s)| visible(s.point));
         self.landmarks.retain(|p, _| visible(*p));
+        self.sightings.retain(|p, _| visible(*p));
+    }
+
+    pub fn nearest(&self) -> Option<(&'static str, f64, u64)> {
+        let [x, z] = self.latest[0]?;
+        self.landmarks
+            .iter()
+            .filter_map(|(point, &name)| {
+                let sighting = self.sightings.get(point)?;
+                if sighting.hidden.is_some() {
+                    return None;
+                }
+                let distance = ((point[0] - x) as f64).hypot((point[1] - z) as f64);
+                Some((name, distance, sighting.first))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    pub fn distance(&self, slot: usize) -> f64 {
+        self.tracks[slot]
+            .iter()
+            .flat_map(|line| line.windows(2))
+            .map(|pair| {
+                let [x, z] = pair[0].point;
+                let [a, b] = pair[1].point;
+                ((a - x) as f64).hypot((b - z) as f64)
+            })
+            .sum()
     }
 }
 
@@ -375,6 +449,25 @@ mod tests {
     }
 
     #[test]
+    fn visibility_is_bound_to_the_same_marker_and_cursor() {
+        let mut frames = [frame(0, 0), frame(1000, 1), frame(2000, 2), frame(3000, 3)];
+        for (i, id) in [(1, 10), (2, 9)] {
+            let p = Arc::get_mut(frames[i].route.as_mut().unwrap()).unwrap();
+            p.landmark = None;
+            p.hidden = Some(([5, 7], id));
+        }
+        let status = |n| Route::through(&frames[..n], Some(0)).sightings[&[5, 7]];
+        assert_eq!(
+            Route::through(&frames[..2], Some(0)).nearest().unwrap().0,
+            "Chest"
+        );
+        assert!(Route::through(&frames[..3], Some(0)).nearest().is_none());
+        assert_eq!(status(2).hidden, None);
+        assert_eq!(status(3).hidden, Some(2000));
+        assert_eq!(status(4).hidden, None);
+        assert_eq!(status(4).first, 0);
+    }
+    #[test]
     fn route_breaks_at_holes_teleports_and_controller_replacements() {
         let mut frames = [
             frame(0, 0),
@@ -390,6 +483,7 @@ mod tests {
             .0 = 2;
         let r = Route::through(&frames, Some(0));
         assert_eq!(r.tracks[0].len(), 3);
+        assert_eq!(r.distance(0), 1.);
         assert_eq!(r.tracks[1].len(), 4);
         assert_eq!(r.landmarks.len(), 1);
         assert!(Route::through(&frames, Some(1)).tracks[0].is_empty());
@@ -550,4 +644,80 @@ mod tests {
         assert_eq!((list[1].shards, list[1].damage), (None, None));
         assert_eq!(list[1].hp_low, Some(56));
     }
+}
+#[derive(Clone, Default)]
+pub struct Ally {
+    pub slot: u64,
+    pub hero: String,
+    pub low: Option<u32>,
+    pub gain: Option<u64>,
+    pub since: u64,
+    previous: Option<u32>,
+}
+
+// Work backwards from the visible party. A seat is only valid for a single binding.
+pub fn allies(frames: &[Frame]) -> Vec<Ally> {
+    let Some(last) = frames.last().filter(|f| !f.gap) else {
+        return vec![];
+    };
+    let mut list = vec![];
+    for i in 1..last.party.len().min(4) {
+        let Some(key) = last.member(i) else { continue };
+        let row = &last.party[i];
+        let Some(slot) = num(row, "slot").filter(|n| (1..=3).contains(n)) else {
+            continue;
+        };
+        if num(row, "epoch").is_none() {
+            continue;
+        }
+        let mut a = Ally {
+            slot,
+            hero: hero(row).to_owned(),
+            ..Default::default()
+        };
+        for f in frames.iter().rev() {
+            if f.gap
+                || f.anchor.as_ref().map(|a| &a.0) != last.anchor.as_ref().map(|a| &a.0)
+                || f.selected(Some(&key)) != i
+                || hero(&f.party[i]) != a.hero
+            {
+                break;
+            }
+            let peer = &f.party[i];
+            a.since = f.ms;
+            let trend = Trend::read(peer);
+            if peer.get("observed_health").is_some_and(|v| v == true)
+                && let Some(hp) = trend.values[0]
+            {
+                a.low = Some(a.low.map_or(hp, |low| low.min(hp)));
+            }
+            if let Some((later, earlier)) = a.previous.zip(trend.values[2])
+                && later >= earlier
+            {
+                *a.gain.get_or_insert(0) += u64::from(later - earlier);
+            }
+            a.previous = trend.values[2];
+        }
+        list.push(a);
+    }
+    list
+}
+
+#[test]
+fn ally_damage_is_not_joined_across_seat_replacements() {
+    let sample = |ms, epoch, damage| {
+        let mut f = snapshot(
+            serde_json::json!({"chapter":0})
+                .as_object()
+                .unwrap()
+                .clone(),
+            ms,
+            &mut Default::default(),
+        );
+        f.party=Arc::from([f.party[0].clone(),serde_json::json!({"hero_name":"Beowulf","slot":1,"epoch":epoch,"hp":42,"observed_health":true,"damage":damage,"dealt_attack":damage}).as_object().unwrap().clone()]);
+        f
+    };
+    let frames = [sample(0, 1, 1), sample(100, 2, 100), sample(200, 2, 140)];
+    let ally = allies(&frames).remove(0);
+    assert_eq!((ally.since, ally.low, ally.gain), (100, Some(42), Some(40)));
 }

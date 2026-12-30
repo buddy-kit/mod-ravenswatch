@@ -77,9 +77,7 @@ pub(crate) fn displayed(probe: &serde_json::Value) -> Option<([i64; 3], Option<&
             probe["change"].as_str()?,
             "initial" | "display_on" | "activity"
         )
-        || !["display", "small", "big"]
-            .iter()
-            .all(|k| sample[*k] == true)
+        || !["small", "big"].iter().all(|k| sample[*k] == true)
     {
         return None;
     }
@@ -87,6 +85,14 @@ pub(crate) fn displayed(probe: &serde_json::Value) -> Option<([i64; 3], Option<&
         .as_str()
         .filter(|s| (1..=120).contains(&s.len()))?;
     let family = kind(asset).filter(|k| sample["kind"].is_null() || sample["kind"] == *k);
+    // Teleporter controllers may supply activation instead of a display component.
+    if sample["display"] != true
+        && !(sample["display"].is_null()
+            && family == Some("teleporter")
+            && sample["activated"] == true)
+    {
+        return None;
+    }
     Some((coordinates(&sample["xyz"])?, family))
 }
 
@@ -199,5 +205,25 @@ fn avalon_staircases_are_not_room_entrances() {
             kind(&format!("Stairs_Location_Minimap_Marker_{side}")),
             Some("stairs")
         );
+    }
+}
+
+#[test]
+fn activated_teleporters_need_both_map_flags_and_a_matching_resource() {
+    use serde_json::json;
+    let probe = json!({"id":8,"change":"activity","sample":{"kind":"teleporter",
+        "asset":"Teleporter_Avalon","activated":true,"small":true,"big":true,"xyz":[1,2,3]}});
+    assert_eq!(displayed(&probe), Some(([1, 2, 3], Some("teleporter"))));
+    for (field, value) in [
+        ("activated", json!(false)),
+        ("big", json!(false)),
+        ("small", json!(null)),
+        ("display", json!(false)),
+        ("kind", json!("chest")),
+        ("asset", json!("Unknown")),
+    ] {
+        let mut bad = probe.clone();
+        bad["sample"][field] = value;
+        assert!(displayed(&bad).is_none(), "{field}");
     }
 }
