@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Desktop** — Show the Ravenswatch companion icon beside the title in the repository guide.
+
 ## [0.7.0] - 2026-12-30
 
 Revisit a run chapter by chapter, follow your team on the map and share a replay or just the build with a friend. The new controller layout puts Social, Analysis and help within reach on Steam Deck.

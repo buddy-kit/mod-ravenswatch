@@ -1,4 +1,4 @@
-# Ravenswatch Buddy
+# <img src="data/app-icon.png" width="40" height="40" alt="" align="absmiddle"> Ravenswatch Buddy
 
 Review your Ravenswatch runs, get on-device build recommendations and back up solo saves. Recommendations work offline without an API key. This is an unofficial companion.
 
