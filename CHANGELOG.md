@@ -6,6 +6,8 @@ Private test build 0.7.0-rc14.
 
 ### Added
 
+- **Desktop** — Spot runs with recorded player positions by the Map badge below the portrait. Analysis explains when the current chapter or run has no route.
+
 - **Desktop** — Choose Replay or Build when sharing a finished run. Build cards include a preview of talents and magical objects and open as read-only plans.
 - **Desktop** — Open chat replays inside Buddy at a size that fits the display. Use Back to chat, Escape or controller Back to return to the conversation.
 

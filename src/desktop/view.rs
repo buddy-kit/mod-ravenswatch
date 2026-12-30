@@ -431,6 +431,14 @@ impl App {
                                     if chosen { GOLD } else { DUST },
                                 );
                             }
+                            if r.save.is_none() && review::analysis::has_map(&r.frames) {
+                                let map = Rect::from_center_size(
+                                    rect.left_bottom() + vec2(27., -10.), vec2(36., 16.),
+                                );
+                                p.rect_filled(map, 4., BG);
+                                p.text(map.center(), Align2::CENTER_CENTER, "Map",
+                                    FontId::proportional(12.), ICE);
+                            }
                             if star {
                                 p.text(
                                     rect.right_top() + vec2(-5., 8.),
