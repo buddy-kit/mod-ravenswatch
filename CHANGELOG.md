@@ -2,9 +2,11 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc8.
+Private test build 0.7.0-rc9.
 
 ### Added
+
+- **Desktop** — Show local Ravenswatch controls in Buddy Social for keyboard, PlayStation, Xbox and Switch. The host keeps its built-in prompts when artwork is unavailable.
 
 - **Desktop** — Pair your own computers through Buddy Social to share devices and friends. Each personal device can apply settings to a selected gaming device. Keep friend access separate.
 - **Desktop** — Control co-op sharing with the D-pad. Configure automatic backups in Ravenswatch settings.

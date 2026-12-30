@@ -1,4 +1,6 @@
 mod bridge_settings;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+mod social_prompts;
 use crate::bridge::preferences::Preferences;
 pub(crate) mod challenges;
 pub(crate) mod input;
@@ -180,7 +182,10 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
             let game = std::env::var_os("RW_BUDDY_GAME_DIR")
                 .map(PathBuf::from)
                 .or_else(|| state.as_ref()?.ancestors().nth(3).map(PathBuf::from));
-            crate::hud::icons::Icons::combined(game.into_iter(), &cache)
+            let icons = crate::hud::icons::Icons::combined(game.into_iter(), &cache);
+            #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+            let icons = social_prompts::publish(icons);
+            icons
         };
         let _ = reply.send(Reply::Artwork(Box::new(artwork())));
         while let Ok(request) = requests.recv() {
