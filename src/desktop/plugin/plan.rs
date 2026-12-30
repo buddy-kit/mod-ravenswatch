@@ -1,5 +1,5 @@
 //! Only catalog entries from the selected hero leave the library.
-use super::share::{preview_icon, selected_review};
+use super::share::{selected_review, sized_icon};
 use super::*;
 use crate::desktop::review::{self, Run};
 use crate::items;
@@ -35,7 +35,7 @@ fn plan(row: &crate::coach::Row) -> Result<(Build, Vec<Cell>)> {
     }
     let mut cells = vec![];
     for (label, list) in [("Talent", &talents), ("Item", &names)] {
-        for name in list.iter().take(2) {
+        for name in list.iter().take(7) {
             cells.push(Cell {
                 label: label.into(),
                 value: name.clone(),
@@ -44,10 +44,10 @@ fn plan(row: &crate::coach::Row) -> Result<(Build, Vec<Cell>)> {
             });
         }
     }
-    if talents.len() > 1 && !objects.is_empty() {
-        cells.swap(1, 2)
-    }
-    cells.truncate(2);
+    // Keep room for both kinds of goal without changing the saved order.
+    let items = cells.split_off(talents.len().min(7));
+    cells.truncate(7 - items.len().min(3));
+    cells.extend(items.into_iter().take(7 - cells.len()));
     let name = format!("{hero} · {}", cells[0].value);
     Ok((
         Build {
@@ -64,7 +64,7 @@ fn plan(row: &crate::coach::Row) -> Result<(Build, Vec<Cell>)> {
 
 pub(in crate::desktop) fn preview(row: &crate::coach::Row) -> Vec<String> {
     plan(row)
-        .map(|(_, cells)| cells.into_iter().map(|c| c.value).collect())
+        .map(|(_, cells)| cells.into_iter().take(2).map(|c| c.value).collect())
         .unwrap_or_default()
 }
 
@@ -77,7 +77,16 @@ pub(in crate::desktop) fn share_build(source: Source, run: Arc<Run>) -> Result<(
             &paths.artwork(),
         );
         for cell in &mut cells {
-            cell.icon_png = preview_icon(&mut icons, review::hero(run.last()), &cell.value);
+            cell.icon_png = sized_icon(&mut icons, review::hero(run.last()), &cell.value, 5120 / 7);
+        }
+    }
+    for (cell, item) in cells
+        .iter_mut()
+        .filter(|c| c.label == "Item")
+        .zip(plan.build["items"].as_array().unwrap())
+    {
+        if let Some(count) = item["count"].as_u64().filter(|&n| n > 1) {
+            cell.value.push_str(&format!(" ×{count}"));
         }
     }
     let bytes = serde_json::to_vec_pretty(&plan)?;
@@ -143,4 +152,62 @@ fn build_only_contains_known_goals() {
         Build::parse(text.as_bytes(), "ravenswatch").unwrap().build["talents"][0],
         talent
     );
+}
+
+// Local lookup for the complete plan, including goals outside the seven chat slots.
+pub(super) fn cache_art(root: &std::path::Path) -> Result<()> {
+    let dir = root.join("build-art");
+    let path = dir.join("ravenswatch.json");
+    let cache = crate::paths::current()?.artwork();
+    let mut icons = crate::hud::icons::Icons::combined(std::iter::empty(), &cache);
+    let mut art = std::collections::BTreeMap::new();
+    let mut add = |id: String, hero: &str, name: &str| {
+        let png = sized_icon(&mut icons, hero, name, 1024)
+            .map(|bytes| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>())
+            .unwrap_or_default();
+        art.insert(id, (name.to_owned(), png));
+    };
+    for key in crate::hud::icons::catalog().keys() {
+        if let Some((hero, name)) = key.split_once('/')
+            && crate::heroes::known(hero)
+            && !name.starts_with('@')
+        {
+            add(key.clone(), hero, name);
+        }
+    }
+    for item in crate::inventory::CATALOG
+        .values()
+        .filter(|v| v.rarity != "Powerups")
+    {
+        add(item.id.clone(), "", items::name(&item.id));
+    }
+    let bytes = serde_json::to_vec(&art)?;
+    if std::fs::read(&path).ok().as_ref() != Some(&bytes) {
+        std::fs::create_dir_all(dir)?;
+        crate::library::atomic(&path, &bytes)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn preview_fills_seven_slots_and_keeps_both_groups() {
+    let mut row = crate::coach::Row::new();
+    row.insert("hero_name".into(), json!("Beowulf"));
+    let goals: Vec<_> = crate::hud::icons::catalog()
+        .keys()
+        .filter_map(|s| s.strip_prefix("Beowulf/"))
+        .filter(|s| !s.starts_with('@'))
+        .take(8)
+        .map(|s| json!({"name":s,"tier":1}))
+        .collect();
+    row.insert("saved_talents".into(), json!(goals));
+    row.insert(
+        "item_stacks".into(),
+        json!({"Copy_Card":2,"Damage_Per_Vitality":1,"Reduce_Dash_CD":1}),
+    );
+    let (b, cells) = plan(&row).unwrap();
+    assert_eq!(cells.len(), 7);
+    assert_eq!(cells.iter().filter(|c| c.label == "Item").count(), 3);
+    assert_eq!(b.build["talents"].as_array().unwrap().len(), 8);
+    assert_eq!(preview(&row).len(), 2);
 }

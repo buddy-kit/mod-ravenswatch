@@ -120,7 +120,7 @@ The viewer can open existing libraries without the game. Run History lists files
 2. Pick **Replay** for the timeline and stats, or **Build** for the final hero, talents and magical objects. Build needs at least one recognized talent or item. Press confirm to choose a friend.
 3. Move up or down to select the recipient. Check **Send to** and confirm. For a build, move right to **Save a copy** to keep a `.buddybuild` file in Downloads. Back or Escape cancels.
 
-Open a received card in Social with confirm or a click. **Back to chat**, controller Back or Escape closes the replay. On a build, choose **[ ... ]** to inspect the plan. Up and down change pages. Left and right select Save a copy, Copy JSON or Close. Opening a plan leaves your game and recommendations unchanged.
+Open a received card in Social with confirm or a click. **Back to chat**, controller Back or Escape closes the replay. Select a build card anywhere on the row to see all talents and magical objects. The final **[…]** tile marks the full view. Scroll with up and down. **Import** saves a private copy under Buddy’s `builds/ravenswatch` folder. **Cancel** or Back returns to the conversation. Neither action changes your active recommendations.
 
 ## Where Buddy stores your data
 
@@ -165,7 +165,7 @@ Use `ravenswatch-buddy regression --summary` to scan local and paired recordings
 
 ## Build from source
 
-For this private candidate, check out [Buddy 240e9b7](https://github.com/buddy-kit/buddy/tree/240e9b72117c91e85d58678c2f2453f4a0a07a98) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
+For this private candidate, check out [Buddy 6b2f5ae](https://github.com/buddy-kit/buddy/tree/6b2f5aeabb76d36b184878078773ea7a7b97fc28) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
 
 - Linux x64 — `bash package.sh`
 - macOS with Xcode command line tools — `bash package.sh --macos`
