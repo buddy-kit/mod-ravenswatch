@@ -29,6 +29,9 @@ def licenses(package):
         for name in ("egui", "image_dds", "profiling", "objc2", "clipboard-win"):
             if "/" + name in repo:
                 files.extend(Path("packaging/licenses").glob(name + "*.txt"))
+        # mac-notification-sys 0.6.16 omits LICENSE-MIT (upstream 84e2028314b0).
+        if package["name"] == "mac-notification-sys" and package["version"] == "0.6.16":
+            files.append(Path("packaging/licenses/mac-notification-sys.txt"))
         if package["name"] == "dispatch":
             files.append(Path("packaging/licenses/objc2.txt"))
     # Some dual-licensed crates ship only an SPDX declaration.

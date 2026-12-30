@@ -65,6 +65,8 @@ Private test build 0.7.0-rc18.
 
 ### Fixed
 
+- **Installer** — Include the missing third-party notice for Mac notifications so both Mac installers can be packaged.
+
 - **Desktop** — Match Back and Settings in the Social header when using a mouse. Keep the larger controller layout.
 
 - **Desktop** — Use locally cached high-resolution art for talents and magical objects in shared build previews and details.
