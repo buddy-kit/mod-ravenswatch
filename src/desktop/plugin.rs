@@ -88,14 +88,6 @@ pub fn from_library(root: PathBuf) -> Prepared {
 }
 
 pub fn prepare() -> Result<Prepared> {
-    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-    if let Some(root) = std::env::var_os("BUDDY_DATA_DIR") {
-        std::thread::spawn(move || {
-            if let Err(e) = plan::cache_art(&PathBuf::from(root)) {
-                eprintln!("Build thumbnails unavailable: {e}");
-            }
-        });
-    }
     let (source, value) = super::library_source(None, false)?;
     Ok(Prepared { source, value })
 }

@@ -185,6 +185,14 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
             let icons = crate::hud::icons::Icons::combined(game.into_iter(), &cache);
             #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
             let icons = social_prompts::publish(icons);
+            #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+            if let Some(root) = std::env::var_os("BUDDY_DATA_DIR") {
+                std::thread::spawn(move || {
+                    if let Err(e) = plugin::plan::cache_art(&PathBuf::from(root)) {
+                        eprintln!("Build thumbnails unavailable: {e}");
+                    }
+                });
+            }
             icons
         };
         let _ = reply.send(Reply::Artwork(Box::new(artwork())));

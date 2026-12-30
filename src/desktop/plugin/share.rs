@@ -247,6 +247,17 @@ pub(super) fn sized_icon(icons: &mut crate::hud::icons::Icons, hero: &str, name:
     None
 }
 
+pub(super) fn share_icons() -> crate::hud::icons::Icons {
+    let game = std::env::var_os("RW_BUDDY_GAME_DIR").map(PathBuf::from)
+        .or_else(|| crate::steam::game_anchor().ok()?.ancestors().nth(3).map(PathBuf::from));
+    let cache = crate::paths::current().ok().map(|p| p.artwork());
+    if let Some(cache) = cache {
+        crate::hud::icons::Icons::combined(game.into_iter(), &cache)
+    } else {
+        game.as_deref().and_then(|g| crate::hud::icons::Icons::load(g).ok()).unwrap_or_default()
+    }
+}
+
 fn compact_preview(run: &Run) -> (Vec<(String, String)>, Vec<Cell>) {
     let hero = hero_name(review::hero(run.last()));
     let mut stats = vec![("Duration".into(), review::clock(run.end()))];
@@ -265,14 +276,7 @@ fn compact_preview(run: &Run) -> (Vec<(String, String)>, Vec<Cell>) {
         stats.push(("Damage".into(), (damage as u64).to_string()));
     }
 
-    let game = std::env::var_os("RW_BUDDY_GAME_DIR").map(PathBuf::from)
-        .or_else(|| crate::steam::game_anchor().ok()?.ancestors().nth(3).map(PathBuf::from));
-    let cache = crate::paths::current().ok().map(|p| p.artwork());
-    let mut icons = if let Some(cache) = cache {
-        crate::hud::icons::Icons::combined(game.into_iter(), &cache)
-    } else {
-        game.as_deref().and_then(|g| crate::hud::icons::Icons::load(g).ok()).unwrap_or_default()
-    };
+    let mut icons = share_icons();
     let mut cells = Vec::new();
     if let Some(icon_png) = preview_icon(&mut icons, &hero, "@Portrait") {
         let rank = review::num(run.last(), "hero_rank").map(|rank| format!(" • Rank {rank}")).unwrap_or_default();

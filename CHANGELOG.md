@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc15.
+Private test build 0.7.0-rc16.
 
 ### Added
 
@@ -54,6 +54,8 @@ Private test build 0.7.0-rc15.
 - **In-game** — Reuse gameplay scans to find selection menus earlier and record how much searching each confirmed menu required.
 
 ### Fixed
+
+- **Desktop** — Use installed game textures as well as synced artwork for shared builds. Refresh the local lookup when new textures arrive.
 
 - **Desktop** — Use [Buddy #20](https://github.com/buddy-kit/buddy/pull/20) so Networking keeps responding after a pause and the controller can reach Save and Cancel.
 
