@@ -951,6 +951,7 @@ fn confirmed_platform_contacts_are_live_and_never_inherit_grants() {
     let friend = buddy_net::social::Friend {
         name: "Fox".into(),
         game_peers: [("ravenswatch".into(), "game-endpoint".into())].into(),
+        ..Default::default()
     };
     f.apply_platform_friends([("host-id".into(), friend.clone())].into());
     assert!(!f.contacts.contains_key("host-id"));
