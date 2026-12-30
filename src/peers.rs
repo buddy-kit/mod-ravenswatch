@@ -1,5 +1,6 @@
 //! Game-specific recording, catalog and settings adapters.
 mod artwork;
+pub(crate) mod retention;
 pub(crate) mod host;
 pub use host::run as network_worker;
 pub(crate) mod catalog;
@@ -44,6 +45,7 @@ pub(crate) fn replica() -> Result<Replica> {
         replica
     };
     Ok(replica
+        .with_retention(retention::POLICY)
         .with_device_name(local_name)
         .with_assets(artwork::discover)
         .with_service(&settings::SERVICE)

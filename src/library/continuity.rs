@@ -111,7 +111,7 @@ fn boundaries(path: &Path) -> Result<(Row, Row)> {
     ))
 }
 
-pub(super) fn groups(paths: Vec<PathBuf>) -> Result<Vec<Vec<PathBuf>>> {
+pub(crate) fn groups(paths: Vec<PathBuf>) -> Result<Vec<Vec<PathBuf>>> {
     let mut groups: Vec<Vec<PathBuf>> = vec![];
     let mut prev = Row::new();
     for path in paths {

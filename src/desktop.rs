@@ -141,7 +141,7 @@ enum Request {
     Bridge(Option<Preferences>),
     Scan,
     Remember(String),
-    Favorites(Favorites),
+    Favorite(Vec<String>, bool),
     Restore(PathBuf, String),
 }
 enum Reply {
@@ -236,8 +236,20 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
                             }
                         }
                     }
-                    Request::Favorites(stars) => {
-                        stars.write(&preferences)?;
+                    Request::Favorite(parts, star) => {
+                        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+                        let shared = (src.local || src.all_devices)
+                            && crate::peers::retention::edit(&paths.data, src.all_devices, &parts, star)?;
+                        #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
+                        let shared = false;
+                        if !shared {
+                            let mut stars = Favorites::read(&preferences)?;
+                            for id in parts {
+                                if star { stars.favorites.insert(id); }
+                                else { stars.favorites.remove(&id); }
+                            }
+                            stars.write(&preferences)?;
+                        }
                         let _ = reply.send(Reply::Message("Library updated".into()));
                     }
                     Request::Restore(backup, hash) => {
@@ -269,6 +281,14 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
                 let notes=crate::bookmarks::read(&paths.library());
                 view::notes::attach(&mut records,&notes);
                 let settings = Favorites::read(&preferences)?;
+                #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+                let settings = {
+                    let mut stars = settings;
+                    if src.local || src.all_devices {
+                        crate::peers::retention::read(&paths.data, src.all_devices, &mut stars)?;
+                    }
+                    stars
+                };
                 let ready = src.can_restore()
                     && state
                         .as_deref()

@@ -2,9 +2,11 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc12.
+Private test build 0.7.0-rc13.
 
 ### Added
+
+- **Desktop** — Share run favorites across paired devices. Applying a changed run limit or archiving a run can permanently delete older unstarred runs and their matching paired copies. Cleanup waits for every paired device to sync favorites. Update all devices before lowering a limit.
 
 - **Desktop** — Open Social with Options, Menu or + and toggle page help with the right stick. Show matching artwork for the new shortcuts and trigger tabs in Buddy.
 

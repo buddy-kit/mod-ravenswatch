@@ -124,7 +124,7 @@ Close the old viewer and game before updating. The first launch moves managed da
 | macOS | `/Applications/Buddy.app` | `~/Library/Application Support/Ravenswatch Buddy` |
 | Linux and SteamOS | `~/Applications/buddy` | `~/.local/share/ravenswatch-buddy` |
 
-- Local runs live in `library/recordings`, save backups in `library/checkpoints` and local stars in `library/favorites.json`. Previously downloaded libraries in `devices/<host>` include downloaded save profiles. Treat them as private. All Devices and imported folders store favorites under `all-devices` and `imports`.
+- Local runs live in `library/recordings` and save backups in `library/checkpoints`. Buddy imports existing run stars from the local and All Devices favorites files once. Keep `library/.retention-v1` with the library. It tracks stars and verified cleanup for each recording device. Older downloads in `devices/<host>` may contain private save profiles. Imported folders and save favorites keep their own stars.
 - Paired devices share missing game icons and chapter map previews automatically. Update the plugin on both devices and enable sync. Each computer uses one artwork cache for all libraries. Existing valid files are reused.
 - On Windows, settings are in `config/settings.json`, artwork in `cache/artwork` and logs in `logs` inside the data folder. On Mac, settings use the same relative path, artwork lives in `~/Library/Caches/Ravenswatch Buddy/artwork` and the log directory is `~/Library/Logs/Ravenswatch Buddy`.
 - Linux uses `~/.config/ravenswatch-buddy/settings.json`, `~/.cache/ravenswatch-buddy/artwork` and `~/.local/state/ravenswatch-buddy/` for logs and overlay positions. Absolute `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` override the defaults. The desktop installer adds `~/.local/bin/ravenswatch-buddy` if available.
@@ -138,7 +138,11 @@ Solo Save & Quit backups default to on for new installations. Existing preferenc
 
 **Restoring replaces the whole profile, including ranks and unlocks.** Close Ravenswatch and use **Saved Games → Restore** on the Linux gaming PC. Buddy verifies a recovery copy before switching. To undo, select the matching **Previous profile** by date and time. Progress from different profiles stays separate.
 
-Run and backup retention default to **Unlimited**. In Bridge settings, choose 10, 50 or 100 runs and 5, 10 or 20 saved games. Older limits stay in effect until changed. The limit counts only non-favorites. For example, with 20 local favorites and a limit of 10, you keep those 20 plus the 10 newest unstarred runs. Cleanup runs when a new recording is archived. To protect an original, open the recording device’s own library on that device and star the run there. Stars in **All Devices** or a remote view stay with that viewer. Cleanup on the recording device leaves downloaded copies on other devices in place. Manual backups and recovery copies are protected.
+Run and backup retention default to **Unlimited**. Select the recording device at the top, then choose 10, 50 or 100 runs in Settings. You can apply the same change from a paired device with settings access. Each recording device has its own limit. With 20 favorites and a limit of 10, you keep those 20 plus the 10 newest unstarred runs. Resumed chapters count together. Star a run in its library or in **All Devices**.
+
+**Changing the run limit or archiving a new run can permanently remove older runs.** Install a compatible plugin on every paired device and let favorites sync before lowering the limit. The recording device waits for a fresh exchange with all peers, including any that were offline. Matching paired copies disappear on subsequent syncs. Deleting a file manually does not propagate. Imported folders and old SSH downloads are independent.
+
+Backup retention stays local. Choose 5, 10 or 20 saved games. Manual backups, recovery copies and favorite saves are protected.
 
 ## Troubleshooting
 
@@ -152,7 +156,7 @@ Use `ravenswatch-buddy regression --summary` to scan local and paired recordings
 
 ## Build from source
 
-For this private candidate, check out [Buddy c121b6e](https://github.com/buddy-kit/buddy/tree/c121b6e3b951e7475f1e7873e77acd30020ad4c7) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
+For this private candidate, check out [Buddy f539ede](https://github.com/buddy-kit/buddy/tree/f539edebc5a4a071171220abc4768c5295e623f3) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
 
 - Linux x64 — `bash package.sh`
 - macOS with Xcode command line tools — `bash package.sh --macos`

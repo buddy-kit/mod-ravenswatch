@@ -147,7 +147,14 @@ impl Preferences {
     #[cfg(feature = "desktop")]
     pub fn write(self, dir: &Path) -> Result<()> {
         std::fs::create_dir_all(dir)?;
-        crate::library::atomic(&dir.join("bridge.json"), &serde_json::to_vec(&self)?)
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        let changed = Self::read(dir)?.keep_runs != self.keep_runs;
+        crate::library::atomic(&dir.join("bridge.json"), &serde_json::to_vec(&self)?)?;
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        if changed && dir == crate::paths::current()?.config {
+            crate::peers::replica()?.request_cleanup()?;
+        }
+        Ok(())
     }
 
     #[cfg(any(windows, target_os = "linux", test))]
