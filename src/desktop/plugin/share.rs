@@ -170,7 +170,7 @@ fn write_review(file: File, run: Run) -> Result<()> {
     Ok(())
 }
 
-fn read_review(path: &Path) -> Result<Run> {
+pub(in crate::desktop) fn read_review(path: &Path) -> Result<Run> {
     let meta = path.symlink_metadata()?;
     if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_COMPRESSED {
         return Err("Invalid shared recording size or file type".into());

@@ -8,6 +8,8 @@ enum Action {
     Analysis,
     Pages,
     Browse,
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    Builds,
     Events,
     Restore,
     Latest,
@@ -33,6 +35,8 @@ const SAVES: &[Action] = &[Pages, Browse, Inspect, Restore, Favorite, Scroll];
 fn actions_for(tab: Tab, local_restore: bool) -> &'static [Action] {
     match tab {
         Tab::Runs => RUNS,
+        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+        Tab::Builds => &[Pages, Builds, Change, Select, Back, Scroll],
         Tab::Saves if !local_restore => &[Pages, Browse, Inspect, Favorite, Scroll],
         Tab::Saves => SAVES,
         Tab::Options => SETTINGS,
@@ -85,6 +89,8 @@ impl Action {
             Inspect if pad => ("Inspect build", "LS", &[8]),
             Inspect => ("Inspect build", "WASD", &[0, 0, 0, 0]),
             Pages => ("Switch page", pages, if pad { &[6, 7] } else { &[20] }),
+            #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+            Builds => ("Browse builds", "Up / Down", if pad { &[10,11] } else { &[8,9] }),
             Browse | Setting => (
                 if self == Setting {
                     "Select setting"
@@ -286,6 +292,8 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.label(title("Controls", 22.).color(GOLD));
                             ui.label(small(match self.tab {
+                                #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+                                Tab::Builds => "Builds",
                                 Tab::Runs => "Run History",
                                 Tab::Saves => "Saved Games",
                                 Tab::Options => "Settings",
