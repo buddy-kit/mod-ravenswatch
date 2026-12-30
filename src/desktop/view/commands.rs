@@ -18,14 +18,13 @@ enum Action {
     Change,
     Apply,
     Select,
-    Sections,
     Devices,
     Back,
     Cancel,
     Confirm,
 }
 const SETTINGS: &[Action] = &[
-    Pages, Sections, Setting, Change, Select, Apply, Scroll, Back,
+    Pages, Setting, Change, Select, Apply, Scroll, Back,
 ];
 const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, Favorite, Bookmark, Analysis, Scroll];
 const SAVES: &[Action] = &[Pages, Browse, Inspect, Restore, Favorite, Scroll];
@@ -106,9 +105,9 @@ impl Action {
             Cancel => ("Cancel", b, if pad { &[1] } else { &[0] }),
             Confirm => ("OK", a, if pad { &[0] } else { &[17] }),
             Back => ("Back", b, if pad { &[1] } else { &[0] }),
-            Select => ("Select / connect", a, if pad { &[0] } else { &[17] }),
-            Sections | Devices => (
-                if self == Sections { "Settings tabs" } else { "Devices" },
+            Select => ("Select", a, if pad { &[0] } else { &[17] }),
+            Devices => (
+                "Devices",
                 sections,
                 if pad { &[4, 5] } else { &[12, 13] },
             ),
@@ -184,30 +183,6 @@ pub(super) fn draw_cell(p: &Painter, t: TextureId, center: Pos2, cell: usize, si
     );
 }
 
-pub(super) fn section_keys(
-    ui: &Ui,
-    area: Rect,
-    device: Device,
-    texture: Option<TextureId>,
-) -> Rect {
-    let (_, hints, cells) = Sections.prompt(device, false);
-    let margin = if area.width() < 450. { 38. } else { 52. };
-    for (i, hint) in hints.split(" / ").enumerate() {
-        let c = if i == 0 {
-            area.left_center() + vec2(margin / 2., 0.)
-        } else {
-            area.right_center() - vec2(margin / 2., 0.)
-        };
-        if let Some(t) = texture {
-            draw_cell(ui.painter(), t, c, cells[i], (margin - 4.).min(42.));
-        } else {
-            ui.painter()
-                .text(c, Align2::CENTER_CENTER, hint, face(20.), GOLD);
-        }
-    }
-    area.shrink2(vec2(margin, 0.))
-}
-
 #[test]
 fn shoulder_prompts_match_controller_sheets() {
     for (device, bumpers, triggers) in [
@@ -219,11 +194,9 @@ fn shoulder_prompts_match_controller_sheets() {
         let (_, text, glyphs) = Pages.prompt(device, false);
         assert_eq!(text, bumpers);
         assert_eq!(glyphs, &[6, 7]);
-        for action in [Sections, Devices] {
-            let (_, text, glyphs) = action.prompt(device, false);
-            assert_eq!(text, triggers);
-            assert_eq!(glyphs, &[4, 5]);
-        }
+        let (_, text, glyphs) = Devices.prompt(device, false);
+        assert_eq!(text, triggers);
+        assert_eq!(glyphs, &[4, 5]);
     }
 }
 
@@ -232,11 +205,9 @@ fn keyboard_page_keys_use_the_game_sheet_for_tabs_and_devices() {
     let (_, fallback, cells) = Pages.prompt(Device::Keys, false);
     assert_eq!(fallback, "Tab");
     assert_eq!(cells, &[20]);
-    for action in [Sections, Devices] {
-        let (_, fallback, cells) = action.prompt(Device::Keys, false);
-        assert_eq!(fallback, "PgUp / PgDn");
-        assert_eq!(cells, &[12, 13]);
-    }
+    let (_, fallback, cells) = Devices.prompt(Device::Keys, false);
+    assert_eq!(fallback, "PgUp / PgDn");
+    assert_eq!(cells, &[12, 13]);
 }
 
 fn keycaps(

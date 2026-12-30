@@ -366,7 +366,7 @@ fn upgrade_preserves_pairing_without_restoring_forgotten_devices() -> anyhow::Re
 }
 
 #[test]
-fn shared_settings_preserve_host_scale() -> anyhow::Result<()> {
+fn game_settings_leave_scale_and_previews_to_the_host() -> anyhow::Result<()> {
     settings_roundtrip(false)
 }
 
@@ -388,26 +388,22 @@ fn settings_roundtrip(managed: bool) -> anyhow::Result<()> {
         .spawn()?;
     let mut send = child.stdin.take().unwrap();
     let mut recv = child.stdout.take().unwrap();
-    let mut general = api::General {
+    let general = api::General {
         scale_step: 4,
         prerelease: false,
     };
-    let mut changes = vec![];
-    let mut opened = 0;
-    let mut keys = vec![Key::Comma];
-    // Windows/Linux start on Ravenswatch settings; macOS's old Connections
-    // default is normalized to General in the hosted two-tab layout.
-    if !cfg!(target_os = "macos") {
-        keys.push(Key::PageUp);
-    }
-    keys.extend([
+    // Former settings tab shortcuts must never change host preferences.
+    let keys = [
+        Key::Comma,
+        Key::PageUp,
         Key::ArrowRight,
         Key::ArrowLeft,
+        Key::PageDown,
         Key::ArrowDown,
         Key::ArrowRight,
         Key::ArrowDown,
         Key::Enter,
-    ]);
+    ];
     for (n, key) in keys.into_iter().enumerate() {
         for pressed in [true, false] {
             let mut input = egui::RawInput {
@@ -454,17 +450,12 @@ fn settings_roundtrip(managed: bool) -> anyhow::Result<()> {
                 (reply, change, false)
             };
             assert!(!network, "Networking chooser belongs to the Buddy footer");
-            if let Some(new) = change {
-                changes.push((new.scale_step, new.prerelease));
-                general = new;
-            }
-            opened += usize::from(reply.open_games);
+            assert!(change.is_none(), "Settings changed host preferences on {key:?}");
+            assert!(!reply.open_games, "Plugin Manager belongs to the footer");
         }
     }
     api::request(&mut send, &Request::Exit)?;
     assert!(child.wait()?.success());
-    assert_eq!(changes, [(4, true), (4, false), (4, true)]);
-    assert_eq!(opened, 0);
     Ok(())
 }
 

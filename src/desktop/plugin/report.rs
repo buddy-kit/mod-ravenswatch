@@ -298,7 +298,7 @@ impl HostedReports {
             return;
         };
         let Some(target) = self.target.clone() else {
-            app.alert("Configure a report server in General settings");
+            app.alert("Configure a report server in Buddy");
             return;
         };
         if self.worker.is_some() {

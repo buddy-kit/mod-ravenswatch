@@ -17,7 +17,7 @@ jobs:
     uses: buddy-kit/buddy/.github/workflows/plugin-release.yml@v0.3.0
     with:
       # Review only: switch to the published Buddy tag before release; keep canonical SDK paths.
-      buddy_ref: f68582bd7e59ec3cc70851bfac4c4c7c3df81714
+      buddy_ref: 9c7280830836f223f543ff8def48bc4b2a2c68fb
       plugin_id: ravenswatch
       plugin_dir: mod-ravenswatch
       metadata_path: plugin.json
