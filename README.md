@@ -68,7 +68,7 @@ To uninstall, remove the Buddy launch command from Steam and run `sh ~/Applicati
 
 ## Friends and private devices
 
-Open **Social** from the Buddy footer, R3 or F7. Pair only your own computers in **Devices**. One approval lets them discover each other, exchange friends and recent messages, and change Ravenswatch settings. Existing private pairings receive this access on upgrade. Use **Friends** for other players. Exchange a friend code and accept the invitation. Friends get no device access.
+Open **Social** from the Buddy footer, F7 or the controller menu button (Options, Menu or +). Use the bumpers to switch between Social and Plugins, and the triggers to switch between Friends and Devices. Pair only your own computers in **Devices**. One approval lets them discover each other, exchange friends and recent messages, and change Ravenswatch settings. Existing private pairings receive this access on upgrade. Use **Friends** for other players. Exchange a friend code and accept the invitation. Friends get no device access.
 
 Open a conversation with the D-pad and confirm. Use the west button to reply or the north button for quick phrases. Select **Send** to confirm. When a replay is selected, left and right move through the preview.
 
@@ -104,7 +104,7 @@ The viewer can open existing libraries without the game. Run History lists files
 - The Chronicle groups a down and its confirmed revival at the moment the hero fell. Select the entry to inspect that moment. It shows the recovery time and identifies a feather or altar when supported. Shared feather changes stay separate when several heroes are down.
 - With position samples, the map follows the recorded hero. Trails highlight the last three minutes. Dots show the latest positions and red crosses mark where players went down. An ally can revive a downed player without spending a feather.
 - Landmark icons show places previously displayed in that area. They do not confirm completion. Chapter map alignment is approximate. Distant rooms use a plain background. Missing artwork falls back to a plain route and numbered landmarks.
-- Hover over **?** for page shortcuts or click to pin them. Toggle help with **F1** or **?**, **Menu** on Xbox or Steam Deck, **Options** on PlayStation, or **+** on Switch. Click the end of the timeline to follow the latest event.
+- Hover over **?** for page shortcuts or click to pin them. Toggle help with **F1**, **?** or a right stick click (R3). Click the end of the timeline to follow the latest event.
 - Use the bumpers to switch pages. In the Buddy plugin, either trigger opens the device picker from Run History or Saved Games. In Settings, the triggers switch sections. Browse runs and events with the D-pad, inspect items with the left stick and scroll the Chronicle with the right stick.
 - Co-op cards show the party at the selected moment. Move the left stick up from the top of a build, then left or right to inspect a hero. Move down to return to the build.
 - On macOS, connect a controller recognized by macOS and bring Buddy to the front. Press a D-pad button to switch to controller prompts.
@@ -152,7 +152,7 @@ Use `ravenswatch-buddy regression --summary` to scan local and paired recordings
 
 ## Build from source
 
-For this private candidate, check out [Buddy 9c72808](https://github.com/buddy-kit/buddy/tree/9c7280830836f223f543ff8def48bc4b2a2c68fb) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
+For this private candidate, check out [Buddy dbe378d](https://github.com/buddy-kit/buddy/tree/dbe378d8d3f38a573f511b3eaa0a4adba49f4318) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
 
 - Linux x64 — `bash package.sh`
 - macOS with Xcode command line tools — `bash package.sh --macos`

@@ -131,7 +131,7 @@ impl App {
                             GOLD,
                         );
                         if device.pad() {
-                            super::commands::menu_key(
+                            super::commands::help_key(
                                 ui.painter(),
                                 help.rect.left_center() + vec2((width - 36.) / 2., 0.),
                                 device,

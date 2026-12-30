@@ -13,6 +13,7 @@ enum Action {
     Favorite,
     Scroll,
     Inspect,
+    Social,
     HelpKey,
     Setting,
     Change,
@@ -76,7 +77,9 @@ impl Action {
             Bookmark => ("Bookmark", "M", &[0]),
             Analysis if pad => ("Toggle analysis", "Press LS", &[19]),
             Analysis => ("Toggle analysis", "I", &[0]),
-            HelpKey if pad => ("Toggle help", device.menu(), &[16]),
+            Social if pad => ("Social", device.menu(), &[16]),
+            Social => ("Social", "F7", &[0]),
+            HelpKey if pad => ("Toggle help", "Press RS", &[20]),
             HelpKey => ("Toggle help  (or ?)", "F1", &[0]),
             Inspect if pad => ("Inspect build", "LS", &[8]),
             Inspect => ("Inspect build", "WASD", &[0, 0, 0, 0]),
@@ -251,7 +254,7 @@ fn keycaps(
     }
 }
 
-pub(super) fn menu_key(p: &Painter, c: Pos2, device: Device, texture: Option<TextureId>) {
+pub(super) fn help_key(p: &Painter, c: Pos2, device: Device, texture: Option<TextureId>) {
     let (_, label, keys) = HelpKey.prompt(device, false);
     keycaps(p, c, texture, device, label, keys);
 }
@@ -310,6 +313,7 @@ impl App {
                             .copied()
                             .filter(|action| !device.pad() || *action != Bookmark)
                             .chain((cfg!(feature = "buddy-plugin-ui") && self.tab != Tab::Options).then_some(Devices))
+                            .chain((cfg!(feature = "buddy-plugin-ui")).then_some(Social))
                             .chain([HelpKey])
                         {
                             let (mut label, hint, keys) =
@@ -370,11 +374,122 @@ fn help_matches_available_commands() {
         assert_eq!(Restore.prompt(device, true).1, device.labels()[2]);
         if device.pad() {
             assert_eq!(Analysis.prompt(device, false).2, &[19]);
+            assert_eq!(HelpKey.prompt(device, false).2, &[20]);
+            assert_eq!(Social.prompt(device, false).2, &[16]);
         }
         for (action, equivalent) in [(Cancel, Back), (Restore, Apply)] {
             let (_, key, glyph) = action.prompt(device, true);
             let (_, expected_key, expected_glyph) = equivalent.prompt(device, false);
             assert_eq!((key, glyph), (expected_key, expected_glyph));
         }
+    }
+}
+
+#[cfg(all(test, feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+mod coverage {
+    use super::*;
+    use crate::desktop::social_prompts::{EXTRA, PAD, PC, SHEETS, strip};
+
+    const INPUTS: [Device; 6] = [
+        Device::Keys,
+        Device::Mouse,
+        Device::PlayStation,
+        Device::DualSense,
+        Device::Xbox,
+        Device::Switch,
+    ];
+
+    fn cells(device: Device) -> std::collections::BTreeMap<usize, Vec<String>> {
+        let mut used = std::collections::BTreeMap::<usize, Vec<String>>::new();
+        for action in RUNS
+            .iter()
+            .chain(SAVES)
+            .chain(SETTINGS)
+            .chain(&[Cancel, Confirm, Social, HelpKey, Devices])
+            .copied()
+            .filter(|a| !device.pad() || *a != Bookmark)
+        {
+            for saved in [true, false] {
+                let (_, label, slots) = action.prompt(device, saved);
+                assert!(!slots.is_empty() && !label.is_empty(), "{action:?}");
+                for &slot in slots {
+                    let labels = used.entry(slot).or_default();
+                    if !labels.iter().any(|key| key == label) {
+                        labels.push(label.to_owned());
+                    }
+                }
+            }
+        }
+        used
+    }
+
+    #[test]
+    fn all_prompt_mappings_use_fetchable_sheets_and_known_slots() {
+        let catalog = crate::hud::icons::catalog();
+        let names = crate::paths::artwork::names();
+        for (i, device) in INPUTS.into_iter().enumerate() {
+            let sheet = device.sheet();
+            assert_eq!(SHEETS[i.saturating_sub(1)], sheet);
+            assert!(names.contains(&format!("Ui/{}.png.Texture.dxt", catalog[sheet])));
+            let used = cells(device);
+            let expected: &[usize] = if device.pad() {
+                &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 19, 20]
+            } else {
+                &[0, 6, 7, 8, 9, 10, 11, 12, 13, 17, 20]
+            };
+            assert_eq!(
+                used.keys().copied().collect::<Vec<_>>(),
+                expected,
+                "{sheet}"
+            );
+            for &slot in if device.pad() { PAD } else { PC }
+                .iter()
+                .chain(if device.pad() { EXTRA } else { &[] })
+            {
+                assert!(used.contains_key(&(slot as usize)), "{sheet} slot {slot}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires local game artwork or a complete synced cache"]
+    fn verify_local_control_artwork() {
+        let cache = crate::paths::current().unwrap().artwork();
+        let game = std::env::var_os("RW_BUDDY_GAME_DIR").map(std::path::PathBuf::from);
+        let mut icons = crate::hud::icons::Icons::combined(game.into_iter(), &cache);
+        let mut errors = Vec::new();
+        for device in INPUTS {
+            let key = device.sheet();
+            let Some((sheet, _)) = icons.get("", key) else {
+                errors.push(format!("{key} missing or undecodable"));
+                continue;
+            };
+            if sheet.dimensions() != (1024, 512) {
+                errors.push(format!("{key} unexpected size {:?}", sheet.dimensions()));
+                continue;
+            }
+            let used = cells(device);
+            for (&slot, labels) in &used {
+                let x = slot as u32 % 8 * 128;
+                let y = slot as u32 / 8 * 128;
+                if slot >= 32
+                    || image::imageops::crop_imm(sheet, x, y, 128, 128)
+                        .to_image()
+                        .pixels()
+                        .filter(|pixel| pixel[3] > 32)
+                        .count()
+                        < 64
+                {
+                    errors.push(format!("{key} slot {slot} empty for {}", labels.join(", ")));
+                }
+            }
+            if strip(sheet, if device.pad() { PAD } else { PC }).is_none()
+                || device.pad() && strip(sheet, EXTRA).is_none()
+            {
+                errors.push(format!("{key} failed Buddy prompt export"));
+            }
+            eprintln!("{key} checked {} cells", used.len());
+        }
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
     }
 }
