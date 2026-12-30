@@ -77,6 +77,47 @@ fn content(
                 }
             });
     });
+    let key = ui.id().with("combat-summary");
+    type Cached = (usize, std::sync::Weak<[Row]>, Vec<review::analysis::Ally>);
+    let allies = ui.data_mut(|d| {
+        if let Some((at, rows, totals)) = d.get_temp::<Cached>(key)
+            && at == index
+            && rows
+                .upgrade()
+                .is_some_and(|r| Arc::ptr_eq(&r, &frames[index].party))
+        {
+            return totals;
+        }
+        let totals = review::analysis::allies(frames);
+        d.insert_temp(
+            key,
+            (index, Arc::downgrade(&frames[index].party), totals.clone()),
+        );
+        totals
+    });
+    if !allies.is_empty() {
+        paper(ui.ctx()).show(ui, |ui| {
+            section(ui, "Co-op combat", None);
+            ui.label(small(
+                "Current party · Recorded gains since each continuous observation began",
+            ));
+            for a in allies {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(title(format!("{} · {}", a.slot, a.hero), 17.).color(ICE));
+                    ui.label(small(format!("From {}", clock(a.since))));
+                    ui.label(format!(
+                        "Low HP  {}",
+                        a.low.map_or_else(|| "—".into(), |hp| hp.to_string())
+                    ));
+                    ui.label(format!(
+                        "Damage  {}",
+                        a.gain
+                            .map_or_else(|| "—".into(), |d| format!("+{}", number(d as f64)))
+                    ));
+                });
+            }
+        });
+    }
     let changes: Vec<_> = run
         .marks
         .iter()
@@ -265,10 +306,16 @@ fn projection(
     let (origin, scale) = if let Some((name, center, k)) = minimap(chapter)
         && [bounds.min, bounds.max]
             .into_iter()
-            .all(|v| uv.shrink(0.07).contains(center + v.to_vec2() * k))
+            .all(|v| uv.contains(center + v.to_vec2() * k))
         && let Some(id) = art(ui, name)
     {
-        let side = rect.width().min(rect.height()) * 1.10;
+        // Preserve chapter calibration while leaving space for pins at the edges.
+        let extent =
+            [bounds.min, bounds.max].map(|v| (center + v.to_vec2() * k - uv.center()).abs());
+        let edge = extent[0].max(extent[1]).max(vec2(0.43, 0.43));
+        let side = (rect.width().min(rect.height()) * 1.10)
+            .min(area.width() / (2. * edge.x))
+            .min(area.height() / (2. * edge.y));
         let image = Rect::from_center_size(rect.center(), Vec2::splat(side));
         p.image(id, image, uv, Color32::from_white_alpha(160));
         (image.min + center.to_vec2() * side, k * side)
@@ -389,11 +436,16 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
             placed.push(at);
             let n = labels.binary_search(label).unwrap() + 1;
             landmark_pin(&p, at, pins[n - 1], n);
+            let sighting=route.sightings.get(&pt);
+            if sighting.is_some_and(|s|s.hidden.is_some()){
+                p.circle_filled(at,10.,Color32::from_black_alpha(155));
+            }
             if response
                 .hover_pos()
                 .is_some_and(|mouse| mouse.distance(at) < 11.)
             {
-                response.clone().on_hover_text(*label);
+                let detail=sighting.map_or_else(||label.to_string(),|s|format!("{label} · Seen {}{}",clock(s.first),s.hidden.map_or_else(String::new,|t|format!(" · Hidden {}",clock(t)))));
+                response.clone().on_hover_text(detail);
             }
         }
         for (latest, color) in route.latest.iter().zip(colors) {
@@ -422,7 +474,7 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
         ui.horizontal_wrapped(|ui| {
             for (i, track) in route.tracks.iter().enumerate() {
                 if !track.is_empty() {
-                    ui.label(RichText::new(player(i)).color(colors[i]));
+                    ui.label(RichText::new(format!("{} · {:.0} units",player(i),route.distance(i))).color(colors[i]));
                 }
             }
             ui.label(small("Recent movement · 3 min"));
@@ -433,11 +485,14 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
             }
         });
         if !labels.is_empty() {
-            ui.label(small("Landmarks shown so far"));
+            let hidden=route.sightings.values().filter(|s|s.hidden.is_some()).count();
+            ui.label(small(format!("{} landmarks seen · {hidden} last seen hidden · Dimmed markers do not confirm completion",route.landmarks.len())));
             ui.horizontal_wrapped(|ui| {
                 for (i, label) in labels.iter().enumerate() {
+                    let first=route.landmarks.iter().filter(|(_,name)|*name==label)
+                        .filter_map(|(pt,_)|route.sightings.get(pt).map(|s|s.first)).min();
                     let galley = ui.painter().layout_no_wrap(
-                        (*label).to_owned(),
+                        first.map_or_else(||(*label).to_owned(),|t|format!("{} · {label}",clock(t))),
                         FontId::proportional(12.),
                         GOLD,
                     );

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop** — Review distance along recorded trails, first sightings and hidden map pins. Compare observed ally damage gains and low health within the current party.
+- **In-game** — Sample moving heroes twice a second and keep stationary positions fresh during long stops.
+
 ### Changed
 
 - **Desktop** — Show the Ravenswatch companion icon beside the title in the repository guide.

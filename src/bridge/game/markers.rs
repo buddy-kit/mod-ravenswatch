@@ -161,6 +161,7 @@ pub(super) struct Probe {
     last: Option<Instant>,
     restart: Option<Instant>,
     last_position: Option<(Instant, [i32; 3])>,
+    last_sample: Option<Instant>,
     tiles: super::tiles::Probe,
     pages: sweep::Sweep,
     buffer: Vec<u8>,
@@ -337,14 +338,18 @@ impl Probe {
         if (event
             || self
                 .last_position
-                .is_none_or(|(t, _)| now.duration_since(t) >= Duration::from_secs(1)))
+                .is_none_or(|(t, _)| now.duration_since(t) >= Duration::from_millis(500)))
             && let Some(xyz) = local_position(g, hero)
         {
-            // Remote heroes can move while the local player stands still.
+            // A stationary heartbeat keeps the route continuous without bridging missing reads.
             if event
-                || row.contains_key("party_rows")
+                || self.last_sample.is_none_or(|t| {
+                    let seconds = if row.contains_key("party_rows") { 1 } else { 2 };
+                    now.duration_since(t) >= Duration::from_secs(seconds)
+                })
                 || self.last_position.is_none_or(|(_, last)| last != xyz)
             {
+                self.last_sample = Some(now);
                 row.insert("marker_hero_xyz".into(), xyz.into());
             }
             self.last_position = Some((now, xyz));
