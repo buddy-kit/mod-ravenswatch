@@ -34,6 +34,10 @@ pub(crate) fn size(row: &Row) -> Option<usize> {
         .or_else(|| observed_size(row))
 }
 
+pub(crate) fn recorded_size(row: &Row) -> Option<usize> {
+    session(row).or_else(|| observed_size(row))
+}
+
 // Preserve co-op across gaps in old recordings. A transient extra actor
 // (for example during Transfiguration) alone cannot establish a session.
 pub(crate) fn track_run(active: &mut Option<u64>, row: &mut Row) {
@@ -41,8 +45,7 @@ pub(crate) fn track_run(active: &mut Option<u64>, row: &mut Row) {
         *active = None;
     } else if let Some(run) = row.get("combat_run").and_then(Value::as_u64) {
         if *active == Some(run)
-            || session(row).is_some()
-            || observed_size(row).is_some()
+            || recorded_size(row).is_some()
             || row.get("party_run") == Some(&Value::Bool(true))
         {
             *active = Some(run);

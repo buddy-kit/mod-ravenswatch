@@ -6,6 +6,8 @@ Private test build 0.7.0-rc17.
 
 ### Added
 
+- **Desktop** — Show party size below the portrait for co-op runs in Run History. Remove the Map label from the list while keeping maps in Analysis.
+
 - **Desktop** — Show up to seven talents and magical objects on shared build cards. Open the full plan with one press and inspect stack counts before importing a private copy.
 
 - **Desktop** — Spot runs with recorded player positions by the Map badge below the portrait. Analysis explains when the current chapter or run has no route.

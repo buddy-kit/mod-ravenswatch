@@ -172,6 +172,9 @@ pub(crate) fn catalog() -> HashMap<String, String> {
     #[cfg(feature = "desktop")]
     {
         crate::desktop::challenges::add_icons(&mut art);
+        for n in 2..=4 {
+            art.insert(format!("@Party/{n}"), format!("BookMenu/UI_Icon_PlayerResult_{n}"));
+        }
         art.extend(serde_json::from_str::<HashMap<String, String>>(
             include_str!("../../data/minimap.json"),
         ).expect("embedded minimap paths"));
