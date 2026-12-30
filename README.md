@@ -12,7 +12,7 @@ Close the game and Buddy, then choose a download from [the latest release](https
 | Windows x64 | `-setup.exe` | Run Setup and use **Ravenswatch with Buddy** from Start. |
 | Mac viewer | `aarch64-apple-darwin.dmg` for Apple silicon or `x86_64-apple-darwin.dmg` for Intel | Drag **Buddy.app** to Applications, open it and pair a gaming device. |
 
-Already using [Buddy 0.3.0](https://github.com/buddy-kit/buddy/releases/tag/v0.3.0)? Open **Your games**, refresh and install or update **Ravenswatch**. Buddy uses the same plugin ZIPs as the installers. Keep your existing game launcher. To set up Steam launch options or Windows shortcuts for the first time, use the matching installer. Use **Preview builds** in Plugin Manager to opt into prereleases. Stable updates work with this off.
+Already using Buddy? Update the host first for Social and shared builds. Open **Your games**, refresh and install or update **Ravenswatch**. Buddy uses the same plugin ZIPs as the installers. Keep your existing game launcher. To set up Steam launch options or Windows shortcuts for the first time, use the matching installer. Use **Preview builds** in Plugin Manager to opt into prereleases. Stable updates work with this off.
 
 ## Networking
 
@@ -165,7 +165,7 @@ Use `ravenswatch-buddy regression --summary` to scan local and paired recordings
 
 ## Build from source
 
-For this private candidate, check out [Buddy 8b0f8ba](https://github.com/buddy-kit/buddy/tree/8b0f8ba750dce82e4a956ca1cc98b79a833d607d) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
+Check out [Buddy](https://github.com/buddy-kit/buddy) at the revision in [packaging/buddy-ref](packaging/buddy-ref) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
 
 - Linux x64 — `bash package.sh`
 - macOS with Xcode command line tools — `bash package.sh --macos`
