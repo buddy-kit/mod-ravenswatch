@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Private test build 0.7.0-rc10.
+Private test build 0.7.0-rc11.
 
 ### Added
 
@@ -24,6 +24,8 @@ Private test build 0.7.0-rc10.
 
 ### Changed
 
+- **Desktop** — Open Settings directly to the game controls. Find preview builds in Plugin Manager and version information in the footer. Both Bridge groups show when changes apply, with a red restart warning beside pending edits during a game.
+
 - **Desktop** — Match Social to the Ravenswatch theme and show the device type and presence from existing private checks. Buddy nicknames appear in the library picker.
 
 - **Desktop** — Choose the active library in the top row of Run History or Saved Games. Either trigger or Page Up / Page Down opens the menu.
@@ -41,6 +43,9 @@ Private test build 0.7.0-rc10.
 - **In-game** — Reuse gameplay scans to find selection menus earlier and record how much searching each confirmed menu required.
 
 ### Fixed
+
+- **Desktop** — Keep the overlay preview steady across descriptions and resize it only on the Scale row. Match slider and selector heights.
+- **Desktop** — In the paired Buddy test build, arrows edit the underlined code character. Use Tab or a shoulder button to leave the field without losing the partial code, or Back to return to the list.
 
 - **Desktop** — Refresh paired device status and platform icons through Buddy’s private sync even when the Ravenswatch viewer is closed.
 

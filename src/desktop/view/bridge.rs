@@ -78,27 +78,24 @@ impl App {
             .and_then(|id| self.device_names.get(id))
             .unwrap_or(&self.local_device_name)
             .clone();
-        ui.horizontal(|ui| {
-            ui.label(title("Buddy Bridge", 28.));
+        let changed = self.editor.saved.is_some_and(|p| p != self.editor.draft);
+        let heading = |ui: &mut Ui| { ui.label(title("Buddy Bridge", 28.)); };
+        let status = |ui: &mut Ui| {
             if self.editor.busy {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(
-                        small(
-                            if self.editor.saved.is_some_and(|s| s != self.editor.draft) {
-                                "Saving…"
-                            } else {
-                                "Loading…"
-                            },
-                        )
-                        .color(GOLD),
-                    );
-                });
-            } else if self.editor.saved.is_some_and(|p| p != self.editor.draft) {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(small("Unsaved changes").color(GOLD));
-                });
+                ui.label(small(if changed { "Saving…" } else { "Loading…" }).color(GOLD));
+            } else if changed {
+                ui.label(unsaved_label(self.editor.runtime.active));
             }
-        });
+        };
+        if ui.available_width() < 440. && (self.editor.busy || changed) {
+            heading(ui);
+            status(ui);
+        } else {
+            ui.horizontal(|ui| {
+                heading(ui);
+                ui.with_layout(Layout::right_to_left(Align::Center), status);
+            });
+        }
         let status = &self.editor.runtime;
         if !status.text.is_empty() {
             ui.label(small(&status.text).color(if status.active { PAPER } else { DUST }));
@@ -143,7 +140,7 @@ impl App {
                         ui.add_space(5.);
                     }
                     paper(ui.ctx()).show(ui, |ui| {
-                        section(ui, name, None);
+                        section_with_note(ui, name, Some("On next launch"));
                         for i in range {
                             let id = order[i];
                             let selected = self.setting == i + offset;
@@ -232,28 +229,14 @@ impl App {
         if icon.is_none() {
             caption = format!("{}  ·  {caption}", pad.labels()[2]);
         }
-        let notice = if dirty && self.editor.runtime.active {
-            "Restart Ravenswatch after applying."
-        } else {
-            ""
-        };
         let caption_width = ui
             .painter()
             .layout_no_wrap(caption.clone(), face(17.), PAPER)
             .size()
             .x;
-        let notice_width = ui
-            .painter()
-            .layout_no_wrap(notice.into(), FontId::proportional(12.), DUST)
-            .size()
-            .x;
         let width = (caption_width + if icon.is_some() { 62. } else { 26. })
             .max(130.)
             .min(ui.available_width());
-        let stacked = !notice.is_empty() && width + notice_width + 36. > ui.available_width();
-        if stacked {
-            ui.label(small(notice));
-        }
         let mut apply = false;
         ui.allocate_ui_with_layout(
             vec2(ui.available_width(), 37.),
@@ -291,9 +274,6 @@ impl App {
                     },
                 );
                 apply = (dirty || retry) && (button.clicked() || input.action);
-                if !stacked && !notice.is_empty() {
-                    ui.label(small(notice));
-                }
             },
         );
         if apply {
@@ -373,7 +353,7 @@ impl App {
             PAPER,
         );
     }
-    fn overlay_example(&mut self, ui: &Ui, area: Rect) {
+    fn overlay_example(&mut self, ui: &Ui, area: Rect, id: usize) {
         const KEY: &str = "@settings/overlay";
         if !self.textures.contains_key(KEY)
             && let Ok(image) = crate::hud::Renderer::settings_example(&mut self.icons)
@@ -389,10 +369,7 @@ impl App {
         }
         let p = ui.painter();
         if let Some(texture) = self.textures.get(KEY) {
-            let fit = area.shrink(8.).size() / texture.size_vec2();
-            let size = texture.size_vec2()
-                * fit.x.min(fit.y)
-                * (f32::from(self.editor.draft.overlay.scale) / 150.);
+            let size = overlay_size(area, texture.size_vec2(), id, self.editor.draft.overlay.scale);
             p.image(
                 texture.id(),
                 Rect::from_center_size(area.center(), size),
@@ -460,19 +437,24 @@ impl App {
             let top = ui.cursor().top();
             section(ui, name, None);
             let width = ui.available_width();
-            let body =
-                ui.painter()
-                    .layout(description.into(), FontId::proportional(15.), PAPER, width);
+            let layout = |text: &str| ui.painter().layout(text.into(), FontId::proportional(15.), PAPER, width);
+            let body = layout(description);
+            // Reserve the same caption height while browsing the overlay example.
+            let caption_height = if OVERLAY_EXAMPLES.contains(&id) {
+                OVERLAY_EXAMPLES.iter().map(|&i| layout(HELP[i].1).size().y).fold(0., f32::max)
+            } else {
+                body.size().y
+            };
             let free = inner
                 - (ui.cursor().top() - top)
-                - body.size().y
+                - caption_height
                 - ui.spacing().item_spacing.y
                 - 10.;
             let (r, _) = ui.allocate_exact_size(vec2(width, free.max(120.)), Sense::hover());
             let p = ui.painter();
             p.rect_filled(r, 4., BG);
             match id {
-                0 | 5..=7 => self.overlay_example(ui, r),
+                _ if OVERLAY_EXAMPLES.contains(&id) => self.overlay_example(ui, r, id),
                 4 => self.screenshot_example(ui, r),
                 _ => self.library_example(ui, id, r),
             }
@@ -499,11 +481,38 @@ impl App {
                 );
             }
             ui.add_space(10.);
-            let (text, _) = ui.allocate_exact_size(body.size(), Sense::hover());
+            let (text, _) = ui.allocate_exact_size(vec2(width, caption_height), Sense::hover());
             ui.painter().galley(text.min, body, PAPER);
         });
     }
 }
+const OVERLAY_EXAMPLES: [usize; 4] = [0, 5, 6, 7];
+
+fn overlay_size(area: Rect, texture: Vec2, id: usize, scale: u8) -> Vec2 {
+    let fit = area.shrink(8.).size() / texture;
+    let percent = if id == 7 { scale } else { 100 };
+    texture * fit.x.min(fit.y) * (f32::from(percent) / 150.)
+}
+
+// Bridge captures both overlay and archive policy at launch. Sharing is independent.
+fn unsaved_label(active: bool) -> text::LayoutJob {
+    let font = FontId::proportional(13.);
+    let mut job = text::LayoutJob::simple_singleline("Unsaved changes".into(), font.clone(), GOLD);
+    if active {
+        job.append("  ·  ", 0., TextFormat::simple(font.clone(), DUST));
+        job.append("Requires game restart", 0., TextFormat::simple(font, RED));
+    }
+    job
+}
+
+fn row_height(ui: &Ui) -> f32 {
+    if compact(ui.ctx()) { 38. } else { 48. }
+}
+
+fn row_font(width: f32) -> FontId {
+    face(if width < 326. { 15. } else { 18. })
+}
+
 const HELP: [(&str, &str); 8] = [
     (
         "Show overlay",
@@ -515,11 +524,11 @@ const HELP: [(&str, &str); 8] = [
     ),
     (
         "Run history",
-        "Choose how many runs to keep. New recordings remove older runs above the limit. Favorites on the gaming device are protected.",
+        "Keep the newest runs plus local favorites. Star runs on the gaming device in its own library to protect them from cleanup.",
     ),
     (
         "Saved games",
-        "Limit automatic backups. Favorites on the gaming device, manual backups and recovery copies are protected.",
+        "Keep the newest automatic backups plus local favorites. Manual backups and recovery copies are also protected.",
     ),
     (
         "Screenshot copies",
@@ -551,7 +560,7 @@ fn setting_row(
         && matches!(id, 6..=7)
     {
         let (r, response) = ui.allocate_exact_size(
-            vec2(ui.available_width(), 36.),
+            vec2(ui.available_width(), row_height(ui)),
             Sense::click_and_drag(),
         );
         let p = ui.painter();
@@ -560,7 +569,7 @@ fn setting_row(
             r.left_center() + vec2(12., 0.),
             Align2::LEFT_CENTER,
             HELP[id].0,
-            face(17.),
+            row_font(r.width()),
             if selected { GOLD } else { PAPER },
         );
         let right = r.right_center() - vec2(12., 0.);
@@ -579,8 +588,8 @@ fn setting_row(
             right,
             Align2::RIGHT_CENTER,
             format!("{value}%"),
-            FontId::proportional(14.),
-            PAPER,
+            FontId::proportional(15.),
+            if selected { GOLD } else { PAPER },
         );
         let mut step = 0;
         if editable
@@ -622,10 +631,8 @@ fn choices(
     let stacked = width < 360. || legacy.is_some();
     let height = if stacked {
         68.
-    } else if compact(ui.ctx()) {
-        38.
     } else {
-        48.
+        row_height(ui)
     };
     let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let p = ui.painter();
@@ -734,10 +741,7 @@ pub(super) fn value_row(
     editable: bool,
 ) -> (Response, i32) {
     let (r, response) = ui.allocate_exact_size(
-        vec2(
-            ui.available_width(),
-            if compact(ui.ctx()) { 38. } else { 48. },
-        ),
+        vec2(ui.available_width(), row_height(ui)),
         Sense::click(),
     );
     let p = ui.painter();
@@ -747,7 +751,7 @@ pub(super) fn value_row(
     let start = r.right() - width;
     let text = p.layout(
         label.into(),
-        face(if r.width() < 326. { 15. } else { 18. }),
+        row_font(r.width()),
         color,
         (start - r.left() - 14.).max(40.),
     );
@@ -821,4 +825,63 @@ fn overlay_controls_respect_device_and_bounds() {
         Preferences::decode(&serde_json::to_vec(&p).unwrap()).unwrap(),
         p
     );
+}
+
+#[test]
+fn overlay_rows_and_previews_keep_their_dimensions() {
+    let ctx = Context::default();
+    let mut fonts = FontDefinitions::default();
+    super::add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+    let area = Rect::from_min_size(Pos2::ZERO, vec2(380., 400.));
+    let texture = vec2(140., 280.);
+    let base = overlay_size(area, texture, 0, 100);
+    let _ = ctx.run(Default::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| {
+            let height = row_height(ui);
+            for id in OVERLAY_EXAMPLES {
+                let (r, _) = setting_row(ui, id, Some(Preferences::default()), false, true);
+                assert_eq!(r.rect.height(), height);
+                assert_eq!(overlay_size(area, texture, id, 100), base);
+                assert_eq!(overlay_size(area, texture, id, 150) == base, id != 7);
+            }
+        });
+    });
+}
+
+#[test]
+fn restart_warning_tracks_pending_bridge_edits_and_running_game() {
+    let tmp = crate::library::tests::Temp::new();
+    let ctx = Context::default();
+    let mut fonts = FontDefinitions::default();
+    super::add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+    let mut app = App::new(
+        &ctx, false,
+        Source { root: tmp.0.clone(), local: true, all_devices: false, peer: None },
+        None, Default::default(), Default::default(),
+    );
+    let saved = app.editor.draft;
+    app.editor.saved = Some(saved);
+    for (running, changed) in [(true, false), (true, true), (false, true), (true, false)] {
+        app.editor.runtime.active = running;
+        app.editor.draft = saved;
+        if changed {
+            change(&mut app.editor.draft, 2, 1);
+        }
+        let frame = ctx.run(Default::default(), |ctx| {
+            CentralPanel::default().show(ctx, |ui| {
+                app.bridge_panel(ui, &Input::default(), 8);
+            });
+        });
+        let status = frame.shapes.iter().find_map(|s| match &s.shape {
+            Shape::Text(t) if t.galley.text().starts_with("Unsaved changes") => Some(&t.galley),
+            _ => None,
+        });
+        assert_eq!(status.is_some(), changed);
+        if let Some(text) = status {
+            assert_eq!(text.text().contains("Requires game restart"), running);
+            assert_eq!(text.job.sections.last().unwrap().format.color, if running { RED } else { GOLD });
+        }
+    }
 }

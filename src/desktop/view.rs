@@ -146,10 +146,13 @@ fn crest(ui: &mut Ui) {
     diamond(p, c, 5., GOLD, GOLD);
 }
 fn section(ui: &mut Ui, name: &str, count: Option<usize>) {
+    section_with_note(ui, name, count.map(|n| n.to_string()).as_deref());
+}
+fn section_with_note(ui: &mut Ui, name: &str, note: Option<&str>) {
     ui.horizontal(|ui| {
         ui.label(title(name, SECTION_SIZE).color(GOLD));
-        if let Some(n) = count {
-            ui.label(small(n.to_string()));
+        if let Some(note) = note {
+            ui.label(small(note));
         }
         let (r, _) =
             ui.allocate_exact_size(vec2(ui.available_width().max(0.), 10.), Sense::hover());
@@ -266,6 +269,7 @@ impl App {
         if self.tab != tab {
             if tab == Tab::Options {
                 self.previous_page = self.tab;
+                self.select_settings(Section::Game);
                 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
                 { self.network.reset_page(); }
             } else if self.tab != Tab::Options || self.previous_page != tab {
@@ -1304,11 +1308,15 @@ impl App {
     }
 
     fn settings_content(&mut self, ui: &mut Ui, input: &Input) {
-        match self.section {
-            Section::General => return self.general_settings(ui, input),
-            Section::Connections if host_owns_social(ui.ctx()) => return self.general_settings(ui, input),
-            Section::Connections => return self.connections(ui, input),
-            Section::Game => {}
+        if let Some(warning) = &self.library_warning {
+            paper(ui.ctx()).show(ui, |ui| {
+                section(ui, "Library details", None);
+                ui.add(Label::new(warning).wrap().selectable(true));
+            });
+            ui.add_space(10.);
+        }
+        if self.section == Section::Connections && !host_owns_social(ui.ctx()) {
+            return self.connections(ui, input);
         }
         #[cfg(all(feature = "buddy-plugin-ui", target_os = "macos"))]
         self.remote_bridge(ui, input);
@@ -1440,13 +1448,6 @@ impl App {
         }
         #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
         ui.label(small("Open the Buddy app to manage connections."));
-        if let Some(warning) = &self.library_warning {
-            ui.add_space(10.);
-            paper(ui.ctx()).show(ui, |ui| {
-                section(ui, "Library details", None);
-                ui.add(Label::new(warning).wrap().selectable(true));
-            });
-        }
     }
 
     fn modal(&mut self, ctx: &Context, input: &Input) {
@@ -1548,8 +1549,6 @@ impl App {
                     ui.spacing_mut().item_spacing.y = 4.;
                 }
                 if self.tab == Tab::Options {
-                    let changed = self.settings_tabs(ui, input);
-                    let input = if changed { &Input::default() } else { input };
                     ScrollArea::vertical().id_salt(self.section).show(ui, |ui| {
                         if input.scroll != 0. {
                             ui.scroll_with_delta(vec2(0., input.scroll));
@@ -1586,7 +1585,7 @@ impl App {
                             (
                                 "No saved chapters",
                                 if self.device_names.is_empty() {
-                                    if host_owns_social(ctx) { "Use Buddy to pair devices, then enable Ravenswatch sync in game settings." } else { "Pair both devices in Settings → Connections to see saved chapters." }
+                                    if host_owns_social(ctx) { "Use Buddy to pair devices, then enable Ravenswatch sync in game settings." } else { "Choose Manage devices in the library picker to pair both devices." }
                                 } else {
                                     "Check pairing and Save & Quit backups on the gaming device."
                                 },
@@ -1597,7 +1596,7 @@ impl App {
                                 if self.device_names.is_empty() {
                                     if host_owns_social(ctx) { "Enable Ravenswatch data access in game settings to see backups from the gaming device." } else { "Open Connections and select the gaming device to enable Save & Quit backups." }
                                 } else {
-                                    if host_owns_social(ctx) { "Choose All Devices in the library picker for paired saves." } else { "Choose All Devices in Settings → Connections for paired saves." }
+                                    "Choose All Devices in the library picker for paired saves."
                                 },
                             )
                         } else {

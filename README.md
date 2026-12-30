@@ -12,11 +12,11 @@ Close the game and Buddy, then choose a download from [the latest release](https
 | Windows x64 | `-setup.exe` | Run Setup and use **Ravenswatch with Buddy** from Start. |
 | Mac viewer | `aarch64-apple-darwin.dmg` for Apple silicon or `x86_64-apple-darwin.dmg` for Intel | Drag **Buddy.app** to Applications, open it and pair a gaming device. |
 
-Already using [Buddy 0.3.0](https://github.com/buddy-kit/buddy/releases/tag/v0.3.0)? Open **Your games**, refresh and install or update **Ravenswatch**. Buddy uses the same plugin ZIPs as the installers. Keep your existing game launcher. To set up Steam launch options or Windows shortcuts for the first time, use the matching installer. Stable updates work with preview releases off.
+Already using [Buddy 0.3.0](https://github.com/buddy-kit/buddy/releases/tag/v0.3.0)? Open **Your games**, refresh and install or update **Ravenswatch**. Buddy uses the same plugin ZIPs as the installers. Keep your existing game launcher. To set up Steam launch options or Windows shortcuts for the first time, use the matching installer. Use **Preview builds** in Plugin Manager to opt into prereleases. Stable updates work with this off.
 
 ## Networking
 
-Choose how Buddy syncs during SteamOS setup or on first launch on Mac and Windows. Change it anytime in **Settings → General → Networking**.
+Choose how Buddy syncs during SteamOS setup or on first launch on Mac and Windows. Change it anytime in **Social → Settings (gear) → Networking**.
 
 - **Always available** starts at sign-in. Choose this on Steam Deck to follow runs from another computer while the desktop app is closed.
 - **While Buddy is open** runs sync with the desktop app. This is the recommended Windows setting.
@@ -38,7 +38,7 @@ Bridge supports Ravenswatch **1.06.02.03.27532**. Bridge checks the executable h
 
 ### When Ravenswatch updates
 
-Keep the Steam launch command unchanged. If Buddy cannot verify the game build, Steam can still start Ravenswatch. The overlay, recording and automatic backups pause. Check **Settings → Ravenswatch** on the gaming device for game compatibility. Install a compatible Buddy update in the same location and launch the game normally. Buddy checks again each launch. Existing runs and backups stay available.
+Keep the Steam launch command unchanged. If Buddy cannot verify the game build, Steam can still start Ravenswatch. The overlay, recording and automatic backups pause. Check **Settings** on the gaming device for game compatibility. Install a compatible Buddy update in the same location and launch the game normally. Buddy checks again each launch. Existing runs and backups stay available.
 
 ## Install on SteamOS
 
@@ -56,9 +56,9 @@ If the interface is unavailable or you have custom launch options, Setup offers 
 
 ## Overlay and recording
 
-- **Settings** — On the gaming device, open **Settings → Ravenswatch**. Use up/down to select a row and left/right to change it. The preview updates as you browse. The Apply shortcut is Square on PlayStation, X on Xbox, Y on Switch or R on a keyboard. Choose **Apply to** the named device to save its overlay, history and backup limits, and Linux screenshot preferences in `bridge.json` in its configuration directory. Restart Ravenswatch only when prompted. Steam launch options stay the same.
+- **Settings** — Use up/down to select a row and left/right to change it. The preview updates as you browse. The Apply shortcut is Square on PlayStation, X on Xbox, Y on Switch or R on a keyboard. Choose **Apply to** the named device to save its overlay, history and backup limits, and Linux screenshot preferences in `bridge.json` in its configuration directory. Both groups marked **On next launch** take effect when the game starts. If it’s running, look for **Requires game restart** beside unsaved changes. Steam launch options stay the same.
 - **Melodies** — The Chronicle lists confirmed melodies when first observed, including ones already active on resume. They inform suggestions without an overlay announcement. Older recordings without melody data cannot establish when a melody was acquired.
-- **Overlay** — In **Settings → Ravenswatch**, adjust opacity and scale or reset the position. New Linux and SteamOS profiles default to **Vulkan** when the bundled layer is available. Buddy falls back to the native overlay if the layer cannot connect. Existing profiles keep their renderer. Choose **Automatic** for the native overlay. Apply and restart Ravenswatch. No system-wide layer registration or Steam launch edits are needed.
+- **Overlay** — In **Settings**, adjust opacity and scale. The overlay positions itself automatically. New Linux and SteamOS profiles default to **Vulkan** when the bundled layer is available. Buddy falls back to the native overlay if the layer cannot connect. Existing profiles keep their renderer. Choose **Automatic** for the native overlay. Apply and restart Ravenswatch. No system-wide layer registration or Steam launch edits are needed.
 - **Screenshot copies** — On Linux, enable Steam’s uncompressed PNG copies and keep the overlay visible. **Auto** checks Buddy’s configured folder first, then Steam’s enabled PNG folder if unambiguous. **On** falls back to `~/.screenshots`. The directory must exist. Buddy keeps the Steam original and adds a `-buddy` copy only if it cannot detect the overlay in the capture. Both cases mark the moment in the Chronicle during a run. **Off** disables Buddy copies and screenshot bookmarks. Steam still saves the original.
 - **Mac** — Open the top-row device menu and choose a paired gaming device or **All Devices**.
 
@@ -72,7 +72,7 @@ Open **Social** from the Buddy footer, R3 or F7. Pair only your own computers in
 
 Open a conversation with the D-pad and confirm. Use the west button to reply or the north button for quick phrases. Select **Send** to confirm. When a replay is selected, left and right move through the preview.
 
-1. Select the co-op run in Run History. In Settings → Ravenswatch, choose your teammate under co-op sharing. Verify their nickname and the selected run before confirming. Buddy can establish that a run was multiplayer but cannot verify that a particular friend was there.
+1. Select the co-op run in Run History. In Settings, choose your teammate under co-op sharing. Verify their nickname and the selected run before confirming. Buddy can establish that a run was multiplayer but cannot verify that a particular friend was there.
 2. **Share live stats** offers the current hero, build, chapter, level, HP and available damage for this run. **Share summary at finish** independently offers the final build and up to 121 samples when this recording closes. A completed recording can also be offered directly for 30 minutes. Keep both desktops open on the same library while sharing. Switching libraries or closing Buddy can end an offer.
 3. On the receiving side, enable live stats or **Keep latest replay summary** per friend. Both default off. The latest summary replaces the previous one, separately from your history. Compare elapsed times manually. Different clocks, recording gaps and resumes can shift them.
 4. Stop sharing to withdraw access. Removing a friend clears their local summary. A copy already received by another player stays with them.
@@ -86,7 +86,7 @@ Run the **setup.exe** from [Releases](https://github.com/buddy-kit/mod-ravenswat
 The viewer checks the configured game folder, Setup metadata and Steam's
 library list, including libraries on other drives. The Windows builds also
 accept `play`, `bridge` and `overlay` without `--game` for a single detected installation.
-In **Settings → Ravenswatch**, select **Launch Ravenswatch** to start through Steam.
+In **Settings**, select **Launch Ravenswatch** to start through Steam.
 If the game is already open, select **Start Buddy Bridge**.
 Use one launcher per session. **Bridge running** means the recorder is active.
 Bridge diagnostics go to `logs/desktop-bridge.log` in the Buddy data folder.
@@ -110,7 +110,7 @@ The viewer can open existing libraries without the game. Run History lists files
 - On macOS, connect a controller recognized by macOS and bring Buddy to the front. Press a D-pad button to switch to controller prompts.
 - On Windows, the viewer supports Xbox and other XInput-compatible controllers.
 - Use the top-row device menu in **Run History** or **Saved Games** to choose a library. Manage devices and friends under **Social**. **All Devices** includes paired recordings and existing cached archives.
-- Select a gaming device from the top-row device menu, then open **Settings → Ravenswatch**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
+- Select a gaming device from the top-row device menu, then open **Settings**. Review the target and use **Apply** to change its overlay, retention or **Back up on Save & Quit**. A Mac can manage gaming devices and view recordings. Restore saves on the original device.
 - Paired devices exchange recordings and read-only saved chapter summaries. Restore from the original device’s local library.
 
 ## Where Buddy stores your data
@@ -134,11 +134,11 @@ The game keeps its live profile in `_Save`. Device sync leaves it on the gaming 
 
 ## Save and restore
 
-Solo Save & Quit backups default to on for new installations. Existing preferences are preserved. Check **Settings → Ravenswatch → Back up on Save & Quit** before playing. Use **Save & Quit** after a boss and wait at the menu for the backup. Buddy expects one local save profile.
+Solo Save & Quit backups default to on for new installations. Existing preferences are preserved. Check **Settings → Back up on Save & Quit** before playing. Use **Save & Quit** after a boss and wait at the menu for the backup. Buddy expects one local save profile.
 
 **Restoring replaces the whole profile, including ranks and unlocks.** Close Ravenswatch and use **Saved Games → Restore** on the Linux gaming PC. Buddy verifies a recovery copy before switching. To undo, select the matching **Previous profile** by date and time. Progress from different profiles stays separate.
 
-Run and backup retention default to **Unlimited**. In Bridge settings, choose 10, 50 or 100 runs and 5, 10 or 20 saved games. Older limits stay in effect until changed. Older entries are removed as new ones are archived. Local favorites, manual backups and recovery copies are protected.
+Run and backup retention default to **Unlimited**. In Bridge settings, choose 10, 50 or 100 runs and 5, 10 or 20 saved games. Older limits stay in effect until changed. The limit counts only non-favorites. For example, with 20 local favorites and a limit of 10, you keep those 20 plus the 10 newest unstarred runs. Cleanup runs when a new recording is archived. To protect an original, open the recording device’s own library on that device and star the run there. Stars in **All Devices** or a remote view stay with that viewer. Cleanup on the recording device leaves downloaded copies on other devices in place. Manual backups and recovery copies are protected.
 
 ## Troubleshooting
 
@@ -152,7 +152,7 @@ Use `ravenswatch-buddy regression --summary` to scan local and paired recordings
 
 ## Build from source
 
-For this private candidate, check out [Buddy f68582b](https://github.com/buddy-kit/buddy/tree/f68582bd7e59ec3cc70851bfac4c4c7c3df81714) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
+For this private candidate, check out [Buddy 9c72808](https://github.com/buddy-kit/buddy/tree/9c7280830836f223f543ff8def48bc4b2a2c68fb) beside this repository as `../Buddy`. The hosted macOS controller loop lives in the SDK. Use stable Rust, Python 3.12 and native C/C++ tools. Build on the target OS.
 
 - Linux x64 — `bash package.sh`
 - macOS with Xcode command line tools — `bash package.sh --macos`

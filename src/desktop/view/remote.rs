@@ -46,7 +46,7 @@ impl App {
                 if host_owns_social(ui.ctx()) {
                     "Add a gaming device in Buddy Social."
                 } else {
-                    "Pair a gaming device in Connections to see its overlay and retention settings."
+                    "Choose Manage devices in the library picker to pair a gaming device."
                 }
             } else {
                 "Waiting for a paired gaming device. Keep Buddy open on both devices."
