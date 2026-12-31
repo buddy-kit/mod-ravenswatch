@@ -20,6 +20,8 @@ The current release candidate is 0.8.0-rc1.
 
 ### Fixed
 
+- **Desktop** — Keep recorded talent rarities when extracting builds from local, paired and downloaded runs.
+
 - **In-game** — Frame magical objects such as Goldilocks’ Porridge in their original diamond shape above the rarity label.
 - **CLI** — Count confirmed inventory picks in regression totals and list choices that differed from advice.
 - **Desktop** — Keep stationary local map trails connected across menu pauses when the chapter clock confirms continuity.
