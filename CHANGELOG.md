@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-The current release candidate is 0.8.0-rc1.
+The current release candidate is 0.8.0-rc2.
 
 ### Added
 
