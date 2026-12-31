@@ -20,6 +20,7 @@ The current release candidate is 0.8.0-rc1.
 
 ### Fixed
 
+- **CLI** — Match Run History when identifying legacy Avalon victories and saved checkpoints in regression reports.
 - **Desktop** — Keep recorded talent rarities when extracting builds from local, paired and downloaded runs.
 
 - **In-game** — Frame magical objects such as Goldilocks’ Porridge in their original diamond shape above the rarity label.

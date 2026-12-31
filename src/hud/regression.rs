@@ -257,6 +257,7 @@ impl Menu {
 #[derive(Default)]
 struct Replay {
     finale: combat::RecordedFinish,
+    last_boss: library::continuity::ChapterBoss,
     report: Report,
     menus: BTreeMap<u64, Menu>,
     last_event: u64,
@@ -274,6 +275,7 @@ impl Replay {
     fn finish(&mut self, status: &str) {
         self.flush();
         self.finale = Default::default();
+        self.last_boss = Default::default();
         self.legacy_reload = 0;
         let Some(row) = self.previous.take() else {
             return;
@@ -780,16 +782,11 @@ fn audit(input: impl BufRead) -> Result<Report> {
         if combat::missing_counter(&row) {
             replay.report.signals.insert("unavailable_damage_counter");
         }
-        if let Some(status) = text(&row, "buddy_status") {
-            replay.finish(if replay.finale.recovered_defeat(&row) {
-                "defeat"
-            } else if replay.finale.recovered_victory(&row) {
-                "victory"
-            } else if status == "ready" {
-                text(&row, "run_outcome").unwrap_or("")
-            } else {
-                status
+        if text(&row, "buddy_status").is_some() {
+            let outcome = replay.previous.as_ref().map_or("unknown", |last| {
+                library::continuity::recorded_outcome(&replay.finale, last, &row)
             });
+            replay.finish(outcome);
             continue;
         }
         if let Some(prev) = &replay.previous {
@@ -813,6 +810,7 @@ fn audit(input: impl BufRead) -> Result<Report> {
             }
         }
         player.reconcile(&mut row);
+        replay.last_boss.observe(&mut row);
         replay.finale.observe(&row);
         replay.observe_inventory_pick(&row, event.elapsed_ms);
         replay.observe_choices(&row);
@@ -1175,6 +1173,24 @@ mod tests {
             ..Panel::default()
         };
         assert!(suggestions(&panel, &["A".into(), "B".into()])[0].starts_with("invalid slot"));
+    }
+
+    #[test]
+    fn legacy_avalon_win_requires_a_current_boss_and_no_save() {
+        let boss = json!({"chapter":2,"choice_1_event":"gameplay:BOSS_DEFEATED","choice_1_serial":55});
+        let ready = json!({"buddy_status":"ready"});
+        let mut earlier = boss.clone();
+        earlier["chapter"] = json!(1);
+        let mut modern = boss.clone();
+        modern["game_difficulty"] = json!(2);
+        let saved = json!({"buddy_status":"ready","recording_save":"checkpoint"});
+        let lost = json!({"buddy_status":"ready","run_outcome":"defeat"});
+        let result = |rows: &[Value]| check(rows).runs[0].outcome;
+        assert_eq!(result(&[boss.clone(), ready.clone()]), "victory");
+        assert_eq!(result(&[boss.clone(), saved]), "unknown");
+        assert_eq!(result(&[boss.clone(), lost]), "defeat");
+        assert_eq!(result(&[modern, ready.clone()]), "unknown");
+        assert_eq!(result(&[earlier, boss, ready]), "unknown");
     }
 
     #[test]

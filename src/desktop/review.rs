@@ -808,7 +808,7 @@ struct Progress {
     fight: timing::BossSpan,
     theft: theft::Tracker,
     recovery: recovery::Build,
-    last_boss: Option<(u64, Option<u64>)>,
+    last_boss: library::continuity::ChapterBoss,
     finale: combat::RecordedFinish,
     end: u64,
     number: u64,
@@ -849,15 +849,6 @@ impl Progress {
         };
         self.player.observe(&mut row);
         self.roll.observe(&mut row);
-        if let Some(serial) = library::continuity::boss(&row) {
-            let chapter = num(&row, "chapter");
-            if self.last_boss.is_none_or(|(seen, _)| seen != serial) {
-                self.last_boss = Some((serial, chapter));
-            }
-            if self.last_boss == Some((serial, chapter)) {
-                row.insert("chapter_boss".into(), true.into());
-            }
-        }
         let status = text(&row, "buddy_status");
         if !status.is_empty() {
             if let Some(mut run) = self.current.take() {
@@ -891,28 +882,8 @@ impl Progress {
                     Arc::make_mut(&mut run.frames.last_mut().unwrap().party)[0]
                         .insert("recording_save".into(), hash.clone());
                 }
-                let chapter = num(run.last(), "chapter");
-                run.result = match status {
-                    "ready" if row.contains_key("recording_save") => "Recorded",
-                    "ready" if text(&row, "run_outcome") == "defeat" => "Defeat",
-                    "ready" if text(&row, "run_outcome") == "finished" => "Finished",
-                    "ready"
-                        if matches!(chapter, Some(2 | 3))
-                            && text(&row, "run_outcome") == "victory" =>
-                    {
-                        "Victory"
-                    }
-                    "ready" if self.finale.recovered_defeat(&row) => "Defeat",
-                    // Earlier Bridge builds lost the win when the game clock froze.
-                    "ready" if self.finale.recovered_victory(&row) => "Victory",
-                    // Legacy recordings predate difficulty telemetry. Avalon can lead to the epilogue.
-                    "ready"
-                        if chapter == Some(2)
-                            && !run.last().contains_key("game_difficulty")
-                            && run.last().get("chapter_boss") == Some(&true.into()) =>
-                    {
-                        "Victory"
-                    }
+                let outcome = library::continuity::recorded_outcome(&self.finale, run.last(), &row);
+                run.result = match outcome {
                     "victory" => "Victory",
                     "defeat" => "Defeat",
                     "finished" => "Finished",
@@ -938,7 +909,6 @@ impl Progress {
         {
             let mut run = self.current.take().unwrap();
             run.trim_tail_gap();
-            self.last_boss = None;
             std::mem::take(&mut self.legacy).finish(&mut run);
             std::mem::take(&mut self.timer).finish(&mut run);
             self.runs.push(run);
@@ -947,9 +917,11 @@ impl Progress {
             self.theft = Default::default();
             self.fight = Default::default();
             self.recovery = Default::default();
+            self.last_boss = Default::default();
             self.finale = Default::default();
             base(self.end)
         });
+        self.last_boss.observe(&mut row);
         self.finale.observe(&row);
         self.legacy.observe(&row);
         self.timer.record(self.end - run.offset, &row);

@@ -51,6 +51,55 @@ pub fn follows(previous_id: &str, previous: &Row, next: &Row) -> bool {
         .all(|&k| previous.contains_key(k) && previous.get(k) == next.get(k))
 }
 
+#[derive(Default)]
+pub(crate) struct ChapterBoss(Option<(u64, Option<u64>)>);
+
+impl ChapterBoss {
+    pub(crate) fn observe(&mut self, row: &mut Row) {
+        let Some(serial) = boss(row) else { return };
+        let chapter = row.get("chapter").and_then(|v| v.as_u64());
+        // Event slots can survive a chapter transition.
+        if self.0.is_none_or(|(seen, _)| seen != serial) {
+            self.0 = Some((serial, chapter));
+        }
+        if self.0 == Some((serial, chapter)) {
+            row.insert("chapter_boss".into(), true.into());
+        }
+    }
+}
+
+pub(crate) fn recorded_outcome(
+    finale: &crate::combat::RecordedFinish,
+    last: &Row,
+    marker: &Row,
+) -> &'static str {
+    let chapter = last.get("chapter").and_then(|v| v.as_u64());
+    let status = marker.get("buddy_status").and_then(|v| v.as_str());
+    match status {
+        Some("victory") => "victory",
+        Some("defeat") => "defeat",
+        Some("finished") => "finished",
+        Some("ready") if !marker.contains_key("recording_save") => {
+            match marker.get("run_outcome").and_then(|v| v.as_str()) {
+                Some("defeat") => "defeat",
+                Some("finished") => "finished",
+                Some("victory") if matches!(chapter, Some(2 | 3)) => "victory",
+                None if finale.recovered_defeat(marker) => "defeat",
+                None if finale.recovered_victory(marker) => "victory",
+                // Only recordings predating difficulty telemetry end at Avalon by default.
+                _ if chapter == Some(2)
+                    && !last.contains_key("game_difficulty")
+                    && last.get("chapter_boss").and_then(|v| v.as_bool()) == Some(true) =>
+                {
+                    "victory"
+                }
+                _ => "unknown",
+            }
+        }
+        _ => "unknown",
+    }
+}
+
 pub fn boss(row: &Row) -> Option<u64> {
     crate::telemetry::slots(row)
         .rev()
