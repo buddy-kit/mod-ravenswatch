@@ -8,7 +8,7 @@ use std::{
 
 #[derive(Default)]
 pub(crate) struct Icons {
-    paths: HashMap<String, (PathBuf, Option<Round>)>,
+    paths: HashMap<String, (PathBuf, Shape)>,
     #[cfg(feature = "desktop")]
     alternatives: HashMap<String, Vec<PathBuf>>,
     bonus: Option<RgbaImage>,
@@ -24,18 +24,22 @@ pub(super) fn icon_name(title: &str) -> &str {
 }
 
 #[derive(Clone, Copy)]
-enum Round {
+pub(crate) enum Shape {
+    Square,
+    Diamond,
     Bonus,
     Astral,
 }
 
-fn style(path: &str) -> Option<Round> {
+fn style(path: &str) -> Shape {
     if path.starts_with("Objects/Icon_AstralBonus_") {
-        Some(Round::Astral)
+        Shape::Astral
     } else if path.starts_with("Objects/Icon_Read_") || path.starts_with("Objects/Icon_PowerUp") {
-        Some(Round::Bonus)
+        Shape::Bonus
+    } else if path.starts_with("Objects/Icon_Object_") {
+        Shape::Diamond
     } else {
-        None
+        Shape::Square
     }
 }
 
@@ -114,11 +118,11 @@ impl Icons {
         for other in sources {
             icons.bonus = icons.bonus.or(other.bonus);
             icons.astral = icons.astral.or(other.astral);
-            for (key, (path, round)) in other.paths {
+            for (key, (path, shape)) in other.paths {
                 use std::collections::hash_map::Entry;
                 match icons.paths.entry(key) {
                     Entry::Vacant(slot) => {
-                        slot.insert((path, round));
+                        slot.insert((path, shape));
                     }
                     Entry::Occupied(slot) => {
                         icons
@@ -133,13 +137,13 @@ impl Icons {
         icons
     }
 
-    pub fn get(&mut self, hero: &str, title: &str) -> Option<(&RgbaImage, bool)> {
+    pub fn get(&mut self, hero: &str, title: &str) -> Option<(&RgbaImage, Shape)> {
         let label = icon_name(title);
         let mut key = format!("{hero}/{label}");
         if !self.paths.contains_key(&key) {
             key = label.to_owned();
         }
-        let (path, round) = self.paths.get(&key)?;
+        let (path, shape) = self.paths.get(&key)?;
         #[cfg(feature = "desktop")]
         let alternatives = self.alternatives.get(&key);
         self.cache
@@ -149,19 +153,19 @@ impl Icons {
                 #[cfg(feature = "desktop")]
                 let art = art.or_else(|| alternatives?.iter().find_map(|p| load_texture(p)));
                 let art = art?;
-                let ring = match round {
-                    Some(Round::Bonus) => self.bonus.as_ref(),
-                    Some(Round::Astral) => self.astral.as_ref(),
-                    None => return Some(art),
+                let ring = match shape {
+                    Shape::Bonus => self.bonus.as_ref(),
+                    Shape::Astral => self.astral.as_ref(),
+                    Shape::Square | Shape::Diamond => return Some(art),
                 };
                 Some(frame::round(
                     &art,
                     ring,
-                    matches!(round, Some(Round::Astral)),
+                    matches!(shape, Shape::Astral),
                 ))
             })
             .as_ref()
-            .map(|art| (art, round.is_some()))
+            .map(|art| (art, *shape))
     }
 }
 
@@ -376,7 +380,7 @@ mod tests {
                 renderer
                     .icons
                     .paths
-                    .insert(name.into(), (PathBuf::new(), None));
+                    .insert(name.into(), (PathBuf::new(), Shape::Square));
                 renderer
                     .icons
                     .cache
@@ -427,14 +431,16 @@ mod tests {
                     assert!(
                         matches!(
                             (room, style(&icons[name])),
-                            ("Grimoire", Some(Round::Bonus)) | ("Astral", Some(Round::Astral))
+                            ("Grimoire", Shape::Bonus) | ("Astral", Shape::Astral)
                         ),
                         "{id}"
                     );
                 }
             }
         }
-        assert!(style(&icons["Dreamcatcher"]).is_none());
+        assert!(matches!(style(&icons["Dreamcatcher"]), Shape::Diamond));
+        assert!(matches!(style(&icons["Goldilocks' Porridge"]), Shape::Diamond));
+        assert!(matches!(style("Heroes/Ability_Dash"), Shape::Square));
     }
 
     #[test]

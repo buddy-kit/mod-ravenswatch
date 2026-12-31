@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- **In-game** — Frame magical objects such as Goldilocks’ Porridge in their original diamond shape above the rarity label.
 - **CLI** — Count confirmed inventory picks in regression totals and list choices that differed from advice.
 - **Desktop** — Keep stationary local map trails connected across menu pauses when the chapter clock confirms continuity.
 - **Desktop + In-game** — Recognize solo Adventure victories when the last hit also levels up the hero, including previously recorded runs with matching evidence.
