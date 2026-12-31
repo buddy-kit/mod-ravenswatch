@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+The next planned release is 0.8.0.
+
 ### Added
 
 - **Desktop** — Create, edit, favorite and share plans in Builds. Extract goals from local, paired and downloaded runs or import a compatible Ravenswatch build from Social or Downloads.
