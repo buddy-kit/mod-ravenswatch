@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- **Desktop** — Keep stationary local map trails connected across menu pauses when the chapter clock confirms continuity.
 - **Desktop + In-game** — Recognize solo Adventure victories when the last hit also levels up the hero, including previously recorded runs with matching evidence.
 
 ## [0.7.0] - 2026-12-30
