@@ -41,7 +41,7 @@ fn palette(rarity: Option<&str>) -> (Color, Option<&str>) {
 }
 
 // Reflect a single corner into all four quadrants of a 128-unit square.
-fn layer(x: f32, y: f32, accent: Color, tab: bool) -> Option<Color> {
+fn layer(x: f32, y: f32, accent: Color, tab: bool, diamond: bool) -> Option<Color> {
     let x = x.min(128. - x);
     let dark = accent.map(|c| (f32::from(c) * 0.63) as u8);
     if tab {
@@ -58,6 +58,17 @@ fn layer(x: f32, y: f32, accent: Color, tab: bool) -> Option<Color> {
                 [33, 31, 34]
             });
         }
+    }
+    if diamond {
+        let center = if tab { 55. } else { 64. };
+        let edge = x - (y - center).abs() - (64. - center);
+        return match edge {
+            e if e < 0. => None,
+            e if e < 2. => Some(INK),
+            e if e < 4. => Some(accent),
+            e if e < 6. => Some(dark),
+            _ => None,
+        };
     }
     let y = y.min(128. - y);
     let edge = x.min(y);
@@ -90,20 +101,24 @@ fn layer(x: f32, y: f32, accent: Color, tab: bool) -> Option<Color> {
 pub(in crate::hud) fn paint(
     img: &mut RgbaImage,
     icon: &RgbaImage,
+    shape: super::Shape,
     (x, y): (u32, u32),
     side: u32,
     rarity: Option<&str>,
     fonts: &Fonts,
 ) {
     let scale = side as f32 / 128.;
-    let inset = (4. * scale).round() as u32;
+    let diamond = matches!(shape, super::Shape::Diamond);
+    let (accent, badge) = palette(rarity);
+    let offset = if diamond && badge.is_some() { 9. } else { 0. };
+    let inset = ((4. + offset) * scale).round() as u32;
+    let top = (4. * scale).round() as u32;
     let size = side - 2 * inset;
     let small = resize(icon, size, size, FilterType::Lanczos3);
-    let (accent, badge) = palette(rarity);
     let mut tile = RgbaImage::from_fn(side, side, |dx, dy| {
         let background = *img.get_pixel(x + dx, y + dy);
         let mut base = background;
-        if let (Some(u), Some(v)) = (dx.checked_sub(inset), dy.checked_sub(inset))
+        if let (Some(u), Some(v)) = (dx.checked_sub(inset), dy.checked_sub(top))
             && let Some(src) = small.get_pixel_checked(u, v)
         {
             image::Pixel::blend(&mut base, src);
@@ -112,8 +127,12 @@ pub(in crate::hud) fn paint(
         for (i, j) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
             let u = (dx as f32 + i) / scale;
             let v = (dy as f32 + j) / scale;
-            let corner = u.min(128. - u) + v.min(128. - v) < 21.;
-            let color = layer(u, v, accent, badge.is_some())
+            let corner = if diamond {
+                (u - 64.).abs() + (v - (64. - offset)).abs() > 64. - offset
+            } else {
+                u.min(128. - u) + v.min(128. - v) < 21.
+            };
+            let color = layer(u, v, accent, badge.is_some(), diamond)
                 .map(|[r, g, b]| [r, g, b, 255])
                 .unwrap_or_else(|| if corner { background.0 } else { base.0 });
             for (total, c) in sum.iter_mut().zip(color) {
@@ -135,6 +154,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn diamond_preserves_the_background_and_separates_art_from_the_badge() {
+        let fonts = Fonts::load(None).unwrap();
+        let art = Rgba([8, 44, 99, 255]);
+        let artwork = RgbaImage::from_pixel(128, 128, art);
+        let empty = Rgba([15, 22, 34, 128]);
+        let mut canvas = RgbaImage::from_pixel(128, 128, empty);
+        paint(
+            &mut canvas,
+            &artwork,
+            super::super::Shape::Diamond,
+            (0, 0),
+            128,
+            Some("Common"),
+            &fonts,
+        );
+        assert_eq!(*canvas.get_pixel(20, 20), empty);
+        assert_eq!(*canvas.get_pixel(64, 55), art);
+        assert_ne!(*canvas.get_pixel(64, 116), art);
+    }
+
+    #[test]
     fn frame_stays_inside_slot_and_unknown_tiers_have_no_tab() {
         let fonts = Fonts::load(None).unwrap();
         let artwork = image::RgbaImage::from_pixel(128, 128, image::Rgba([8, 44, 99, 255]));
@@ -142,7 +182,15 @@ mod tests {
         for side in [109, 128] {
             for rarity in [None, Some("Powerups"), Some("Common"), Some("Legendary")] {
                 let mut canvas = RgbaImage::from_pixel(side + 2, side + 2, empty);
-                paint(&mut canvas, &artwork, (1, 1), side, rarity, &fonts);
+                paint(
+                    &mut canvas,
+                    &artwork,
+                    super::super::Shape::Square,
+                    (1, 1),
+                    side,
+                    rarity,
+                    &fonts,
+                );
                 for (x, y, pixel) in canvas.enumerate_pixels() {
                     if x == 0 || y == 0 || x > side || y > side {
                         assert_eq!(*pixel, empty);

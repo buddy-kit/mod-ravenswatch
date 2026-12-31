@@ -151,8 +151,8 @@ impl Renderer {
         size: u32,
         rarity: Option<&str>,
     ) -> Option<()> {
-        let (icon, round) = self.icons.get(hero, name)?;
-        if round {
+        let (icon, shape) = self.icons.get(hero, name)?;
+        if matches!(shape, icons::Shape::Bonus | icons::Shape::Astral) {
             use image::imageops::{FilterType, overlay, resize};
             overlay(
                 img,
@@ -161,7 +161,7 @@ impl Renderer {
                 pos.1.into(),
             );
         } else {
-            icons::paint(img, icon, pos, size, rarity, &self.fonts);
+            icons::paint(img, icon, shape, pos, size, rarity, &self.fonts);
         }
         Some(())
     }
