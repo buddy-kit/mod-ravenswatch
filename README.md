@@ -169,6 +169,8 @@ For offline diagnostics, `inspect --state file.json` accepts a single JSON snaps
 
 Run `ravenswatch-buddy regression <recordings-directory>` to inspect solo and co-op menus. Each entry under `menus` reports the opening time and milliseconds until confirmed contents. A null delay means the recording has no confirmed contents for that opening. New captures distinguish searching, retrying, unverified data and waiting for a matching second sample. The timings measure Bridge recognition. They exclude rendering time. Starting menus wait for the actual cards, and local co-op picks require matching inventory or talent changes.
 
+Selection totals include confirmed inventory picks. A selection event for the same menu takes precedence in the totals. The separate inventory counters cover only verified inventory changes. `inventory_disagreements` lists up to 32 picks per recording with their timestamps and alternative suggestions.
+
 Use `ravenswatch-buddy regression --summary` to scan local and paired recordings together. For a single run, `ravenswatch-buddy regression <recording>` lists experimental map observations with nearby menus, stat changes and room visits. A missing marker does not rule out a location, and a disappearing icon alone cannot confirm a reward. See [marker diagnostics](BUDDY-PLUGIN.md#marker-diagnostics) for details.
 
 ## Build from source

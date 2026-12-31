@@ -17,6 +17,13 @@ use std::{
     io::BufRead,
 };
 
+#[derive(Serialize)]
+struct Disagreement {
+    elapsed_ms: u64,
+    picked: String,
+    suggested: Vec<String>,
+}
+
 #[derive(Default, Serialize)]
 struct Report {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -36,6 +43,8 @@ struct Report {
     inventory_picks: usize,
     inventory_compared: usize,
     inventory_followed: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    inventory_disagreements: Vec<Disagreement>,
     compared: usize,
     picked_suggestion: usize,
     absent_at_confirmation: usize,
@@ -149,6 +158,8 @@ struct Menu {
     proposals: Vec<String>,
     expected: Option<u64>,
     selected: Option<String>,
+    selection_event: bool,
+    inventory_pick: Option<String>,
     finished: bool,
     gap: bool,
 }
@@ -183,6 +194,16 @@ impl Menu {
     }
 
     fn compare(self, serial: u64, report: &mut Report) {
+        // Confirmation events can arrive after the inventory update for this menu.
+        if !self.selection_event
+            && let Some(pick) = &self.inventory_pick
+        {
+            report.selections += 1;
+            if !self.advice.is_empty() {
+                report.compared += 1;
+                report.picked_suggestion += usize::from(self.advice.contains(pick));
+            }
+        }
         let complete = !self.gap
             && !self.advice.is_empty()
             && self
@@ -291,7 +312,7 @@ impl Replay {
         });
     }
 
-    fn observe_inventory_pick(&mut self, row: &Row) {
+    fn observe_inventory_pick(&mut self, row: &Row, elapsed_ms: u64) {
         let Some(prev) = &self.previous else { return };
         let Some(menu) = number(prev, "selection_serial").and_then(|id| self.menus.get_mut(&id))
         else {
@@ -305,8 +326,17 @@ impl Replay {
             self.report.inventory_picks += 1;
             if !menu.advice.is_empty() {
                 self.report.inventory_compared += 1;
-                self.report.inventory_followed += usize::from(menu.advice.contains(&name));
+                if menu.advice.contains(&name) {
+                    self.report.inventory_followed += 1;
+                } else if self.report.inventory_disagreements.len() < 32 {
+                    self.report.inventory_disagreements.push(Disagreement {
+                        elapsed_ms,
+                        picked: name.clone(),
+                        suggested: menu.advice.clone(),
+                    });
+                }
             }
+            menu.inventory_pick = Some(name);
         }
     }
 
@@ -353,6 +383,7 @@ impl Replay {
                 continue;
             };
             let menu = self.menus.entry(owner).or_default();
+            menu.selection_event |= selected;
             let name = match event {
                 "skill_proposed" | "skill_selected" => {
                     menu.expected = choice.number("skill_count").or(menu.expected);
@@ -783,7 +814,7 @@ fn audit(input: impl BufRead) -> Result<Report> {
         }
         player.reconcile(&mut row);
         replay.finale.observe(&row);
-        replay.observe_inventory_pick(&row);
+        replay.observe_inventory_pick(&row, event.elapsed_ms);
         replay.observe_choices(&row);
         replay.check(&row, event.elapsed_ms);
         replay.previous = Some(row);
@@ -929,7 +960,21 @@ mod tests {
         close["play_ms"] = json!(531838);
         close["item_stacks"]["Dash_Apply_Vulnerable"] = json!(1);
         let report = check(&[open.clone(), close.clone(), close.clone()]);
-        assert_eq!((report.inventory_picks, report.selections), (1, 0));
+        assert_eq!((report.inventory_picks, report.selections), (1, 1));
+        assert_eq!(report.compared, report.inventory_compared);
+        assert_eq!(report.picked_suggestion, report.inventory_followed);
+        let mut confirmed = close.clone();
+        confirmed.as_object_mut().unwrap().extend(
+            json!({
+                "choice_1_event":"object_selected","choice_1_serial":5,"choice_1_screen_serial":4,
+                "choice_1_object_name":"Dash_Apply_Vulnerable"
+            })
+            .as_object()
+            .unwrap()
+            .clone(),
+        );
+        let dual = check(&[open.clone(), close.clone(), confirmed]);
+        assert_eq!((dual.inventory_picks, dual.selections), (1, 1));
         let mut team_open = open.clone();
         let mut team_close = close.clone();
         for row in [&mut team_open, &mut team_close] {
