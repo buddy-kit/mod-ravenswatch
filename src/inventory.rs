@@ -17,7 +17,7 @@ pub(crate) type Catalog = HashMap<String, Item>;
 pub(crate) static CATALOG: std::sync::LazyLock<Catalog> = std::sync::LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/items.json")).expect("embedded item catalog")
 });
-static SKILLS: std::sync::LazyLock<HashMap<String, String>> = std::sync::LazyLock::new(|| {
+pub(crate) static SKILLS: std::sync::LazyLock<HashMap<String, String>> = std::sync::LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/save_skills.json")).expect("embedded skill catalog")
 });
 

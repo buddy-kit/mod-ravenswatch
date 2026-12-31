@@ -3897,6 +3897,7 @@ name = "ravenswatch-buddy"
 version = "0.8.0-dev.1"
 dependencies = [
  "anyhow",
+ "arboard",
  "base64 0.22.1",
  "bcdec_rs",
  "blake3",
@@ -3916,7 +3917,9 @@ dependencies = [
  "memchr",
  "objc2-foundation 0.3.2",
  "objc2-game-controller",
+ "reqwest",
  "rustix 1.1.6",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
