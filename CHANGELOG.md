@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-The next planned release is 0.8.0.
+The current release candidate is 0.8.0-rc1.
 
 ### Added
 
