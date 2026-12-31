@@ -15,6 +15,10 @@
 
 - **Desktop** — Show the Ravenswatch companion icon beside the title in the repository guide.
 
+### Fixed
+
+- **Desktop + In-game** — Recognize solo Adventure victories when the last hit also levels up the hero, including previously recorded runs with matching evidence.
+
 ## [0.7.0] - 2026-12-30
 
 Revisit a run chapter by chapter, follow your team on the map and share a replay or just the build with a friend. The new controller layout puts Social, Analysis and help within reach on Steam Deck.

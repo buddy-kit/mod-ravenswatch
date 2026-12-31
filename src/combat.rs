@@ -539,8 +539,17 @@ fn check_counters(run: u64, before: &Row, after: &Row, out: &mut impl Write) -> 
 // Adventure can unload Avalon before the victory flag arrives.
 #[derive(Default)]
 pub(crate) struct AdventureFinish {
-    previous: Option<(u64, u64, f64, bool)>,
+    previous: Option<FinishSample>,
     award: Option<(u64, bool)>,
+}
+
+struct FinishSample {
+    time: u64,
+    xp: u64,
+    damage: f64,
+    fighting: bool,
+    level: Option<u64>,
+    run: Option<u64>,
 }
 
 impl AdventureFinish {
@@ -556,16 +565,32 @@ impl AdventureFinish {
         ) else {
             return;
         };
-        self.previous = Some((now, xp, damage, n("is_in_boss_fighting") == Some(1)));
-        let Some((last, old_xp, old_damage, fighting)) = previous else {
-            return;
-        };
-        if now < last || now - last > 1000 || xp < old_xp || damage < old_damage {
+        let level = n("level").filter(|v| (1..=32).contains(v));
+        let run = n("combat_run").filter(|v| *v > 0);
+        self.previous = Some(FinishSample {
+            time: now,
+            xp,
+            damage,
+            fighting: n("is_in_boss_fighting") == Some(1),
+            level,
+            run,
+        });
+        let Some(old) = previous else { return };
+        if now < old.time || now - old.time > 1000 || damage < old.damage || run != old.run {
             return;
         }
-        if now > last && xp - old_xp >= 10_000 && damage > old_damage {
-            self.award = Some((now, fighting && n("is_in_boss_fighting") == Some(0)));
-        } else if now > last || (xp == old_xp && damage == old_damage) {
+        let exit = old.fighting && n("is_in_boss_fighting") == Some(0);
+        // XP is level-relative. Only accept a rollover on the killing sample.
+        let rollover = exit
+            && run.is_some()
+            && xp < old.xp
+            && old.level.zip(level).is_some_and(|(a, b)| b == a + 1);
+        if now > old.time
+            && damage > old.damage
+            && (rollover || xp.saturating_sub(old.xp) >= 10_000)
+        {
+            self.award = Some((now, exit));
+        } else if xp >= old.xp && (now > old.time || (xp == old.xp && damage == old.damage)) {
             // Frozen score transitions may still emit changes to unrelated stats.
             self.award =
                 award.filter(|(t, _)| now - *t <= 1500 && n("is_in_boss_fighting") != Some(1));

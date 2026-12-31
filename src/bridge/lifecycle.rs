@@ -462,6 +462,27 @@ fn solo_exit_needs_sustained_zero_health_without_revives() {
 }
 
 #[test]
+fn adventure_boss_exit_can_level_up_on_the_final_hit() {
+    use serde_json::json;
+    let mut row = json!({"chapter":2,"game_difficulty":0,"hero_count":1,"game_session_size":1,
+        "combat_run":2,"hp":200,"paused":0,"play_ms":1000,"xp":18000,"level":11,
+        "damage":20000,"is_in_boss_fighting":1});
+    let mut end = Ending::default();
+    end.observe(row.as_object().unwrap());
+    for (key, value) in [
+        ("play_ms", 1250),
+        ("xp", 4000),
+        ("level", 12),
+        ("damage", 20001),
+        ("is_in_boss_fighting", 0),
+    ] {
+        row[key] = json!(value);
+    }
+    end.observe(row.as_object().unwrap());
+    assert_eq!(end.victory_source(), Some("solo_boss_exit"));
+}
+
+#[test]
 fn adventure_victory_requires_immediate_solo_finish() {
     use serde_json::json;
     let before = json!({"chapter":2,"game_difficulty":0,"hero_count":1,"game_session_size":1,

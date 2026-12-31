@@ -1478,6 +1478,41 @@ mod tests {
                 .clone()
         };
         assert_eq!(result(start.clone(), hit.clone(), ready.clone()), "Victory");
+        let mut before = start.clone();
+        before["level"] = json!(11);
+        before["combat_run"] = json!(5);
+        let mut after = hit.clone();
+        after["level"] = json!(12);
+        after["combat_run"] = json!(5);
+        after["xp"] = json!(3500);
+        assert_eq!(
+            result(before.clone(), after.clone(), ready.clone()),
+            "Victory"
+        );
+        for (key, value) in [
+            ("level", 11),
+            ("level", 13),
+            ("combat_run", 6),
+            ("is_in_boss_fighting", 1),
+            ("game_difficulty", 1),
+            ("damage", 100),
+        ] {
+            let mut other = after.clone();
+            other[key] = json!(value);
+            assert_ne!(
+                result(before.clone(), other, ready.clone()),
+                "Victory",
+                "{key}"
+            );
+        }
+        assert_eq!(
+            result(
+                before,
+                after,
+                json!({"buddy_status":"ready","run_outcome":"defeat"})
+            ),
+            "Defeat"
+        );
         assert_eq!(
             result(
                 start.clone(),
