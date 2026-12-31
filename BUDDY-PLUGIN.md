@@ -135,7 +135,7 @@ Bridge checks already-read gameplay pages for up to two selection menu addresses
 
 Analysis projects world coordinates onto the minimap axes (X − Z, X + Z). Each chapter has an approximate fixed scale and origin. The viewport groups adjacent occupied 64-unit cells around the latest local position. When the group falls outside the chapter artwork or the texture is unavailable, the route fits the panel without a background.
 
-Trails fade over 180 seconds of replay time. Lines break at a recording gap, a change in owner or scope, a down, more than 2.5 seconds between samples or movement over 40 units. These breaks alone cannot identify a teleport or prove a room visit.
+Trails fade over 180 seconds of replay time. Lines break at a recording gap, a change in owner or scope, a down, more than 2.5 seconds between samples or movement over 40 units. The local trail stays connected across a longer pause if the hero remains alive at the same point, the down and death counters are unchanged and the chapter clock advances by at most 2.5 seconds. These breaks alone cannot identify a teleport or prove a room visit.
 
 A down marker requires a transition from positive to zero HP for the same player and an increase in `deathdoor_hero_count` or `hero_deaths` in the same interval. Ally health must be observed. Feather use alone cannot identify the player or the location. Sparse recordings may miss downs.
 

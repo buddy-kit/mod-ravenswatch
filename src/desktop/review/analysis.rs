@@ -7,6 +7,7 @@ type Scope = [u64; 3];
 
 pub struct Position {
     scope: Scope,
+    play_ms: Option<u64>,
     players: [Option<(u64, Point)>; 4],
     standing: [Option<bool>; 4],
     doors: Option<u64>,
@@ -86,6 +87,7 @@ impl Position {
             scope,
             players,
             standing,
+            play_ms: num(row, "play_ms"),
             doors: num(row, "deathdoor_hero_count").filter(|&n| n <= 4),
             deaths: num(row, "hero_deaths"),
             landmark: row.get("marker_probe").and_then(|probe| {
@@ -161,6 +163,20 @@ impl Route {
             }
             let contiguous =
                 last_time.is_some_and(|t| time.checked_sub(t).is_some_and(|dt| dt <= 2500));
+            // A stopped game clock can explain a long pause at the same local point.
+            let stationary_resume = !contiguous
+                && last_time.is_some_and(|t| time > t)
+                && previous.is_some_and(|old| {
+                    old.players[0] == p.players[0]
+                        && old.standing[0] == Some(true)
+                        && p.standing[0] == Some(true)
+                        && old.deaths == p.deaths
+                        && old.doors == p.doors
+                        && p.play_ms
+                            .zip(old.play_ms)
+                            .and_then(|(now, then)| now.checked_sub(then))
+                            .is_some_and(|dt| dt <= 2500)
+                });
             last_time = Some(time);
             route.latest = p.players.map(|s| s.map(|(_, point)| point));
             let prior = previous.filter(|_| contiguous);
@@ -174,6 +190,9 @@ impl Route {
                     ms: frame.ms,
                 };
                 let track = &mut route.tracks[i];
+                if i == 0 && stationary_resume {
+                    continue;
+                }
                 let prior =
                     prior.filter(|old| old.players[i].is_some_and(|(owner, _)| owner == epoch));
                 // A party counter alone cannot identify who fell. A down can end
@@ -437,6 +456,37 @@ mod tests {
             &mut Default::default(),
         )
     }
+    #[test]
+    fn stationary_pause_only_preserves_the_local_track_with_clock_evidence() {
+        let mut frames = [frame(0, 0), frame(60000, 0), frame(60100, 1)];
+        let segments = |f: &[Frame]| Route::through(f, Some(0)).tracks.map(|t| t.len());
+        assert_eq!(segments(&frames)[0], 2);
+        for f in &mut frames {
+            let at = Arc::get_mut(f.route.as_mut().unwrap()).unwrap();
+            at.standing[0] = Some(true);
+            at.play_ms = Some(400);
+        }
+        assert_eq!(segments(&frames), [1, 2, 0, 0]);
+        for time in [None, Some(399), Some(2901)] {
+            Arc::get_mut(frames[1].route.as_mut().unwrap())
+                .unwrap()
+                .play_ms = time;
+            assert_eq!(segments(&frames)[0], 2);
+        }
+        let at = Arc::get_mut(frames[1].route.as_mut().unwrap()).unwrap();
+        at.play_ms = Some(400);
+        at.players[0] = Some((0, [1, 0]));
+        assert_eq!(segments(&frames)[0], 2);
+        Arc::get_mut(frames[1].route.as_mut().unwrap())
+            .unwrap()
+            .players[0] = Some((0, [0, 0]));
+        let mut gap = frame(100, 0);
+        gap.gap = true;
+        let mut interrupted = frames.to_vec();
+        interrupted.insert(1, gap);
+        assert_eq!(segments(&interrupted)[0], 2);
+    }
+
     #[test]
     fn map_badge_requires_a_recorded_player_position() {
         let mut sample = frame(0, 0);
