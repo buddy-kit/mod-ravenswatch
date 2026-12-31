@@ -1,4 +1,5 @@
 //! Local targets are separate from imported files, recordings and shared preferences.
+pub mod maker;
 use crate::{Result, heroes, items};
 use buddy_plugin_api::build::Build;
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,8 @@ pub struct Goals {
 pub struct Plan {
     pub name: String,
     pub goals: Goals,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub tiers: std::collections::BTreeMap<String, String>,
     pub favorite: bool,
     pub active: bool,
 }
@@ -262,6 +265,7 @@ mod tests {
     #[test]
     fn targets_do_not_travel_with_a_build() {
         let mut p = Plan {
+            tiers: Default::default(),
             name: "Night".into(),
             active: true,
             favorite: true,

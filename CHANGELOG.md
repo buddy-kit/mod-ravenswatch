@@ -6,6 +6,7 @@ The next planned release is 0.8.0.
 
 ### Added
 
+- **Desktop** — Preview public Ravenswatch Build Maker links from a URL or the clipboard, then save a copy or set it as a target. Review builds with hero portraits, talent icons and magical object stacks.
 - **Desktop** — Create, edit, favorite and share plans in Builds. Extract goals from local, paired and downloaded runs or import a compatible Ravenswatch build from Social or Downloads.
 - **Desktop + In-game** — Set a local target for each hero to guide verified talent and magical object offers. Completed stacks stop receiving priority.
 - **Desktop** — Show stacked effects for all 30 collectible objects and distinguish active bonuses from missing copies.
