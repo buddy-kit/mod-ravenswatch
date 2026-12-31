@@ -88,9 +88,7 @@ fn scan(root: Option<PathBuf>, downloads: Option<PathBuf>) -> (Vec<(String, Plan
                         Err(_) => skipped += 1,
                     }
                 } else if let Ok(run) = share::read_review(&path) {
-                    if let Ok((build, _)) = plan::plan(run.last())
-                        && let Ok(p) = Plan::import(build)
-                    {
+                    if let Ok(p) = plan::extract(run.last()) {
                         found.push((format!("Replay · {}", run.when.format("%b %d %H:%M")), p));
                     } else {
                         skipped += 1;
@@ -583,9 +581,7 @@ impl App {
                 Library if i >= LIBRARY_ACTIONS.len() => {
                     Some(m.saved[order[i - LIBRARY_ACTIONS.len()]].clone())
                 }
-                Runs => plan::plan(runs[i].last())
-                    .ok()
-                    .and_then(|(b, _)| Plan::import(b).ok()),
+                Runs => plan::extract(runs[i].last()).ok(),
                 Imports => Some(m.imports[i].1.clone()),
                 Heroes => None,
                 Library => None,

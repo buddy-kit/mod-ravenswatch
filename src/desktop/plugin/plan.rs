@@ -3,63 +3,51 @@ use super::share::{selected_review, sized_icon};
 use super::*;
 use crate::desktop::review::{self, Run};
 use crate::items;
+use crate::plans::{Goal, Plan};
 use buddy_plugin_api::{
     build::{Build, FORMAT},
     share::{self, Cell, Draft},
 };
+#[cfg(test)]
 use serde_json::json;
 use std::io::Write;
 
-pub(in crate::desktop) fn plan(row: &crate::coach::Row) -> Result<(Build, Vec<Cell>)> {
+pub(in crate::desktop) fn extract(row: &crate::coach::Row) -> Result<Plan> {
     let hero = review::hero(row);
-    if !crate::heroes::known(hero) {
-        return Err("Unknown hero".into());
-    }
-    let catalog = crate::hud::icons::catalog();
-    let mut talents = vec![];
-    for (name, _) in review::talents(row) {
-        if catalog.contains_key(&format!("{hero}/{name}")) && !talents.contains(&name) {
-            talents.push(name);
+    let (_, entries) = crate::heroes::plan_catalog()
+        .find(|(name, _)| *name == hero)
+        .ok_or("Unknown hero")?;
+    let catalog: Vec<_> = entries.map(|(name, _, _)| name).collect();
+    let mut p = Plan::default();
+    p.goals.hero = hero.into();
+    for (name, tier) in review::talents(row) {
+        if catalog.contains(&name.as_str()) && !p.goals.talents.contains(&name) {
+            if !tier.is_empty() {
+                p.tiers.insert(name.clone(), tier);
+            }
+            p.goals.talents.push(name);
         }
     }
-    let mut objects = vec![];
-    let mut names = vec![];
     for (id, count) in review::stacks(row) {
         if count > 0 && items::catalog_item(&id).is_some_and(|it| it.rarity != "Powerups") {
-            names.push(items::name(&id).to_owned());
-            objects.push(json!({"id":id,"count":count}));
+            p.goals.items.push(Goal { id, count });
         }
     }
-    if talents.is_empty() && objects.is_empty() {
-        return Err("No known talents or items in this run".into());
-    }
-    let mut cells = vec![];
-    for (label, list) in [("Talent", &talents), ("Item", &names)] {
-        for name in list.iter().take(7) {
-            cells.push(Cell {
-                label: label.into(),
-                value: name.clone(),
-                tooltip: format!("{label} · {name}"),
-                icon_png: None,
-            });
-        }
-    }
-    // Keep room for both kinds of goal without changing the saved order.
-    let items = cells.split_off(talents.len().min(7));
-    cells.truncate(7 - items.len().min(3));
-    cells.extend(items.into_iter().take(7 - cells.len()));
-    let name = format!("{hero} · {}", cells[0].value);
-    Ok((
-        Build {
-            format: "buddy.build".into(),
-            version: 1,
-            plugin: "ravenswatch".into(),
-            build_version: 1,
-            name,
-            build: json!({"hero":hero,"talents":talents,"items":objects}),
-        },
-        cells,
-    ))
+    let first = p
+        .goals
+        .talents
+        .first()
+        .map(String::as_str)
+        .or_else(|| p.goals.items.first().map(|o| items::name(&o.id)))
+        .ok_or("No known talents or items in this run")?;
+    p.name = format!("{hero} · {first}");
+    p.check()?;
+    Ok(p)
+}
+
+pub(super) fn plan(row: &crate::coach::Row) -> Result<(Build, Vec<Cell>)> {
+    let p = extract(row)?;
+    Ok((p.export()?, preview_cells(&p)))
 }
 
 pub(in crate::desktop) fn preview(row: &crate::coach::Row) -> Vec<String> {
@@ -84,6 +72,10 @@ pub(in crate::desktop) fn share_build(source: Source, run: Arc<Run>) -> Result<(
 }
 
 pub(in crate::desktop) fn share_saved(p: &crate::plans::Plan) -> Result<()> {
+    offer(p.export()?, preview_cells(p), None)
+}
+
+fn preview_cells(p: &Plan) -> Vec<Cell> {
     let g = &p.goals;
     let mut cells = Vec::new();
     for (label, values) in [
@@ -110,7 +102,7 @@ pub(in crate::desktop) fn share_saved(p: &crate::plans::Plan) -> Result<()> {
             });
         }
     }
-    offer(p.export()?, cells, None)
+    cells
 }
 
 fn offer(plan: Build, mut cells: Vec<Cell>, source_blake3: Option<String>) -> Result<()> {
@@ -188,7 +180,13 @@ fn build_only_contains_known_goals() {
         "saved_talents".into(),
         json!([{"name":talent,"tier":1},{"name":"private-choice","tier":2}]),
     );
+    let local = extract(&row).unwrap();
+    assert_eq!(local.tiers.len(), 1);
+    assert_eq!(local.tiers[&talent], "Rare");
+    assert!(!local.active);
     let (b, cells) = plan(&row).unwrap();
+    assert_eq!(b.build, local.export().unwrap().build);
+    assert!(b.build.get("tiers").is_none());
     assert_eq!(cells.len(), 1);
     let text = serde_json::to_string(&b).unwrap();
     assert!(!text.contains("private"));
