@@ -127,6 +127,8 @@ Open a received card in Social with confirm or a click. **Back to chat**, contro
 
 ### Builds
 
+Build Maker links are unsupported in 0.8.0. Previously saved plans still open offline.
+
 Use the bumpers or Tab to open **Builds**. Create a plan, extract the final build from a run in the selected library, or choose **Import from chat or Downloads**. Open a shared replay first to download it. For chat builds, use **Import** on the card. Only compatible Ravenswatch builds are offered. Saving an edit creates a private copy and leaves the original file alone.
 
 Select a portrait to start a new build, or open a saved build in the left column. Review the hero, talent rarities and magical object stacks before editing. Previously saved plans remain available offline. Targets use talent names and object counts.

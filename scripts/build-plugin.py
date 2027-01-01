@@ -57,6 +57,17 @@ def build(target: str, stage: Path) -> None:
                         str(licenses / "VulkanNotices.txt")], cwd=ROOT, check=True,
                        env={**os.environ, "BUDDY_HOST_MANIFEST": manifest})
     stage_visuals(target, stage)
+    check_offline_imports(stage)
+
+
+def check_offline_imports(stage: Path) -> None:
+    """Block the retired URL importer in every native plugin package (#120)."""
+    markers = (b"buildmaker.ravenswatch.com", b"import from url", b"preview from clipboard")
+    for path in stage.rglob("*"):
+        if path.is_file():
+            data = path.read_bytes().lower()
+            if any(marker in data for marker in markers):
+                raise SystemExit(f"Build Maker import reference in {path.relative_to(stage)}")
 
 
 def stage_visuals(target: str, stage: Path) -> None:
