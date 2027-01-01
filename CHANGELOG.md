@@ -45,6 +45,8 @@ The current release candidate is 0.8.0-rc3.
 
 ### Fixed
 
+- **Desktop** — Cancelling build edits returns focus to the original library row. Backing out of an icon picker keeps the draft intact and restores slot focus.
+
 - **Desktop** — Stop replay and extracted builds from restoring removed objects from cumulative pickup counts. Keep Legendary and Cursed objects at one copy across additional grants and resumed chapters.
 
 - **In-game** — Prompt players to check unverified reroll costs before spending Stars. Keep the fallback talent visible and suppress late reroll prompts on cached offers.

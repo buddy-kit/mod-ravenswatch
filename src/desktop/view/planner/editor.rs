@@ -3,7 +3,14 @@ use super::*;
 const TIERS: [&str; 4] = ["Common", "Rare", "Epic", "Legendary"];
 const STAGES: [u8; 10] = [0, 1, 1, 1, 2, 1, 1, 1, 1, 3];
 const HEADINGS: [&str; 4] = ["Starting talent", "Talent", "Ultimate", "Ultimate upgrade"];
-const ACTIONS: [&str; 6] = ["Save build", "Rename", "Change hero", "Cancel", "Effects", "Save & target"];
+const ACTIONS: [&str; 6] = [
+    "Save build",
+    "Rename",
+    "Change hero",
+    "Cancel",
+    "Effects",
+    "Save & target",
+];
 const FIRST: usize = ACTIONS.len();
 const OBJECT: usize = FIRST + 10;
 
@@ -85,9 +92,7 @@ impl Picker {
         }
     }
     fn adjustable(&self, id: &str) -> bool {
-        !id.is_empty()
-            && self.slot != 4
-            && (self.slot < 10 || !items::unique_object(id))
+        !id.is_empty() && self.slot != 4 && (self.slot < 10 || !items::unique_object(id))
     }
     fn reset(&mut self, p: &Plan, i: usize) {
         let id = &self.options[i];
@@ -634,5 +639,94 @@ fn stack_removal_is_pending_and_unique_objects_never_repeat() {
             edit.apply(&mut p, remove);
         }
         assert!(p.goals.items.is_empty());
+    }
+}
+
+#[test]
+fn handheld_and_desktop_picker_restore_focus_and_cancel_edits() {
+    use crate::desktop::input::Device;
+    let tmp = crate::library::tests::Temp::new();
+    for (device, size) in [
+        (Device::DualSense, vec2(1280., 800.)),
+        (Device::Xbox, vec2(1920., 1080.)),
+    ] {
+        let ctx = Context::default();
+        let mut fonts = FontDefinitions::default();
+        crate::desktop::view::add_fonts(&mut fonts);
+        ctx.set_fonts(fonts);
+        let mut app = App::new(
+            &ctx,
+            false,
+            Source {
+                root: tmp.0.clone(),
+                local: true,
+                all_devices: false,
+                peer: None,
+            },
+            None,
+            Default::default(),
+            Default::default(),
+        );
+        app.controls.device = device;
+        let mut saved = Plan::default();
+        saved.name = "Test".into();
+        saved.goals.hero = "Beowulf".into();
+        Picker::open(&saved, 0).apply(&mut saved, 0);
+        let m = &mut app.planner;
+        m.ready = true;
+        m.saved = vec![saved.clone()];
+        m.cursor = LIBRARY_ACTIONS.len();
+        let frame = |app: &mut App, mut input: Input| {
+            let _ = ctx.run(
+                eframe::egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                    ..Default::default()
+                },
+                |ctx| {
+                    CentralPanel::default().show(ctx, |ui| app.plans_ui(ui, &input));
+                    input = Input::default();
+                },
+            );
+        };
+        let accept = || Input {
+            accept: true,
+            ..Default::default()
+        };
+        let down = || Input {
+            row: 1,
+            ..Default::default()
+        };
+        let back = || Input {
+            back: true,
+            ..Default::default()
+        };
+        let up_tier = || Input {
+            star: true,
+            ..Default::default()
+        };
+        for input in [
+            accept(),
+            down(),
+            accept(),
+            down(),
+            accept(),
+            up_tier(),
+            back(),
+        ] {
+            frame(&mut app, input);
+        }
+        assert_eq!((app.planner.page, app.planner.cursor), (Page::Edit, FIRST));
+        assert_eq!(app.planner.draft, saved);
+        for input in [down(), accept(), up_tier(), accept()] {
+            frame(&mut app, input);
+        }
+        assert_eq!(app.planner.draft.goals.items[0].count, 2);
+        assert_eq!(app.planner.cursor, OBJECT);
+        frame(&mut app, back());
+        assert_eq!(
+            (app.planner.page, app.planner.cursor),
+            (Page::Library, LIBRARY_ACTIONS.len())
+        );
+        assert_eq!(app.planner.saved, [saved]);
     }
 }
