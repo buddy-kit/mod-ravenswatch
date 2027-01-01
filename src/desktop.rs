@@ -1,3 +1,4 @@
+mod delete;
 mod bridge_settings;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod social_prompts;
@@ -142,6 +143,7 @@ enum Request {
     Scan,
     Remember(String),
     Favorite(Vec<String>, bool),
+    Delete(Arc<Run>),
     Restore(PathBuf, String),
 }
 enum Reply {
@@ -259,6 +261,14 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
                             stars.write(&preferences)?;
                         }
                         let _ = reply.send(Reply::Message("Library updated".into()));
+                    }
+                    Request::Delete(run) => {
+                        delete::entry(&src, &run, &mut index)?;
+                        let _ = reply.send(Reply::Message(if run.save.is_some() {
+                            "Backup deleted"
+                        } else {
+                            "Local recording deleted"
+                        }.into()));
                     }
                     Request::Restore(backup, hash) => {
                         if !src.can_restore() {
@@ -378,7 +388,7 @@ pub struct App {
     editor: bridge_settings::Editor,
     note: Option<crate::bookmarks::Note>,
     diagnostic: Option<view::diagnostic::Report>,
-    confirm: Option<Arc<Run>>,
+    actions: Option<view::actions::Menu>,
     toast: Option<(String, Instant)>,
     controls: input::Controls,
     help: view::Help,
@@ -387,8 +397,6 @@ pub struct App {
     report_only: bool,
     report_enabled: bool,
     report_request: Option<Arc<Run>>,
-    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-    share_choice: Option<view::sharing::Choice>,
     #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
     share_task: Option<std::thread::JoinHandle<std::result::Result<(), String>>>,
 }
@@ -460,7 +468,7 @@ impl App {
             editor: Default::default(),
             note: None,
             diagnostic: None,
-            confirm: None,
+            actions: None,
             toast: None,
             controls,
             help: Default::default(),
@@ -469,8 +477,6 @@ impl App {
             report_only,
             report_enabled: false,
             report_request: None,
-            #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-            share_choice: None,
             #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
             share_task: None,
         }
@@ -488,6 +494,7 @@ impl App {
         self.request(Request::Remember(value));
     }
     fn switch(&mut self, src: Source) {
+        self.actions = None;
         self.toast = None;
         self.player = None;
         self.party_focus = false;
@@ -596,11 +603,6 @@ impl App {
                     self.library_warning = warning;
                     self.settings = settings;
                     self.ready = ready;
-                    if !ready && self.confirm.take().is_some() {
-                        self.tell(
-                            "Restore canceled. Close Ravenswatch and check your local profile.",
-                        );
-                    }
                 }
                 Reply::Message(s) => self.tell(s),
                 Reply::Done => {

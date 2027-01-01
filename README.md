@@ -99,6 +99,8 @@ For a folder outside the library, use `ravenswatch-buddy --library PATH` from th
 
 The viewer can open existing libraries without the game. Run History lists files directly in `recordings/`. Saved Games reads backups from `checkpoints/<backup>/`. Move copies outside those locations to keep them out of the viewer. New runs record automatically while you play through the launcher, even with the viewer closed. Completed recordings use Zstandard compression.
 
+- Open the **Context Menu** on a run, saved build or backup with the top face button (Xbox Y, PlayStation Triangle, Switch X), keyboard Y, Shift+F10 or right-click. Use Up/Down to choose, confirm to select, and Back or Escape to cancel. Help lists the shortcut.
+- Choose **Favorite** or **Unfavorite** in the menu. For a finished local run or local backup, **Delete** asks for confirmation with **Cancel** selected first. Deleting a recording removes its local chapters together. Paired copies, saved builds and backups stay intact. Deleting a backup leaves the current profile intact.
 - In **Run History**, select a run and scrub the timeline or select a Chronicle event. Step left or right to review events individually, even when the game clock was paused. Hover over a talent or item for details. Hover over the total duration to see how Buddy calculated it.
 - Select **Analysis**, press **I** or click the **left stick** in Run History. Step through events or scrub the timeline to update the view. Press Back or Escape to return to the same moment. Scroll with the right stick or mouse wheel.
 - Health, shards and damage per second (DPS) charts show the full recording. DPS averages the previous five seconds of recorded time and restarts after gaps, chapter changes or damage resets. Its logarithmic scale keeps small fights visible alongside big bursts. Zero stays at the baseline. The cursor and peak show actual DPS. The run summary and chapter comparison keep damage totals. The vertical line, dots and current values follow the timeline. Peak covers the whole run.
@@ -119,8 +121,8 @@ The viewer can open existing libraries without the game. Run History lists files
 
 ### Share a replay or build
 
-1. In **Run History**, select a finished run. Choose **Share** beside the star, press **R**, or use the left face button (PlayStation Square, Xbox X, Switch Y).
-2. Pick **Replay** for the timeline and stats, or **Build** for the final hero, talents and magical objects. Build needs at least one recognized talent or item. Press confirm to choose a friend.
+1. In **Run History**, select a finished run. Open the context menu and choose **Share**.
+2. Pick **Share replay** for the timeline and stats, or **Share final build** for the final hero, talents and magical objects. Build needs at least one recognized talent or item. Press confirm to choose a friend.
 3. Move up or down to select the recipient. Check **Send to** and confirm. For a build, move right to **Save a copy** to keep a `.buddybuild` file in Downloads. Back or Escape cancels.
 
 Open a received card in Social with confirm or a click. Shared replays show the recorded difficulty and recognized modifiers. **Known modifiers** means the list may be incomplete. **Back to chat**, controller Back or Escape closes the replay. Select a build card anywhere on the row to see all talents and magical objects. The final **[…]** tile marks the full view. Scroll with up and down. **Import** saves a private copy under Buddy’s `builds/ravenswatch` folder. **Cancel** or Back returns to the conversation. Neither action changes your active recommendations.
@@ -131,7 +133,7 @@ Build Maker links are unsupported in 0.8.0. Previously saved plans still open of
 
 Use the bumpers or Tab to open **Builds**. Create a plan, extract the final build from a run in the selected library, or choose **Import from chat or Downloads**. Open a shared replay first to download it. For chat builds, use **Import** on the card. Only compatible Ravenswatch builds are offered. Saving an edit creates a private copy and leaves the original file alone.
 
-Select a portrait to start a new build, or open a saved build in the left column. Review the hero, talent rarities and magical object stacks before editing. Previously saved plans remain available offline. Targets use talent names and object counts.
+Select a portrait to start a new build. Selecting a saved build opens the editor directly. Back cancels the draft and returns to the same entry. To start from a recording, choose **Extract final build** in Run History or move to an earlier moment and choose **Extract at** with its timestamp. Previously saved plans remain available offline. Targets use talent names and object counts.
 
 In **Rename**, use the on-screen keyboard or type directly. The first key replaces the selected name. The left face button erases and the top face button toggles Shift. Choose **Done** to keep the draft name or **Back** to cancel.
 
@@ -151,9 +153,9 @@ Try [melodies](https://ravenswatch.wiki.gg/wiki/Melodies) and [game modifiers](h
 
 Bonuses that need a trigger are separate from fixed totals or explained in tooltips. The Mortar crosses out planned Legendaries and replaces their effects with 50 DMG each. Removing it restores them. Dragon Hide counts only rated talents. For Holy Grail, enter the base heal observed at your chosen level to estimate healing with provider-side Mermaid Tears before rounding.
 
-Choose a gaming device in the top selector. A green **Target** badge marks the matching saved build for each hero on that device. Remote badges refresh every 30 seconds while the list is open. **All Devices** shows no target badges. Use **Save & target** in the editor or **Set as target** in a saved build. Check the destination and confirmation before starting the game. A paired device needs a compatible Buddy plugin, networking and permission to edit settings. If confirmation fails, refresh the target before retrying. Selecting a remote device never falls back to local targeting.
+Choose a gaming device in the top selector. A green **Target** badge marks the matching saved build for each hero on that device. Remote badges refresh every 30 seconds while the list is open. **All Devices** shows no target badges. Use **Save & target** in the editor or **Set target** from the saved build’s context menu. Check the destination and confirmation before starting the game. A paired device needs a compatible Buddy plugin, networking and permission to edit settings. If confirmation fails, refresh the target before retrying. Selecting a remote device never falls back to local targeting.
 
-Open a saved build and choose **Target on all devices** to review the current target for that hero on each paired device. With **All Devices** selected, **Save & target** opens the same review. Choose **Apply to all** to update available gaming devices, including the current Windows or Linux device. Macs can review and apply targets remotely. Viewer-only devices are skipped.
+Open a saved build’s context menu and choose **Set target → All devices** to review the current target for that hero on each paired device. With **All Devices** selected, **Save & target** opens the same review. Choose **Apply to all** to update available gaming devices, including the current Windows or Linux device. Macs can review and apply targets remotely. Viewer-only devices are skipped.
 
 Check each confirmation. **Retry failed** skips confirmed devices. Offline changes are never queued. If a target changed elsewhere, use **Refresh** to review it first. You can still change one device independently afterward.
 
@@ -186,7 +188,7 @@ The game keeps its live profile in `_Save`. Device sync leaves it on the gaming 
 
 Solo Save & Quit backups default to on for new installations. Existing preferences are preserved. Check **Settings → Back up on Save & Quit** before playing. Use **Save & Quit** after a boss and wait at the menu for the backup. Buddy expects one local save profile.
 
-**Restoring replaces the whole profile, including ranks and unlocks.** Close Ravenswatch and use **Saved Games → Restore** on the Linux gaming PC. Buddy verifies a recovery copy before switching. To undo, select the matching **Previous profile** by date and time. Progress from different profiles stays separate.
+**Restoring replaces the whole profile, including ranks and unlocks.** Close Ravenswatch and use **Saved Games → Context Menu → Restore** on the Linux gaming PC. Buddy verifies a recovery copy before switching. To undo, select the matching **Previous profile** by date and time. Progress from different profiles stays separate.
 
 Run and backup retention default to **Unlimited**. Select the recording device at the top, then choose 10, 50 or 100 runs in Settings. You can apply the same change from a paired device with settings access. Each recording device has its own limit. With 20 favorites and a limit of 10, you keep those 20 plus the 10 newest unstarred runs. Resumed chapters count together. Star a run in its library or in **All Devices**.
 

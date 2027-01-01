@@ -65,7 +65,7 @@ impl App {
                     .inner_margin(Margin::symmetric(16, if compact(ctx) { 4 } else { 10 })),
             )
             .show(ctx, |ui| {
-                if self.confirm.is_some() {
+                if self.actions.is_some() {
                     ui.disable();
                 }
                 ui.horizontal(|ui| {

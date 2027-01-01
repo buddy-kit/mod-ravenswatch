@@ -149,6 +149,9 @@ impl App {
             );
         }
 
+        if self.actions.is_some() || ui.ctx().memory(|m| m.top_modal_layer().is_some()) {
+            return;
+        }
         let hovered = self.controls.device == Device::Mouse
             && response.hovered()
             && ui.input(|i| {
@@ -156,6 +159,9 @@ impl App {
                     .hover_pos()
                     .is_some_and(|p| p.x >= center - 40. * scale)
             });
+        if hovered && selected {
+            self.challenge_focus = Some(Instant::now() + std::time::Duration::from_secs(4));
+        }
         if hovered
             || (selected
                 && self

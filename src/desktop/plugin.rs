@@ -244,7 +244,7 @@ impl Desktop {
     }
 
     pub fn can_switch(&self) -> bool {
-        !self.restoring && self.confirm.is_none()
+        !self.restoring && self.actions.is_none()
     }
 }
 

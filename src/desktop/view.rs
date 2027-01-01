@@ -1,3 +1,4 @@
+pub(super) mod actions;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub(super) use network::friends::Friends as NetworkFriends;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
@@ -16,8 +17,6 @@ mod build;
 mod roster;
 mod challenges;
 mod commands;
-#[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-pub(super) mod sharing;
 mod header;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod picker;
@@ -387,13 +386,13 @@ impl App {
                 if !self.matches(&list[index]) {
                     self.select(&list[index]);
                 }
-                if self.tab == Tab::Runs && (input.action || input.row != 0) {
+                if self.tab == Tab::Runs && input.row != 0 {
                     self.challenge_focus = Some(Instant::now() + std::time::Duration::from_secs(4));
                 } else if input.back
                     || input.step != 0
                     || input.accept
                     || input.inspect != [0, 0]
-                    || self.controls.device == super::input::Device::Mouse
+                    || (self.controls.device == super::input::Device::Mouse && self.actions.is_none() && ctx.input(|i| i.pointer.delta() != Vec2::ZERO))
                 {
                     self.challenge_focus = None;
                 }
@@ -488,6 +487,13 @@ impl App {
                                 "Recovery".to_string()
                             };
                             challenges::row_text(p, rect, r, star, chosen, label);
+                            if !self.report_only && (response.secondary_clicked() || chosen && input.menu) {
+                                if !chosen {
+                                    self.select(r);
+                                    pick = Some(r.clone());
+                                }
+                                self.open_record_menu(r, rect);
+                            }
                             if r.save.is_none() {
                                 self.run_badges(ui, &response, &r.challenges, chosen);
                             }
@@ -688,9 +694,6 @@ impl App {
     }
     pub(super) fn detail(&mut self, ui: &mut Ui, r: &Arc<Run>, input: &Input) {
         let saved = r.save.is_some();
-        let star = r.favorite(&self.settings);
-        let can_restore = self.ready && self.pending == 0;
-        let mut restore = input.action && saved && can_restore;
         let mut stamp = format!(
             "{}   /   {}",
             r.when.format("%d %b %Y   %H:%M"),
@@ -710,40 +713,10 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(title(outcome(r), if compact { 24. } else { 30. }));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let favorite = Button::new(
-                    RichText::new(if star { "★" } else { "☆" })
-                        .size(18.)
-                        .color(GOLD),
-                )
-                .min_size(vec2(34., 32.));
-                #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-                if !self.report_only && !saved && r.archived && buddy_plugin_api::share::available()
-                    && self.share_task.is_none()
-                {
-                    self.share_button(ui, r, input);
-                }
                 if !self.report_only && self.report_enabled && !saved && r.archived
                     && ui.small_button("↗").on_hover_text("Upload finished recording to Report Server").clicked()
                 {
                     self.report_request = Some(r.clone());
-                }
-                if !self.report_only && (ui
-                    .add(favorite)
-                    .on_hover_text(if self.src.all_devices {
-                        "Viewer favorite for All Devices"
-                    } else {
-                        "Favorite · protected from cleanup"
-                    })
-                    .clicked()
-                    || input.star)
-                {
-                    self.favorite(r);
-                }
-                if saved && self.src.can_restore() {
-                    restore |= ui
-                        .add_enabled(can_restore, Button::new("Restore").min_size(vec2(88., 32.)))
-                        .on_disabled_hover_text("Close Ravenswatch and use a single local profile")
-                        .clicked();
                 }
                 if !compact {
                     ui.add(Label::new(small(&stamp)).truncate());
@@ -755,9 +728,6 @@ impl App {
         }
         if saved && self.src.all_devices {
             ui.label(small("Read-only · Restore from the local library on the original device."));
-        }
-        if restore {
-            self.confirm = Some(r.clone());
         }
         ui.add_space(5.);
         let jump = !saved
@@ -1501,40 +1471,6 @@ impl App {
         ui.label(small("Open the Buddy app to manage connections."));
     }
 
-    fn modal(&mut self, ctx: &Context, input: &Input) {
-        let mut accept = false;
-        let mut cancel = input.back;
-        let device = self.controls.device;
-        let Some(r) = self.confirm.clone() else {
-            return;
-        };
-        Modal::new(Id::new("confirm")).frame(paper(ctx).inner_margin(26)).show(ctx, |ui| {
-            ui.set_width(430.);
-            ui.spacing_mut().item_spacing.y=10.;
-            ui.label(title("Restore this profile?", 26.));
-            let chapter=num(r.last(),"chapter").map(|n|format!("   ·   {}",chapter_label(n))).unwrap_or_default();
-            ui.label(format!("{}{chapter}   ·   {}", outcome(&r), r.when.format("%d %b %Y  %H:%M")));
-            ui.label(title("Your current profile will be backed up",19.).color(GOLD));
-            ui.label("Buddy verifies a recovery copy before switching profiles. If the backup fails, nothing changes.");
-            ui.label("You’ll play with the ranks and unlocks from this save. To switch back, restore Previous profile in Saved Games. Progress from the two profiles stays separate.");
-            ui.label(small("Keep the game closed until restoration completes."));
-            ui.add_space(6.);
-            let sheet=self.texture(ui,"",device.sheet());
-            let texture=self.textures.get(&sheet).map(|t|t.id());
-            let [back, ok] = commands::confirm_buttons(ui, device, texture);
-            cancel |= back;
-            accept = ok || input.accept;
-        });
-        if cancel {
-            self.confirm = None;
-        } else if accept {
-            let run = self.confirm.take().unwrap();
-            self.request(Request::Restore(
-                run.file.clone(),
-                run.save.clone().unwrap(),
-            ));
-        }
-    }
     pub(super) fn show(&mut self, ctx: &Context, switcher: Option<&mut dyn FnMut(&mut Ui)>) {
         #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
         self.poll_backup(ctx);
@@ -1543,27 +1479,28 @@ impl App {
             self.friends.tick(ctx, &self.records);
             self.network.refresh_presence(&mut self.friends, ctx);
         }
-        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-        let sharing = self.share_choice.is_some();
-        #[cfg(not(all(feature="buddy-plugin-ui",not(target_arch="wasm32"))))]
-        let sharing = false;
-        let blocked = !sharing && self.note.is_none() && self.confirm.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
+        let context_open = self.actions.is_some();
+        let blocked = !context_open && self.note.is_none() && ctx.memory(|m| m.top_modal_layer().is_some());
         let mut raw = if blocked {
             Input::default()
         } else {
             self.controls.read(ctx, self.tab == Tab::Options || self.planning())
         };
-        if self.confirm.is_some() {
+        if context_open {
             ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
         }
-        let modal = sharing || self.note.is_some() || self.confirm.is_some() || blocked;
+        let modal = context_open || self.note.is_some() || blocked;
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         if self.can_switch() && buddy_plugin_api::window_mode(ctx).is_some() && ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
             key: Key::Comma, pressed: true, repeat: false, modifiers, ..
         } if modifiers.command))){
             self.tab(Tab::Options);
         }
-        let help_button = self.header(ctx, switcher, &mut raw);
+        let help_button = if context_open {
+            self.header(ctx, switcher, &mut Input::default())
+        } else {
+            self.header(ctx, switcher, &mut raw)
+        };
         let visible = self.help.update(&help_button, &mut raw, modal);
         if raw.tab != 0 {
             ctx.memory_mut(|m| m.stop_text_input());
@@ -1666,16 +1603,11 @@ impl App {
                     });
                 }
             });
-        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-        if self.share_choice.is_some() {
-            self.share_menu(ctx, &raw, sharing);
-            return;
-        }
-        if self.note.is_some() {
+        if self.actions.is_some() {
+            self.action_menu(ctx, &raw, context_open);
+        } else if self.note.is_some() {
             self.note_editor(ctx,&raw);
-        } else if modal {
-            self.modal(ctx, &raw);
-        } else if visible && self.confirm.is_none() {
+        } else if visible {
             self.help_panel(ctx, &help_button);
         }
         // Host presentation replaces the local toast only after explicit negotiation.
