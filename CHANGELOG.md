@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Installer** — Check that an unverified game layout pauses live features while the game still launches and history and builds remain available.
+
 ## [0.8.0] - 2027-01-01
 
 Turn a favorite run into a build, adjust it with a controller and send it to the device you play on. During your next run, Buddy highlights picks that bring you closer to that hero’s target.

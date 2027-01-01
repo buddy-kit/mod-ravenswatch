@@ -43,7 +43,9 @@ esac
                               'test "$1" = "two words" && exit 37', 'test', 'two words', exe],
                              env=env, capture_output=True, timeout=10)
         assert run.returncode == 37, run.stderr
-        assert b'Unsupported Ravenswatch build' in run.stderr
+        assert b'Unverified Ravenswatch layout' in run.stderr, run.stderr
+        assert b'Live features paused' in run.stderr, run.stderr
+        assert b'History and builds remain available' in run.stderr, run.stderr
         assert (home / 'isolated/config/bridge-compatibility').read_bytes() == b'unsupported'
         assert not list(home.rglob('*.jsonl*'))
         assert exe.read_bytes() == b'unknown build'
