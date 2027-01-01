@@ -672,7 +672,7 @@ fn finished_run_keyboard_stages_only_the_chosen_attachment() -> anyhow::Result<(
 }
 
 #[test]
-fn build_editor_saves_activates_and_cancels_delete_on_handheld() -> anyhow::Result<()> {
+fn build_editor_saves_targets_only_a_gaming_device_and_cancels_delete_on_handheld() -> anyhow::Result<()> {
     use egui::Key::*;
     let home = tempfile::tempdir()?;
     let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
@@ -725,7 +725,8 @@ fn build_editor_saves_activates_and_cancels_delete_on_handheld() -> anyhow::Resu
     assert!(child.wait()?.success());
     let saved: serde_json::Value =
         serde_json::from_slice(&std::fs::read(home.path().join("config/builds-v1.json"))?)?;
-    assert_eq!(saved[0]["active"], true);
+    // The Mac opens All Devices. It must never silently set a local target.
+    assert_eq!(saved[0]["active"], !cfg!(target_os = "macos"));
     assert_eq!(saved[0]["goals"]["items"][0]["count"], 1);
     let starter = saved[0]["goals"]["talents"][0].as_str().unwrap();
     assert_eq!(saved[0]["slots"][starter], 1);

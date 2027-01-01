@@ -508,7 +508,7 @@ impl App {
         self.settings = Favorites::default();
         self.ready = false;
         self.selected = None;
-        if self.tab != Tab::Saves {
+        if self.tab != Tab::Saves && !self.planning() {
             self.tab = Tab::Runs;
         }
         self.starred = false;

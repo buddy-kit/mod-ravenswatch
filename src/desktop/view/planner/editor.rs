@@ -3,7 +3,7 @@ use super::*;
 const TIERS: [&str; 4] = ["Common", "Rare", "Epic", "Legendary"];
 const STAGES: [u8; 10] = [0, 1, 1, 1, 2, 1, 1, 1, 1, 3];
 const HEADINGS: [&str; 4] = ["Starting talent", "Talent", "Ultimate", "Ultimate upgrade"];
-const ACTIONS: [&str; 5] = ["Save build", "Rename", "Change hero", "Cancel", "Effects"];
+const ACTIONS: [&str; 6] = ["Save build", "Rename", "Change hero", "Cancel", "Effects", "Save & target"];
 const FIRST: usize = ACTIONS.len();
 const OBJECT: usize = FIRST + 10;
 
@@ -342,6 +342,28 @@ impl App {
                 4 => {
                     m.scenario = Default::default();
                     m.go(Page::Effects);
+                }
+                5 => {
+                    if self.src.peer.is_some() {
+                        if !m.destination.ready() {
+                            m.destination.update(&m.draft, false)?;
+                            return Ok(());
+                        }
+                        // An edited local target must remain intact when targeting another device.
+                        if m.draft.active && m.index.is_some_and(|i| m.saved[i] != m.draft) {
+                            m.index = None;
+                            m.draft.active = false;
+                        }
+                        m.commit(false)?;
+                        m.index = Some(m.index.unwrap_or(m.saved.len() - 1));
+                        m.go(Page::Detail);
+                        m.destination.update(&m.draft, false)?;
+                    } else if self.src.local && !cfg!(target_os = "macos") {
+                        m.draft.active = true;
+                        m.commit(false)?;
+                    } else {
+                        return Err("Choose a gaming device above first.".into());
+                    }
                 }
                 i => {
                     if i < OBJECT

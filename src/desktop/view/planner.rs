@@ -1,5 +1,6 @@
 use super::*;
 mod preview;
+mod destination;
 mod editor;
 mod effects;
 const LIBRARY_ACTIONS: &[&str] = &[
@@ -32,6 +33,7 @@ enum Page {
 }
 #[derive(Default)]
 pub(in crate::desktop) struct Planner {
+    destination: destination::Destination,
     page: Page,
     picker: editor::Picker,
     scenario: effects::Scenario,
@@ -179,7 +181,7 @@ impl Planner {
             self.go(Page::Library);
             return Err("Builds changed in another window. Library refreshed.".into());
         }
-        plans::save(&next)?;
+        plans::replace(&self.saved, &next)?;
         self.saved = next;
         self.go(Page::Library);
         if !delete {
@@ -329,6 +331,20 @@ impl App {
         if !m.ready {
             return Ok(());
         }
+        let local = self.src.local && !cfg!(target_os = "macos");
+        let peer = self.src.peer.clone(); let remote = peer.as_deref();
+        if matches!(page, Detail | Edit) {
+            if let Some(id) = remote {
+                let name = self.device_names.get(id).map(String::as_str).unwrap_or("Selected device");
+                m.destination.poll(ui, id, name, &m.draft.goals.hero);
+            } else if !local {
+                ui.label(small("Choose a gaming device above to set a target."));
+            } else {
+                ui.label(small("Target destination · This device"));
+            }
+        } else {
+            m.destination = Default::default();
+        }
         if page == Edit {
             return self.edit_slots(ui, input, m);
         }
@@ -342,7 +358,7 @@ impl App {
         }
         let hint = match page {
             Heroes if matches!(m.parents.last(), Some((Edit, _))) => "Changing hero clears talents and targeting. Magical objects stay.",
-            Library => "Targets guide the overlay on this device. Choose one per hero.",
+            Library => "Choose a gaming device above, then open a build to view its target.",
             Imports if m.loading.is_some() => "Reading chat and Downloads…",
             Imports if m.imports.is_empty() => {
                 "Import a card in Social or put a .buddybuild file in Downloads."
@@ -387,7 +403,11 @@ impl App {
         let fixed: &[&str] = match page {
             Library => LIBRARY_ACTIONS,
             Detail => &[
-                if m.draft.active {
+                if remote.is_some() && !m.destination.ready() {
+                    "Refresh target"
+                } else if !local && remote.is_none() {
+                    "Select device above"
+                } else if remote.is_some() && m.destination.active(&m.draft) || local && m.draft.active {
                     "Clear target"
                 } else {
                     "Set as target"
@@ -411,7 +431,7 @@ impl App {
                 format!(
                     "{}{}{} · {}",
                     if p.favorite { "★ " } else { "" },
-                    if p.active { "Target · " } else { "" },
+                    if local && p.active { "Target · " } else { "" },
                     p.goals.hero,
                     p.name
                 )
@@ -503,7 +523,11 @@ impl App {
                     ui.label(copy);
                     return;
                 };
-                self.plan_preview(ui, p);
+                let mut shown = p.clone();
+                if !local {
+                    shown.active = page == Detail && remote.is_some() && m.destination.active(p);
+                }
+                self.plan_preview(ui, &shown);
             });
         });
         let i = m.cursor;
@@ -554,6 +578,8 @@ impl App {
             }
             Runs | Imports => m.edit(preview.ok_or("No compatible build recorded")?),
             Detail => match i {
+                0 if remote.is_some() => m.destination.update(&m.draft, true)?,
+                0 if !local => m.message = "Select a gaming device first.".into(),
                 0 | 2 => {
                     if i == 0 {
                         m.draft.active ^= true

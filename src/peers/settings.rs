@@ -81,6 +81,11 @@ fn reply(peer: &str, data: &[u8]) -> Result<Vec<u8>> {
         );
         return Ok(serde_json::to_vec(&Device::local())?);
     }
+    if let Some(body) = data.strip_prefix(b"target-v1:") {
+        let allowed = !cfg!(target_os = "macos") && replica()?.settings_editors().contains(peer);
+        let path = crate::paths::current().map_err(|e| anyhow!("{e}"))?.config.join("builds-v1.json");
+        return targets::reply(&path, body, allowed);
+    }
     if data.starts_with(b"marks-v1:") {
         ensure!(
             replica()?.confirmed_pairs().contains(peer),
