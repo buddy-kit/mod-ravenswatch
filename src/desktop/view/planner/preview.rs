@@ -89,6 +89,7 @@ impl App {
         } else {
             *focus = None;
         }
+        let mortar = effects::mortar(&g.items);
         let mut index = 0;
         for (heading, hero, tiles) in [
             ("Talents", g.hero.as_str(), talents),
@@ -126,6 +127,9 @@ impl App {
                             };
                             if hero.is_empty() {
                                 self.object_tile(ui, r, tile.name, tint, tile.count);
+                                if mortar.is_some() && tile.tier == "Legendary" {
+                                    effects::crossed(ui, r);
+                                }
                             } else {
                                 let key = self.texture(ui, hero, tile.name);
                                 let painter = ui.painter();
@@ -177,6 +181,12 @@ impl App {
                                     || selected && ui.input(|s| s.pointer.hover_pos().is_none()))
                             {
                                 Tooltip::for_widget(&hit).show(|ui| {
+                                    if hero.is_empty()
+                                        && mortar.is_some()
+                                        && tile.tier == "Legendary"
+                                    {
+                                        ui.colored_label(RED, "Destroyed by the Mortar · inactive");
+                                    }
                                     super::super::build::planned_tooltip(
                                         ui, hero, tile.id, tile.tier, tile.count,
                                     )
@@ -191,7 +201,7 @@ impl App {
                 ui.add_space(5.);
             }
         }
-        if let Some(summary) = effects::mortar(&g.items) {
+        if let Some(summary) = mortar {
             ui.colored_label(GOLD, summary);
         }
     }

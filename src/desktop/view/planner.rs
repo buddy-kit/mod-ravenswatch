@@ -29,7 +29,6 @@ enum Page {
     Imports,
     Edit,
     Picker,
-    Effects,
     Rename,
     Delete,
 }
@@ -153,6 +152,9 @@ impl Planner {
         if page == Page::Rename {
             self.shift = false;
         }
+        if page == Page::Edit {
+            self.scenario = Default::default();
+        }
         self.page = page;
         self.cursor = 0;
         self.reveal = true;
@@ -225,6 +227,9 @@ impl Planner {
         ids
     }
     fn back(&mut self) -> bool {
+        if self.page == Page::Edit && self.scenario.focus.take().is_some() {
+            return false;
+        }
         if self.inspect.take().is_some() {
             return false;
         }
@@ -342,7 +347,6 @@ impl App {
                         Imports => "Imported builds & replays",
                         Edit => "Edit build",
                         Picker => m.picker.heading(),
-                        Effects => "Build effects",
                         Rename => "Name your build",
                         Delete => "Delete this build?",
                     },
@@ -381,10 +385,17 @@ impl App {
             m.destination = Default::default();
         }
         if page == Edit {
-            return self.edit_slots(ui, input, m);
-        }
-        if page == Effects {
-            effects::show(ui, input, m);
+            let width = ui.available_width();
+            let [mut left, mut right] = gallery::panes(
+                ui,
+                width - (width * 0.34).clamp(314., 520.).min(width * 0.43),
+            );
+            let idle = Input::default();
+            let focused = m.scenario.focus.is_some();
+            self.edit_slots(&mut left, if focused { &idle } else { input }, m)?;
+            if m.page == Edit {
+                self.effect_cards(&mut right, if focused { input } else { &idle }, m);
+            }
             return Ok(());
         }
         if page == Picker {
@@ -650,7 +661,7 @@ impl App {
                     m.back();
                 }
             }
-            Edit | Picker | Effects => unreachable!(),
+            Edit | Picker => unreachable!(),
             Rename => {}
         }
         Ok(())

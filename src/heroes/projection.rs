@@ -32,6 +32,21 @@ static RULES: LazyLock<BTreeMap<String, BTreeMap<String, Rule>>> = LazyLock::new
     serde_json::from_str(include_str!("../../data/projections.json")).expect("talent projections")
 });
 
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(crate) fn planned_bonus(hero: &str, talent: &str, tier: usize) -> Option<(&'static [String], &'static str, f64)> {
+    let rule = RULES.get(hero)?.get(talent)?;
+    if rule.condition.is_some() {
+        return None;
+    }
+    let label = match rule.kind {
+        Kind::Bonus => "Damage",
+        Kind::Crit => "Crit",
+        Kind::Speed => "Speed",
+        _ => return None,
+    };
+    Some((&rule.sources, label, *rule.values.as_ref()?.get(tier)?))
+}
+
 fn crit_gain(row: &Row, source: &str, points: f64) -> Option<f64> {
     let slot = match source {
         "Attack" => "basic",
