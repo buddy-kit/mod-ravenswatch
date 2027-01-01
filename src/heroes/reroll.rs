@@ -17,11 +17,11 @@ pub(super) fn late(
     let check_free = crate::modifiers::Modifiers::read(row).rain
         && n("roll_index") == Some(1)
         && row.get("selection_kind").and_then(|v| v.as_str()) == Some("talent")
-        && !row.contains_key("candidates_cached")
         && !row.contains_key("roll_stars_before");
     // Use the pending slot even if several levels are queued. Level 10
     // upgrades, starting talents and Ultimates have different pools.
     if !(6..=8).contains(&count)
+        || row.contains_key("candidates_cached")
         || n("level")? <= count
         || (!check_free && stars < 9 - count)
         || row.get("talent_stage")?.as_str()? != "level_up"
@@ -96,7 +96,7 @@ pub(super) fn late(
     Some(Advice {
         kind: AdviceKind::Reroll,
         pair: None,
-        title: format!("Reroll · Or keep {best}"),
+        title: format!("Check reroll cost · Or keep {best}"),
         detail: format!(
             "{better} stronger talents unlocked · {stars} {} left",
             if stars == 1 { "Star" } else { "Stars" }
@@ -154,10 +154,22 @@ mod tests {
     }
 
     #[test]
+    fn legacy_price_probes_never_authorize_spending() {
+        let mut row = juliet();
+        for cost in [0, 1, 2] {
+            row["roll_cost_probe"] = json!(cost);
+            let advice = action(&row).unwrap();
+            assert_eq!(advice.title, "Check reroll cost · Or keep Longshot");
+        }
+        row["candidates_cached"] = json!(true);
+        assert!(action(&row).is_none());
+    }
+
+    #[test]
     fn keeps_an_offered_fallback_and_rechecks_after_reroll() {
         let mut row = juliet();
         let advice = action(&row).unwrap();
-        assert_eq!(advice.title, "Reroll · Or keep Longshot");
+        assert_eq!(advice.title, "Check reroll cost · Or keep Longshot");
         assert!(advice.detail.starts_with("2 stronger"));
         row["offer_1"] = json!("PassiveMoreAmmo");
         assert!(action(&row).is_none());

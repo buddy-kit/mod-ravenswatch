@@ -962,7 +962,7 @@ pub fn single(row: &Row, id: &str) -> Option<(&'static str, String)> {
     let action = if pick.score >= 50 {
         "Take"
     } else if build.stars.is_some_and(|stars| stars > 0) {
-        "Consider a reroll"
+        "Check reroll cost"
     } else if item.rarity == "Cursed" {
         "Skip"
     } else {
