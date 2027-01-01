@@ -133,6 +133,9 @@ impl Planner {
         match plans::load() {
             Ok(v) => {
                 self.saved = v;
+                if !self.saved.is_empty() {
+                    self.cursor = LIBRARY_ACTIONS.len();
+                }
                 self.ready = true
             }
             Err(e) => self.message = format!("Cannot open builds: {e}"),
@@ -148,6 +151,16 @@ impl Planner {
         self.cursor = 0;
         self.reveal = true;
         self.message.clear()
+    }
+    fn create(&mut self, hero: &str) {
+        self.edit(Plan {
+            name: format!("{hero} {}", self.saved.len() + 1),
+            goals: plans::Goals {
+                hero: hero.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
     }
     fn edit(&mut self, p: Plan) {
         self.index = None;
@@ -558,6 +571,15 @@ impl App {
                         };
                         ui.label(title(heading, 23.).color(GOLD));
                         ui.label(copy);
+                        if page == Library && i == 0 {
+                            ui.add_space(12.);
+                            let heroes: Vec<String> =
+                                heroes::plan_catalog().map(|(h, _)| h.into()).collect();
+                            let mut gallery = Planner::default();
+                            if self.hero_gallery(ui, &mut gallery, &Input::default(), &heroes) {
+                                m.create(&heroes[gallery.cursor]);
+                            }
+                        }
                         return;
                     };
                     let mut shown = p.clone();
@@ -606,14 +628,7 @@ impl App {
                     }
                     return Ok(());
                 }
-                m.edit(Plan {
-                    name: format!("{hero} {}", m.saved.len() + 1),
-                    goals: plans::Goals {
-                        hero: hero.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                })
+                m.create(hero)
             }
             Runs | Imports => m.edit(preview.ok_or("No compatible build recorded")?),
             Detail => match i {

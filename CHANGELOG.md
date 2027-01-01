@@ -61,6 +61,8 @@ The current release candidate is 0.8.0-rc4.
 
 ### Fixed
 
+- **Desktop** — Keep picker shortcuts readable, preview pending choices in their slots and open Builds on the first saved plan or the hero gallery.
+
 - **In-game** — Withhold price estimates when the current price multiplier is missing, invalid or changes during sampling. Keep the remaining observed modifiers available.
 
 - **Desktop** — Keep map trails and revivals attached to the same teammate when party rows reorder. Skip ambiguous or replaced seats and include the fourth seat.

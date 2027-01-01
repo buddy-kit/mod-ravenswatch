@@ -594,13 +594,22 @@ impl App {
                 0
             };
             for slot in first..first + 10 {
-                let (id, tier, count) = if slot < 10 {
+                let (id, tier, count) = if slot == picker.slot {
+                    let id = picker.options[i].as_str();
+                    if picker.pending == 0 {
+                        ("", "", 1)
+                    } else if hero.is_empty() {
+                        (id, rarity(id), picker.pending)
+                    } else if slot == 4 {
+                        (id, "Ultimate", 1)
+                    } else {
+                        (id, TIERS[picker.pending as usize - 1], 1)
+                    }
+                } else if slot < 10 {
                     let id = slots[slot].as_str();
                     (id, draft.tiers.get(id).map_or("", String::as_str), 1)
                 } else if let Some(item) = draft.goals.items.get(slot - 10) {
                     (item.id.as_str(), rarity(&item.id), item.count)
-                } else if slot == picker.slot {
-                    ("", "", 1)
                 } else {
                     break;
                 };
@@ -616,11 +625,11 @@ impl App {
                     ("Downgrade", "Upgrade")
                 };
                 let less = ui
-                    .add_sized([135., 36.], choice(&format!("− {lower} · {down}"), false))
+                    .add_sized([190., 36.], choice(&format!("− {lower} · {down}"), false))
                     .clicked()
                     || input.action;
                 let more = ui
-                    .add_sized([135., 36.], choice(&format!("+ {higher} · {up}"), false))
+                    .add_sized([190., 36.], choice(&format!("+ {higher} · {up}"), false))
                     .clicked()
                     || input.star;
                 picker.adjust(i, i32::from(more) - i32::from(less));
@@ -637,7 +646,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             select |= ui
                 .add_sized(
-                    [115., 36.],
+                    [165., 36.],
                     choice(
                         &format!(
                             "{} · {ok}",
@@ -652,7 +661,7 @@ impl App {
                 )
                 .clicked();
             cancel = ui
-                .add_sized([100., 36.], choice(&format!("Cancel · {back}"), false))
+                .add_sized([155., 36.], choice(&format!("Cancel · {back}"), false))
                 .clicked();
         });
         let display = hovered.unwrap_or(i);
