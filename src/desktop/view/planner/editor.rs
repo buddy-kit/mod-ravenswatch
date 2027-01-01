@@ -599,10 +599,7 @@ impl App {
         if select || remove {
             match m.cursor {
                 0 => m.commit(false)?,
-                1 => {
-                    m.original = m.draft.name.clone();
-                    m.go(Page::Rename)
-                }
+                1 => m.go(Page::Rename),
                 2 => m.go(Page::Heroes),
                 3 => {
                     m.back();

@@ -1,52 +1,9 @@
 use super::*;
 use crate::desktop::input::Device;
-use eframe::egui::text::{CCursor, CCursorRange};
-
-const ROWS: [&str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm-._"];
-const ACTIONS: [&str; 5] = ["Shift", "Space", "Erase", "Clear", "Done"];
-
-fn replace(name: &mut String, selection: CCursorRange, key: &str) -> CCursorRange {
-    let len = name.chars().count();
-    let mut start = selection
-        .primary
-        .index
-        .min(selection.secondary.index)
-        .min(len);
-    let end = selection
-        .primary
-        .index
-        .max(selection.secondary.index)
-        .min(len);
-    let value = match key {
-        "Clear" => {
-            name.clear();
-            return CCursorRange::one(CCursor::new(0));
-        }
-        "Erase" => {
-            if start == end {
-                start = start.saturating_sub(1);
-            }
-            ""
-        }
-        "Space" => " ",
-        _ => key,
-    };
-    if len - (end - start) + value.chars().count() > 80 {
-        return selection;
-    }
-    let byte = |index| {
-        name.char_indices()
-            .nth(index)
-            .map_or(name.len(), |(i, _)| i)
-    };
-    name.replace_range(byte(start)..byte(end), value);
-    CCursorRange::one(CCursor::new(start + value.chars().count()))
-}
+use buddy_widgets::keyboard::Pad;
 
 impl Planner {
     pub(super) fn keyboard(&mut self, ui: &mut Ui, input: &Input, device: Device) {
-        let first = std::mem::take(&mut self.reveal);
-        let pad = device.pad();
         let [ok, back, erase, shift] = device.labels();
         let width = ui.available_width().min(860.);
         ui.add_space(((ui.available_height() - 425.) * 0.25).max(0.));
@@ -57,26 +14,15 @@ impl Planner {
                 .max_rect(area)
                 .layout(Layout::top_down(Align::Min)),
         );
-        if first {
-            self.cursor = 10;
-        }
-        let mut field = TextEdit::singleline(&mut self.draft.name)
-            .id_salt("build name")
-            .char_limit(80)
-            .hint_text("Build name")
-            .font(FontId::proportional(22.))
-            .desired_width(f32::INFINITY)
-            .show(ui);
-        if first {
-            field.response.request_focus();
-            field.state.cursor.set_char_range(Some(CCursorRange::two(
-                CCursor::new(0),
-                CCursor::new(self.draft.name.chars().count()),
-            )));
-            field.state.clone().store(ui.ctx(), field.response.id);
-        }
+        let pad = device.pad().then_some(Pad {
+            horizontal: input.step,
+            vertical: input.row,
+            select: input.accept,
+            erase: input.action,
+            shift: input.star,
+        });
         ui.horizontal(|ui| {
-            ui.label(small(if pad {
+            ui.label(small(if pad.is_some() {
                 format!("{ok} · Type    {erase} · Erase    {shift} · Shift    {back} · Cancel")
             } else {
                 "Type or tap a key    Enter · Done    Esc · Cancel".into()
@@ -85,117 +31,32 @@ impl Planner {
                 ui.label(small(format!("{} / 80", self.draft.name.chars().count())));
             });
         });
-        let row = self.cursor / 10;
-        let col = self.cursor % 10;
-        let next = (row as i32 + input.row).rem_euclid(5) as usize;
-        let col = match (row == 4, next == 4) {
-            (false, true) => col / 2,
-            (true, false) => col * 2,
-            _ => col,
-        };
-        self.cursor = next * 10
-            + (col as i32 + input.step).rem_euclid(if next == 4 { 5 } else { 10 }) as usize;
-        let mut key = None;
-        let height =
-            ((ui.available_height() - 5. * ui.spacing().item_spacing.y) / 5.).clamp(28., 60.);
-        for r in 0..5 {
-            let n = if r == 4 { 5 } else { 10 };
-            let w =
-                (ui.available_width() - (n - 1) as f32 * ui.spacing().item_spacing.x) / n as f32;
-            ui.horizontal(|ui| {
-                for c in 0..n {
-                    let label = if r == 4 {
-                        ACTIONS[c].to_string()
-                    } else {
-                        let ch = ROWS[r].as_bytes()[c] as char;
-                        if self.shift {
-                            ch.to_ascii_uppercase()
-                        } else {
-                            ch
-                        }
-                        .to_string()
-                    };
-                    let index = r * 10 + c;
-                    let selected = index == self.cursor;
-                    let mut button = choice(&label, selected && pad);
-                    if (!selected || !pad) && (label == "Done" || label == "Shift" && self.shift) {
-                        button = button.stroke(Stroke::new(1_f32, GOLD));
-                    }
-                    if ui.add_sized([w, height], button).clicked()
-                        || (selected && pad && input.accept)
-                    {
-                        key = Some(label);
-                        self.cursor = index;
-                    }
-                }
-            });
-        }
-        if pad && input.action {
-            key = Some("Erase".into());
-        }
-        if pad && input.star {
-            key = Some("Shift".into());
-        }
-        if !first && !pad && ui.input(|i| i.key_pressed(Key::Enter)) {
-            key = Some("Done".into());
-        }
-        let Some(key) = key else { return };
-        if key == "Done" {
+        ui.visuals_mut().hyperlink_color = GOLD;
+        ui.visuals_mut().selection.bg_fill = Color32::from_rgb(79, 54, 39);
+        if self
+            .keyboard
+            .show(ui, &mut self.draft.name, "Build name", 80, "Done", pad)
+        {
             if self.draft.name.trim().is_empty() || self.draft.name.chars().any(char::is_control) {
                 self.message = "Enter a build name.".into();
-                field.response.request_focus();
             } else {
-                field.response.surrender_focus();
                 self.original = self.draft.name.clone();
                 self.back();
             }
-            return;
+        } else if !self.draft.name.trim().is_empty() {
+            self.message.clear();
         }
-        self.message.clear();
-        if key == "Shift" {
-            self.shift = !self.shift;
-        } else {
-            let range = field.state.cursor.char_range().unwrap_or_else(|| {
-                CCursorRange::one(CCursor::new(self.draft.name.chars().count()))
-            });
-            let cursor = replace(&mut self.draft.name, range, &key);
-            field.state.cursor.set_char_range(Some(cursor));
-            if key.len() == 1 {
-                self.shift = false;
-            }
-        }
-        field.state.store(ui.ctx(), field.response.id);
-        field.response.request_focus();
-        ui.ctx().request_repaint();
     }
 }
 
 #[test]
-fn edits_use_character_positions_and_allow_replacement_at_the_limit() {
-    let mut name = "Éclair 🐉".to_string();
-    let range = replace(&mut name, CCursorRange::one(CCursor::new(8)), "Erase");
-    assert_eq!(name, "Éclair ");
-    replace(&mut name, range, "Z");
-    assert_eq!(name, "Éclair Z");
-    name = "a".repeat(80);
-    replace(&mut name, CCursorRange::one(CCursor::new(80)), "x");
-    assert_eq!(name.chars().count(), 80);
-    replace(
-        &mut name,
-        CCursorRange::two(CCursor::new(80), CCursor::new(0)),
-        "Q",
-    );
-    assert_eq!(name, "Q");
-}
-
-#[test]
-fn pad_can_replace_correct_and_finish_without_a_physical_keyboard() {
+fn pad_appends_corrects_and_preserves_the_last_accepted_name() {
     for size in [vec2(720., 310.), vec2(1280., 660.)] {
         let ctx = Context::default();
         let mut m = Planner::default();
         m.page = Page::Edit;
-        m.original = "Old name".into();
-        m.draft.name = m.original.clone();
+        m.cursor = 1;
+        m.draft.name = "Beowulf · ".into();
         m.go(Page::Rename);
         let frame = |m: &mut Planner, mut input: Input| {
             ctx.run(
@@ -209,7 +70,14 @@ fn pad_can_replace_correct_and_finish_without_a_physical_keyboard() {
                 },
             )
         };
-        let output = frame(&mut m, Input::default());
+        let output = frame(
+            &mut m,
+            Input {
+                accept: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(m.draft.name, "Beowulf · ");
         assert!(output.shapes.iter().any(|s|matches!(&s.shape,Shape::Text(t) if t.galley.text()=="Done" && s.clip_rect.contains(t.pos+t.galley.size()))));
         let accept = || Input {
             accept: true,
@@ -223,9 +91,9 @@ fn pad_can_replace_correct_and_finish_without_a_physical_keyboard() {
             },
         );
         let _ = frame(&mut m, accept());
-        assert_eq!(m.draft.name, "Q");
+        assert_eq!(m.draft.name, "Beowulf · Q");
         let _ = frame(&mut m, accept());
-        assert_eq!(m.draft.name, "Qq");
+        assert_eq!(m.draft.name, "Beowulf · Qq");
         let _ = frame(
             &mut m,
             Input {
@@ -233,7 +101,7 @@ fn pad_can_replace_correct_and_finish_without_a_physical_keyboard() {
                 ..Default::default()
             },
         );
-        assert_eq!(m.draft.name, "Q");
+        assert_eq!(m.draft.name, "Beowulf · Q");
         for (row, step) in [(-1, 0), (-1, 0), (0, -1)] {
             let _ = frame(
                 &mut m,
@@ -246,17 +114,20 @@ fn pad_can_replace_correct_and_finish_without_a_physical_keyboard() {
         }
         let _ = frame(&mut m, accept());
         assert_eq!(m.page, Page::Edit);
-        assert_eq!(m.draft.name, "Q");
+        assert_eq!(m.cursor, 1);
+        assert_eq!(m.draft.name, "Beowulf · Q");
         m.go(Page::Rename);
         let _ = frame(&mut m, Input::default());
         let _ = frame(&mut m, accept());
+        assert_eq!(m.draft.name, "Beowulf · Qq");
         m.back();
-        assert_eq!(m.draft.name, "Q");
+        assert_eq!((m.page, m.cursor), (Page::Edit, 1));
+        assert_eq!(m.draft.name, "Beowulf · Q");
     }
 }
 
 #[test]
-fn pointer_and_typed_text_share_the_selection() {
+fn pointer_and_typed_text_append_to_the_same_draft() {
     let ctx = Context::default();
     let mut m = Planner::default();
     m.page = Page::Edit;
@@ -298,9 +169,9 @@ fn pointer_and_typed_text_share_the_selection() {
             ],
         );
     }
-    assert_eq!(m.draft.name, "a");
+    assert_eq!(m.draft.name, "Auto namea");
     let _ = frame(&mut m, vec![Event::Text("bc".into())]);
-    assert_eq!(m.draft.name, "abc");
+    assert_eq!(m.draft.name, "Auto nameabc");
     let _ = frame(
         &mut m,
         vec![Event::Key {
@@ -312,5 +183,61 @@ fn pointer_and_typed_text_share_the_selection() {
         }],
     );
     assert_eq!(m.page, Page::Edit);
-    assert_eq!(m.draft.name, "abc");
+    assert_eq!(m.draft.name, "Auto nameabc");
+}
+
+#[test]
+fn pad_can_edit_in_place_and_recover_from_a_blank_name() {
+    let ctx = Context::default();
+    let mut m = Planner {
+        page: Page::Edit,
+        ..Default::default()
+    };
+    m.draft.name = "Beowulf II".into();
+    m.go(Page::Rename);
+    let frame = |m: &mut Planner, row, step, accept| {
+        let mut input = Input {
+            row,
+            step,
+            accept,
+            ..Default::default()
+        };
+        let _ = ctx.run(Default::default(), |ctx| {
+            CentralPanel::default().show(ctx, |ui| m.keyboard(ui, &input, Device::Xbox));
+            input = Input::default();
+        });
+    };
+    let choose = |m: &mut Planner| frame(m, 0, 0, true);
+    frame(&mut m, 0, 0, false);
+    // Wrap up from Q to the command row and move the caret before the suffix.
+    frame(&mut m, -1, 0, false);
+    frame(&mut m, -1, 0, false);
+    for _ in 0..2 {
+        frame(&mut m, 0, 1, false);
+    }
+    for _ in 0..3 {
+        choose(&mut m);
+    }
+    frame(&mut m, 0, -1, false);
+    choose(&mut m); // Space
+    for _ in 0..3 {
+        frame(&mut m, 0, 1, false);
+    }
+    choose(&mut m); // Middle dot
+    assert_eq!(m.draft.name, "Beowulf · II");
+    for _ in 0..2 {
+        frame(&mut m, 0, 1, false);
+    }
+    choose(&mut m); // Clear
+    frame(&mut m, 0, 1, false);
+    choose(&mut m); // Done
+    assert!(m.draft.name.is_empty());
+    assert_eq!(m.page, Page::Rename);
+    assert!(!m.message.is_empty());
+    frame(&mut m, 1, 0, false);
+    choose(&mut m);
+    assert_eq!(m.draft.name, "0");
+    assert!(m.message.is_empty());
+    m.back();
+    assert_eq!(m.draft.name, "Beowulf II");
 }
