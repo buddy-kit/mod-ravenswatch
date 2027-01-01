@@ -3,6 +3,7 @@ mod destination;
 mod editor;
 mod effects;
 mod gallery;
+mod keyboard;
 mod preview;
 const LIBRARY_ACTIONS: &[&str] = &[
     "+ Create build",
@@ -47,7 +48,7 @@ pub(in crate::desktop) struct Planner {
     loading: Option<std::thread::JoinHandle<(Vec<(String, Plan)>, usize)>>,
     message: String,
     original: String,
-    letter: usize,
+    shift: bool,
     ready: bool,
     reveal: bool,
 }
@@ -146,6 +147,9 @@ impl Planner {
             self.parents.clear();
         } else {
             self.parents.push((self.page, self.cursor));
+        }
+        if page == Page::Rename {
+            self.shift = false;
         }
         self.page = page;
         self.cursor = 0;
@@ -262,7 +266,6 @@ fn objects() -> Vec<&'static str> {
     list.sort_by_key(|id| items::name(id));
     list
 }
-const LETTERS: &[u8] = b" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-";
 fn choice(label: &str, focus: bool) -> Button<'static> {
     let color = if focus { GOLD } else { PAPER };
     Button::new(RichText::new(label).size(16.).color(color))
@@ -397,38 +400,14 @@ impl App {
             Delete => {
                 "Only this local plan will be removed. Your runs and original files stay intact."
             }
-            Rename => {
-                "Type a name or use Up / Down for letters, Right to append and Left to erase."
-            }
+            Rename => "",
             _ => "An active target replaces the previous target for this hero.",
         };
         if !hint.is_empty() {
             ui.label(small(hint));
         }
         if page == Rename {
-            ui.add(TextEdit::singleline(&mut m.draft.name).char_limit(80));
-            m.letter = (m.letter as i32 + input.row).rem_euclid(LETTERS.len() as i32) as usize;
-            ui.horizontal(|ui| {
-                if ui.button("Erase").clicked() || input.step < 0 {
-                    m.draft.name.pop();
-                }
-                if (ui
-                    .button(format!("Append  [ {} ]", LETTERS[m.letter] as char))
-                    .clicked()
-                    || input.step > 0)
-                    && m.draft.name.chars().count() < 80
-                {
-                    m.draft.name.push(LETTERS[m.letter] as char)
-                }
-                if (ui.button("Done").clicked()
-                    || input.accept
-                    || ui.input(|i| i.key_pressed(Key::Enter)))
-                    && !m.draft.name.trim().is_empty()
-                {
-                    m.original = m.draft.name.clone();
-                    m.back();
-                }
-            });
+            m.keyboard(ui, input, self.controls.device);
             return Ok(());
         }
         let fixed: &[&str] = match page {

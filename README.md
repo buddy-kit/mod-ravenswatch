@@ -131,6 +131,8 @@ Use the bumpers or Tab to open **Builds**. Create a plan, extract the final buil
 
 Select a portrait to start a new build, or open a saved build in the left column. Review the hero, talent rarities and magical object stacks before editing. Previously saved plans remain available offline. Targets use talent names and object counts.
 
+In **Rename**, use the on-screen keyboard or type directly. The first key replaces the selected name. The left face button erases and the top face button toggles Shift. Choose **Done** to keep the draft name or **Back** to cancel.
+
 Use the D-pad or left stick to browse. Confirm a talent slot or the diamond **+** to open its picker. Use the left and top face buttons (keyboard **R** and **F**) to decrease or increase rarity or quantity. Click an icon to preview it in the draft. Confirm applies the change. Back closes the picker without applying it. Changing the Ultimate in slot 5 clears its upgrade in slot 10. **Effects** previews object bonuses using temporary assumptions. Dragon Hide counts only rated talents. For Holy Grail, enter the base heal observed at your chosen level to estimate healing with provider-side Mermaid Tears before rounding.
 
 Choose a gaming device in the top selector. Use **Save & target** in the editor or **Set as target** in a saved build. Check the destination and confirmation before starting the game. A paired device needs a compatible Buddy plugin, networking and permission to edit settings. If confirmation fails, refresh the target before retrying. All Devices has no single destination. Selecting a remote device never falls back to local targeting.
