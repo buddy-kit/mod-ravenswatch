@@ -3,8 +3,11 @@ use crate::{Result, bridge::preferences::Preferences};
 
 fn notice(marker: &[u8]) -> Option<&'static str> {
     match marker {
+        b"layout_only" => Some(
+            "Game resources changed. Recording and HUD stats available. Advice and automatic backups paused until verified.",
+        ),
         b"unsupported" => Some(
-            "Last launch · Unsupported game build. Overlay, recording and automatic backups paused. Update Buddy and relaunch Ravenswatch.",
+            "Unknown game layout. History and builds available. Live features and automatic backups paused. Update Buddy and relaunch.",
         ),
         b"unreadable" => Some(
             "Last launch · Could not verify Ravenswatch.exe. Check the game folder and relaunch Ravenswatch.",

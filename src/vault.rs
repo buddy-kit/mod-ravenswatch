@@ -171,7 +171,7 @@ impl Watcher {
         // The on-disk checkpoint represents a single hero. A co-op run must
         // neither consume a pending solo restore nor become its continuation.
         self.multiplayer = crate::coach::party(row);
-        if self.multiplayer {
+        if self.multiplayer || crate::coach::limited(row) {
             self.recording = None;
             self.last = None;
             return Ok(String::new());
@@ -245,6 +245,11 @@ impl Watcher {
     }
 
     pub fn observe(&mut self, row: &Row) {
+        if crate::coach::limited(row) {
+            self.last = None;
+            self.pending = None;
+            return;
+        }
         if let Some(status) = row.get("buddy_status") {
             if status == "ready" {
                 if let Some(mut last) = self.last.take()
@@ -641,6 +646,20 @@ mod tests {
                 .unwrap();
         }
         (state, path)
+    }
+
+    #[test]
+    fn limited_capture_preserves_solo_restore_and_never_queues_a_backup() {
+        let tmp = crate::library::tests::Temp::new();
+        let mut w = Watcher::new(&tmp.0.join("state"));
+        let marker = tmp.0.join("restored-save");
+        std::fs::write(&marker, "keep").unwrap();
+        let mut row = serde_json::json!({"level":1,"hero_count":1,"coverage":"layout_only","backup_enabled":true})
+            .as_object().unwrap().clone();
+        assert_eq!(w.begin(&tmp.0, "limited", &mut row).unwrap(), "");
+        w.observe(&row);
+        assert!(w.last.is_none());
+        assert_eq!(std::fs::read_to_string(marker).unwrap(), "keep");
     }
 
     #[test]

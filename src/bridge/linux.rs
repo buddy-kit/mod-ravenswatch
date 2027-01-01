@@ -46,7 +46,7 @@ fn range(s: &str) -> Option<Region> {
 }
 
 impl Game {
-    pub fn open(exe: &Path) -> io::Result<Option<Self>> {
+    pub fn open(exe: &Path, support: super::compatibility::Support) -> io::Result<Option<Self>> {
         let exe = exe.canonicalize()?;
         let meta = exe.metadata()?;
         let mut children = vec![];
@@ -84,7 +84,11 @@ impl Game {
             }) else {
                 continue;
             };
-            super::compatibility::require_supported(&exe)?;
+            if super::compatibility::require_supported(&exe)? != support {
+                return Err(io::Error::other(
+                    "Game changed since launch. Restart Ravenswatch.",
+                ));
+            }
             let game = Self {
                 memory: File::open(dir.join("mem"))?,
                 maps,

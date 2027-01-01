@@ -40,7 +40,7 @@ Bridge supports Ravenswatch **1.06.02.03.27532**. Bridge checks the executable h
 
 ### When Ravenswatch updates
 
-Keep the Steam launch command unchanged. If Buddy cannot verify the game build, Steam can still start Ravenswatch. The overlay, recording and automatic backups pause. Check **Settings** on the gaming device for game compatibility. Install a compatible Buddy update in the same location and launch the game normally. Buddy checks again each launch. Existing runs and backups stay available.
+Keep the Steam launch command unchanged. If only Windows resources, timestamp or checksum change and the rest of the executable still matches exactly, Buddy keeps recording and showing HUD stats. Advice and automatic backups pause. If Buddy cannot verify the native layout, Steam can still start Ravenswatch. The overlay, recording and automatic backups pause. Check **Settings** on the gaming device for game compatibility. Install a compatible Buddy update in the same location and launch the game normally. Buddy checks again each launch. Existing runs and backups stay available.
 
 ## Install on SteamOS
 
