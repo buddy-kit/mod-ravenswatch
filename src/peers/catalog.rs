@@ -60,6 +60,12 @@ pub(crate) fn local(root: &Path) -> String {
         .unwrap_or_else(default_name)
 }
 
+pub(crate) fn key(profile: &Path) -> Option<String> {
+    let dir = profile.parent()?.file_name()?.to_str()?;
+    let name = profile.file_name()?.to_str()?;
+    Some(blake3::hash(format!("{dir}/{name}").as_bytes()).to_hex().to_string())
+}
+
 pub(super) fn export(originals: &Path) -> Result<Vec<u8>> {
     let library = originals
         .parent()
@@ -97,16 +103,7 @@ pub(super) fn export(originals: &Path) -> Result<Vec<u8>> {
                 };
                 row.retain(|k, _| FIELDS.contains(&k.as_str()));
                 let id = d.file_name();
-                let key = blake3::hash(
-                    format!(
-                        "{}/{}",
-                        id.to_string_lossy(),
-                        p.file_name().to_string_lossy()
-                    )
-                    .as_bytes(),
-                )
-                .to_hex()
-                .to_string();
+                let Some(key) = key(&p.path()) else { continue };
                 catalog.saves.push(Card {
                     key,
                     when: p.metadata()?.modified()?.into(),

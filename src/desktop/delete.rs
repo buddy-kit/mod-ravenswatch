@@ -2,13 +2,85 @@ use super::{
     review::{Index, Run},
     source::Source,
 };
-pub(super) fn entry(src: &Source, run: &Run, index: &mut Index) -> crate::Result<()> {
-    use crate::{library::continuity, vault};
-    use std::fs;
-    if !src.local || src.all_devices || src.peer.is_some() {
-        return Err("Delete on the original device.".into());
+use crate::{Result, library::continuity, vault};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+mod remote;
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(crate) use remote::reply;
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Owner<'a> {
+    Local,
+    #[cfg_attr(
+        not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))),
+        allow(dead_code)
+    )]
+    Paired(&'a str),
+}
+
+pub(super) fn owner<'a>(src: &Source, run: &'a Run) -> Option<Owner<'a>> {
+    if run.parts.is_empty() || (run.save.is_none() && !run.archived) {
+        return None;
     }
-    let current = index.scan(&src.root)?;
+    if !src.all_devices {
+        return (src.local && src.peer.is_none()).then_some(Owner::Local);
+    }
+    if src.peer.is_none()
+        && run.file.starts_with(src.root.join("library"))
+        && run
+            .parts
+            .iter()
+            .all(|id| id.starts_with("recordings/") || id.starts_with("checkpoints/"))
+    {
+        return Some(Owner::Local);
+    }
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    {
+        let (id, _) = run.id.strip_prefix("remote/")?.split_once('/')?;
+        let prefix = format!("remote/{id}/recordings/");
+        if id.len() == 64
+            && id.bytes().all(|b| b.is_ascii_hexdigit())
+            && src.peer.as_deref().is_none_or(|peer| peer == id)
+            && run.file.parent()? == src.root.join("paired").join(id).join("recordings")
+            && run.parts.iter().all(|part| part.starts_with(&prefix))
+            && (run.save.is_none() || run.file.ends_with("catalog.bin"))
+        {
+            return Some(Owner::Paired(id));
+        }
+    }
+    None
+}
+
+pub(super) fn entry(src: &Source, run: &Run, index: &mut Index) -> Result<()> {
+    let owner = owner(src, run).ok_or("Select a finished run or backup on one device.")?;
+    verify(&src.root, run, index)?;
+    match owner {
+        Owner::Local if src.all_devices => {
+            // Recheck the owner's grouping without merged aliases or imported copies.
+            let mut local = run.clone();
+            for part in &mut local.parts {
+                *part = part.rsplit('/').next().unwrap().to_owned();
+            }
+            let root = src.root.join("library");
+            let mut index = Index::new(false);
+            verify(&root, &local, &mut index)?;
+            remove(&root, &local, &index)
+        }
+        Owner::Local => remove(&src.root, run, index),
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        Owner::Paired(id) => remote::send(src, id, run, index),
+        #[cfg(not(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
+        Owner::Paired(_) => Err("Paired library unavailable.".into()),
+    }
+}
+
+fn verify(root: &Path, run: &Run, index: &mut Index) -> Result<()> {
+    let current = index.scan(root)?;
     let mut matching = current
         .iter()
         .filter(|r| r.parts.iter().any(|id| run.parts.contains(id)));
@@ -20,11 +92,19 @@ pub(super) fn entry(src: &Source, run: &Run, index: &mut Index) -> crate::Result
         || found.when != run.when
         || found.save != run.save
         || found.end() != run.end()
+        || found.archived != run.archived
     {
         return Err("Recording changed or shared by multiple runs. Nothing deleted.".into());
     }
+    Ok(())
+}
+
+fn remove(library: &Path, run: &Run, index: &Index) -> Result<()> {
+    if library.is_symlink() {
+        return Err("Linked library.".into());
+    }
     if let Some(hash) = &run.save {
-        let root = src.root.join("checkpoints");
+        let root = library.join("checkpoints");
         let dir = run.file.parent().ok_or("Missing checkpoint")?;
         if root.is_symlink()
             || dir.parent() != Some(root.as_path())
@@ -35,15 +115,20 @@ pub(super) fn entry(src: &Source, run: &Run, index: &mut Index) -> crate::Result
         }
         return vault::remove(dir);
     }
-    let root = src.root.join("recordings");
-    if !found.archived || !run.archived || root.is_symlink() {
+    unlink(library, archives(library, run, index)?)
+}
+
+fn archives(library: &Path, run: &Run, index: &Index) -> Result<Vec<PathBuf>> {
+    let root = library.join("recordings");
+    if !run.archived || root.is_symlink() || library.is_symlink() {
         return Err("Only finalized local recordings can be deleted.".into());
     }
     let mut files = Vec::new();
-    for id in &run.parts {
+    for part in &run.parts {
+        let id = part.rsplit('/').next().unwrap();
         let file = root.join(format!("{id}.jsonl.zst"));
         if file.parent() != Some(root.as_path())
-            || continuity::id(&file) != Some(id.as_str())
+            || continuity::id(&file) != Some(id)
             || !file.symlink_metadata()?.is_file()
             || !index.verified(&file)
             || root.join(format!("{id}.jsonl")).try_exists()?
@@ -53,10 +138,12 @@ pub(super) fn entry(src: &Source, run: &Run, index: &mut Index) -> crate::Result
         }
         files.push(file);
     }
+    Ok(files)
+}
+
+fn unlink(library: &Path, files: Vec<PathBuf>) -> Result<()> {
     // Move the entire group out of discovery before unlinking any chapter.
-    let staging = src
-        .root
-        .join(format!(".deleting-{}", crate::library::stamp()));
+    let staging = library.join(format!(".deleting-{}", crate::library::stamp()));
     fs::create_dir(&staging)?;
     for (i, path) in files.iter().enumerate() {
         if let Err(e) = fs::rename(path, staging.join(path.file_name().unwrap())) {

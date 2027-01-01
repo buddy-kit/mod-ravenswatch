@@ -1,4 +1,4 @@
-mod delete;
+pub(crate) mod delete;
 mod bridge_settings;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod social_prompts;
@@ -267,7 +267,7 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
                         let _ = reply.send(Reply::Message(if run.save.is_some() {
                             "Backup deleted"
                         } else {
-                            "Local recording deleted"
+                            "Recording deleted"
                         }.into()));
                     }
                     Request::Restore(backup, hash) => {

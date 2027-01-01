@@ -87,6 +87,10 @@ fn reply(peer: &str, data: &[u8]) -> Result<Vec<u8>> {
         );
         return Ok(serde_json::to_vec(&Device::local())?);
     }
+    if let Some(body) = data.strip_prefix(b"delete-v1:") {
+        let root = crate::library::root().map_err(|e| anyhow!("{e}"))?;
+        return Ok(crate::desktop::delete::reply(&root, body, || personal_editor(peer)));
+    }
     if let Some(body) = data.strip_prefix(b"target-v1:") {
         let allowed = !cfg!(target_os = "macos") && replica()?.settings_editors().contains(peer);
         let path = crate::paths::current().map_err(|e| anyhow!("{e}"))?.config.join("builds-v1.json");

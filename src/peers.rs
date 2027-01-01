@@ -36,6 +36,11 @@ fn devices(root: &Path) -> Result<DeviceStore> {
     DeviceStore::current()
 }
 
+pub(crate) fn personal_editor(peer: &str) -> bool {
+    host::managed() && std::env::var_os("BUDDY_PERSONAL_GROUP").is_some()
+        && replica().is_ok_and(|r| r.settings_editors().contains(peer))
+}
+
 pub(crate) fn replica() -> Result<Replica> {
     let root = plugin::data_root().map_err(|e| anyhow!("{e}"))?;
     let store = devices(&root)?;
@@ -70,7 +75,7 @@ fn library(root: &Path) -> Library {
     }
 }
 
-fn runtime() -> Result<tokio::runtime::Runtime> {
+pub(crate) fn runtime() -> Result<tokio::runtime::Runtime> {
     Ok(tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
