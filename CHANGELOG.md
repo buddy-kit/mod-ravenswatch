@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc5.
 
 ### Added
 
+- **Desktop** — Rename builds with a controller-friendly on-screen keyboard, touch, mouse or physical keyboard. The current name starts selected and Back restores it.
+
 - **Desktop** — Mark recognized camp offers in the Chronicle separately from confirmed transactions. Reopening a conversation creates another choice without implying a purchase.
 
 - **Desktop** — Show the observed Star balance change beside replacement cards in the Chronicle when consecutive hands agree with the recorded balances. An unchanged balance does not imply the next reroll is free.
