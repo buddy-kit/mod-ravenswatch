@@ -45,10 +45,23 @@ pub(super) fn talents(game: &impl Image, hero: u64, entity: u64) -> Option<Talen
 pub(super) const OBJECT: u64 = 0xf0c638;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub(super) struct Objects {
-    active_items: String,
-    item_stacks: std::collections::BTreeMap<&'static str, u32>,
-    inventory_status: &'static str,
+#[serde(tag = "inventory_status", rename_all = "snake_case")]
+pub(super) enum Objects {
+    Reconciled {
+        active_items: String,
+        item_stacks: std::collections::BTreeMap<&'static str, u32>,
+    },
+    UnknownCatalogItem {
+        unknown_item_id: String,
+    },
+}
+
+pub(super) fn lookup(id: &str) -> Option<&'static crate::inventory::Item> {
+    crate::items::catalog_item(id).or_else(|| {
+        crate::inventory::CATALOG
+            .values()
+            .find(|it| it.id.eq_ignore_ascii_case(id))
+    })
 }
 
 fn copies(g: &impl Image, object: u64) -> Option<u32> {
@@ -78,6 +91,7 @@ pub(super) fn objects(game: &impl Image, hero: u64) -> Option<Objects> {
     let mut ids = Vec::with_capacity(count as usize);
     let mut stacks = std::collections::BTreeMap::new();
     let mut observed = Vec::with_capacity(count as usize);
+    let mut unknown = None;
     for slot in slots.as_chunks::<8>().0 {
         let item = u64::from_le_bytes(*slot);
         if !super::valid(item) {
@@ -88,12 +102,15 @@ pub(super) fn objects(game: &impl Image, hero: u64) -> Option<Objects> {
             return None;
         }
         let id = resource(game, entity)?;
-        let entry = crate::items::catalog_item(&id).or_else(|| {
-            crate::inventory::CATALOG
-                .values()
-                .find(|it| it.id.eq_ignore_ascii_case(&id))
-        })?;
         let n = copies(game, item)?;
+        observed.push((item, entity, n));
+        let Some(entry) = lookup(&id) else {
+            if id.is_empty() || resource(game, entity)? != id {
+                return None;
+            }
+            unknown.get_or_insert(id);
+            continue;
+        };
         if entry.rarity == "Powerups"
             || (n > 1 && matches!(entry.rarity.as_str(), "Cursed" | "Legendary"))
             || stacks.insert(entry.id.as_str(), n).is_some()
@@ -101,7 +118,6 @@ pub(super) fn objects(game: &impl Image, hero: u64) -> Option<Objects> {
             return None;
         }
         ids.push(entry.id.as_str());
-        observed.push((item, entity, n));
     }
     if observed.iter().any(|&(item, entity, n)| {
         game.ptr(item + 8) != Some(entity) || copies(game, item) != Some(n)
@@ -116,10 +132,13 @@ pub(super) fn objects(game: &impl Image, hero: u64) -> Option<Objects> {
     {
         return None;
     }
-    Some(Objects {
+    // Never pass a partial set to scoring or treat it as an empty inventory.
+    if let Some(unknown_item_id) = unknown {
+        return Some(Objects::UnknownCatalogItem { unknown_item_id });
+    }
+    Some(Objects::Reconciled {
         active_items: ids.join("|"),
         item_stacks: stacks,
-        inventory_status: "reconciled",
     })
 }
 

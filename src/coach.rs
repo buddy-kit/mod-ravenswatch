@@ -276,7 +276,10 @@ fn score(row: &Row, owned: &[&str], name: &str, tier: u64) -> Option<(u16, &'sta
 
 // Evaluate only the currently open offer. Analytics arrive at confirmation.
 pub fn recommend(row: &Row) -> Option<Advice> {
-    if crate::coach::limited(row) {
+    if crate::coach::limited(row)
+        || crate::grants::catalog_warning(row).is_some()
+        || crate::heroes::catalog_warning(row).is_some()
+    {
         return None;
     }
     if row.get("skill_menu")?.as_u64()? != 1 {

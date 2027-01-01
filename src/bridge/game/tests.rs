@@ -180,6 +180,14 @@ fn shaping_changes_the_existing_stack_without_a_second_controller() {
         assert_eq!(row["item_stacks"], json!({"Primary_Gain_Charge":n}));
         assert_eq!(row["active_items"], "Primary_Gain_Charge");
     }
+    g.put(0x24000, b"Items/Patched_Object.entity.ot\0");
+    let row = json!(sample(&g, LOCAL, GROUP).unwrap());
+    assert_eq!(row["inventory_status"], "unknown_catalog_item");
+    assert_eq!(row["unknown_item_id"], "Patched_Object");
+    assert!(row.get("hp").is_some());
+    assert!(row.get("item_stacks").is_none());
+    assert!(row.get("active_items").is_none());
+    g.put(0x24000, b"Items/Primary_Gain_Charge.entity.ot\0");
     let swapped = CountReads {
         image: g,
         calls: Default::default(),
@@ -357,6 +365,17 @@ fn native_level_up_requires_the_live_owned_hand() {
     assert_eq!(r["offer_count"], 3);
     assert_eq!(r["offer_tier_3"], 2);
     assert!(crate::coach::recommend(&r).is_some());
+    g.put(0x22300, b"Skill Controller Patched Talent\0");
+    assert!(!hand(&g).contains_key("unknown_offer_talent"));
+    let unknown = hand(&g);
+    assert_eq!(unknown["unknown_offer_talent"], "Skill Controller Patched Talent");
+    assert!(!unknown.contains_key("offer_count"));
+    assert!(!unknown.contains_key("roll_index"));
+    assert!(matches!(crate::screens::classify(&unknown),
+        crate::screens::Screen::Hint(a) if a.title.contains("Talent catalog")));
+    g.put(0x22300, b"Skill Controller Basic Primary Long Shots\0");
+    assert!(!hand(&g).contains_key("offer_count"));
+    assert!(crate::coach::recommend(&hand(&g)).is_some());
     g.q(0x22078, LOCAL + 8);
     assert!(!hand(&g).contains_key("offer_count"));
     g.q(0x22078, LOCAL);
@@ -406,6 +425,33 @@ fn native_grimoire_reaches_hud_while_paused() {
     );
     let row = party_menu(&g, &mut menus, 2, [0, 1, 0]);
     assert!(crate::hud::advice(&crate::Snapshot::Fresh(row)).is_some());
+}
+
+#[test]
+fn catalog_gaps_pause_only_affected_menus_and_recover() {
+    let mut g = reward_menu(2);
+    g.q(0x22000, 0x23000);
+    g.q(0x22008, 0x24000);
+    g.offer_item(0x23000, "Patched_Object");
+    g.offer_item(0x24000, "Dash_Gain_Charge");
+    let mut menus = menus::Menus::default();
+    let mut hand = |g: &Fixture| selection(g, &mut menus, [0, 1, 0]);
+    assert!(!hand(&g).contains_key("unknown_offer_item"));
+    let unknown = hand(&g);
+    assert_eq!(unknown["unknown_offer_item"], "Patched_Object");
+    assert!(!unknown.contains_key("stock_probe"));
+    assert!(matches!(crate::screens::classify(&unknown),
+        crate::screens::Screen::Hint(a) if a.title.contains("Item catalog")));
+    g.offer_item(0x23000, "Reduce_Dash_CD");
+    assert!(!hand(&g).contains_key("stock_probe"));
+    let mut recovered = hand(&g);
+    assert_eq!(recovered["roll_index"], 1);
+    assert_eq!(recovered["stock_probe"], "Reduce_Dash_CD|Dash_Gain_Charge");
+    assert!(!recovered.contains_key("unknown_offer_item"));
+    recovered.insert("bridge_provider".into(), "native".into());
+    recovered.insert("held_talents".into(), "Skill Controller Patched Talent".into());
+    assert!(matches!(crate::screens::classify(&recovered),
+        crate::screens::Screen::Hint(a) if a.title.contains("Talent catalog")));
 }
 
 #[test]
@@ -506,6 +552,12 @@ fn native_sandman_uses_only_bound_viewers_and_agreeing_sold_flags() {
     let row = shop(&g);
     let slots = row["shop_slots"].as_str().unwrap();
     assert!(!slots.contains("Reduce_Dash_CD"));
+    g.offer_item(0x22400, "Patched_Object");
+    assert!(!shop(&g).contains_key("unknown_offer_item"));
+    let unknown = shop(&g);
+    assert_eq!(unknown["unknown_offer_item"], "Patched_Object");
+    assert!(!unknown.contains_key("shop_slots"));
+    g.offer_item(0x22400, "Power_Up_Sandman_Minor_Reroll");
     let mut priced = row.clone();
     priced.extend(json!({"shards":568,"inventory_status":"reconciled","item_stacks":{"Reduce_All_DS_Price":2},"hero_name":"Pied Piper","hp":90,"max_hp":100,"chapter":1,"dream_shard_costs_modifier":1,"reduce_all_dream_shard_prices":0.81,"reduce_sandman_dream_shard_prices":1}).as_object().unwrap().clone());
     assert!(crate::items::sandman(&priced).is_some());
