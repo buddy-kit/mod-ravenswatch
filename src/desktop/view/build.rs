@@ -202,7 +202,9 @@ impl App {
                         },
                         Some(entries.iter().map(|e| e.count as usize).sum()),
                     );
-                    if group == 0 && let Some(warning) = crate::heroes::catalog_warning(row) {
+                    if group == 0
+                        && let Some(warning) = crate::heroes::catalog_warning(row)
+                    {
                         ui.label(small(warning));
                     }
                     if group == 1
@@ -356,8 +358,49 @@ struct Entry {
     count: u64,
     id: Option<String>,
 }
+pub(super) fn planned_tooltip(ui: &mut Ui, hero: &str, id: &str, tier: &str, count: u64) {
+    let object = hero.is_empty();
+    let entry = Entry {
+        name: if object {
+            items::name(id).into()
+        } else {
+            id.into()
+        },
+        tier: tier.into(),
+        count,
+        id: object.then(|| id.into()),
+    };
+    entry.description(ui, hero);
+    if object {
+        planned_set(ui, id, count);
+    }
+}
+
+pub(super) fn planned_set(ui: &mut Ui, id: &str, count: u64) {
+    let Some(item) = items::catalog_item(id) else {
+        return;
+    };
+    if let Some(bonus) = items::collection_bonus(id)
+        && let Some(size) = items::set_size(&item.rarity, false)
+        && let Some(lucky) = items::set_size(&item.rarity, true)
+    {
+        let (state, tint) = if count >= size {
+            ("Active", MINT)
+        } else if count >= lucky {
+            ("Active only with Lucky Hans", GOLD)
+        } else {
+            ("Incomplete", GOLD)
+        };
+        let text = format!("Set effect · {count}/{size} copies · {state} · {bonus}");
+        ui.label(RichText::new(text).size(16.).color(tint));
+        if count < lucky {
+            ui.label(small(format!("Lucky Hans needs {lucky} copies")));
+        }
+    }
+}
+
 impl Entry {
-    fn tooltip(&self, ui: &mut Ui, row: &Row) {
+    fn description(&self, ui: &mut Ui, hero_name: &str) {
         ui.set_max_width(320.);
         ui.label(title(&self.name, 21.));
         ui.label(
@@ -369,12 +412,14 @@ impl Entry {
             .color(color(&self.tier)),
         );
         if self.id.as_deref() == Some(crate::grass::ID) {
-            ui.label(small("Current bonus unknown · healing orb pickups aren’t recorded."));
+            ui.label(small(
+                "Current bonus unknown · healing orb pickups aren’t recorded.",
+            ));
         }
         let description = if self.id.is_some() {
             crate::descriptions::item(&self.name)
         } else {
-            crate::descriptions::talent(hero(row), &self.name)
+            crate::descriptions::talent(hero_name, &self.name)
         };
         if let Some(lines) = description {
             let tier = if lines.len() == 1 {
@@ -398,6 +443,9 @@ impl Entry {
                 ui.label(small("Rarity not recorded"));
             }
         }
+    }
+    fn tooltip(&self, ui: &mut Ui, row: &Row) {
+        self.description(ui, hero(row));
         if let Some(id) = &self.id
             && let Some(n) = items::set_size(
                 &self.tier,
@@ -488,6 +536,27 @@ mod tests {
                 assert!(stack_effect(name, 2).is_some(), "{name}");
                 assert!(items::collection_bonus(&item.id).is_some(), "{name}");
             }
+        }
+    }
+
+    #[test]
+    fn planned_sets_distinguish_conditional_and_active_bonuses() {
+        let ctx = Context::default();
+        for (copies, state) in [
+            (1, "Incomplete"),
+            (4, "Active only with Lucky Hans"),
+            (5, "Active ·"),
+        ] {
+            let frame = ctx.run(Default::default(), |ctx| {
+                CentralPanel::default().show(ctx, |ui| planned_set(ui, "Reduce_All_DS_Price", copies));
+            });
+            assert!(
+                frame
+                    .shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.text().contains(state))),
+                "{copies}"
+            );
         }
     }
 

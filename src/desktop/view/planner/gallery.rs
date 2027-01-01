@@ -101,9 +101,15 @@ impl App {
                 origin + vec2(0., 45.),
                 Align2::LEFT_TOP,
                 format!(
-                    "{} talents  ·  {} objects",
+                    "{} talent{}  ·  {} object{}",
                     plan.goals.talents.len(),
-                    plan.goals.items.len()
+                    if plan.goals.talents.len() == 1 {
+                        ""
+                    } else {
+                        "s"
+                    },
+                    plan.goals.items.len(),
+                    if plan.goals.items.len() == 1 { "" } else { "s" }
                 ),
                 FontId::proportional(13.),
                 DUST,

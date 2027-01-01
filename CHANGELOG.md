@@ -18,7 +18,7 @@ The current release candidate is 0.8.0-rc5.
 
 - **Desktop + In-game** — Track a confirmed local Hungry Grass reset separately from revival in Run History. Optional Collection alerts remind you to collect healing orbs after getting back up. The current bonus stays unknown when pickup counts are unavailable.
 
-- **Desktop** — Browse saved builds by portrait, choose a hero from a grid and edit numbered talent slots. Compare choices beside the draft and confirm pending rarity or quantity changes with mouse, keyboard or controller.
+- **Desktop** — Browse saved builds by portrait, choose a hero from a grid and edit numbered talent slots. Inspect talent and object tooltips in saved builds and the editor. Active set bonuses are highlighted in green. Browse larger icons with descriptions and set effects below the grid. Preview choices above the confirmation buttons and adjust rarity or quantity directly on the build with mouse, keyboard or controller.
 
 - **In-game** — Show a conditional Magic Mirror budget for a missing target copy when ownership, global discounts and shard balance are known. Check availability in the game menu.
 

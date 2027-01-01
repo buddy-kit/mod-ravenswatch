@@ -687,7 +687,7 @@ fn build_editor_saves_targets_only_a_gaming_device_and_cancels_delete_on_handhel
     let mut recv = child.stdout.take().unwrap();
     let mut frame = 0;
     for key in [
-        Tab, Enter, Enter, ArrowDown, Enter, F, Enter,
+        Tab, Enter, Enter, ArrowDown, Enter, Enter, F,
         ArrowDown, Enter, Enter, Enter, R, Escape,
         ArrowUp, ArrowUp, Enter, Enter, Enter, Enter,
         ArrowUp, Enter, Escape,
