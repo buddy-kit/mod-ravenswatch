@@ -83,6 +83,8 @@ The current release candidate is 0.8.0-rc7.
 
 - **Desktop + In-game** — Keep stale and partial rewards hidden during a paid reroll, even when the Star balance or talent count briefly disappears.
 
+- **Desktop** — Show recorded difficulty and known modifiers in shared replays and reports. Keep the partial recording warning when sharing a run recorded after a game update.
+
 - **Desktop** — Restore the compact difficulty tooltip when a run has no recorded modifiers.
 - **Desktop** — Keep picker shortcuts readable, preview pending choices in their slots and open Builds on the first saved plan or the hero gallery.
 

@@ -158,7 +158,7 @@ pub struct ReportViewer {
 }
 impl ReportViewer {
     pub fn from_index(value: serde_json::Value) -> Result<Self> {
-        let run: Run = serde_json::from_value(value)?;
+        let mut run: Run = serde_json::from_value(value)?;
         if run.frames.is_empty()
             || run
                 .frames
@@ -168,6 +168,12 @@ impl ReportViewer {
             || run.save.is_some()
         {
             return Err("Invalid portable Ravenswatch review".into());
+        }
+        // The portable format skips the derived Run History badges.
+        for frame in &run.frames {
+            if !frame.gap {
+                run.challenges.observe(&frame.party[0]);
+            }
         }
         let (send, _) = mpsc::channel();
         let (_, receive) = mpsc::channel();
@@ -330,4 +336,26 @@ impl HostedReports {
             result.map_err(|e| e.to_string())
         }));
     }
+}
+
+#[test]
+fn portable_review_recovers_local_settings_across_gaps() -> Result<()> {
+    let viewer = ReportViewer::from_index(serde_json::json!({
+        "id":"shared-run","parts":[],"when":"2026-12-29T12:00:00+00:00","result":"Victory",
+        "frames":[
+            {"ms":0,"gap":true,"offers":"","advice":"","party":[{"game_difficulty":0}]},
+            {"ms":100,"gap":false,"offers":"","advice":"","party":[
+                {"game_difficulty":2,"run_modifiers":"MoreStartingHp","modifier_coverage":"partial"},
+                {"run_modifiers":"NoFeathers","modifier_coverage":"complete"}
+            ]},
+            {"ms":200,"gap":false,"offers":"","advice":"","party":[{}]}
+        ],
+        "marks":[],"save":null,"offset":0,"timing":"Recorded","wall_ms":200
+    }))?;
+    let settings = &viewer.run.challenges;
+    assert_eq!(settings.difficulty, Some("Darkness"));
+    assert!(!settings.complete);
+    assert_eq!(settings.modifiers.len(), 1);
+    assert_eq!(settings.modifiers[0].id, "MoreStartingHp");
+    Ok(())
 }

@@ -838,6 +838,12 @@ impl App {
                     if input.back || input.accept || jump || (side && input.step != 0) {
                         ui.scroll_to_cursor(Some(Align::TOP));
                     }
+                    if self.report_only {
+                        challenges::report_summary(ui, &r.challenges);
+                        if crate::coach::limited(local) {
+                            ui.colored_label(GOLD, "Partial recording · Advice and automatic backups were paused.");
+                        }
+                    }
                     if r.result == "Recovered" {
                         ui.label(small(match r.timing {
                             review::Timing::Estimated => "Partial history from logs · Known breaks excluded · Other idle time may remain",
