@@ -365,6 +365,9 @@ impl Entry {
             })
             .color(color(&self.tier)),
         );
+        if self.id.as_deref() == Some(crate::grass::ID) {
+            ui.label(small("Current bonus unknown · healing orb pickups aren’t recorded."));
+        }
         let description = if self.id.is_some() {
             crate::descriptions::item(&self.name)
         } else {

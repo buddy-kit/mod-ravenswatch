@@ -128,6 +128,14 @@ pub(super) fn collect(run: &mut Run, start: usize) {
                 pending.clear();
             }
             losses.push(mark(label));
+            if linked && down
+                && (solo || transition == Some(hero(r)))
+                && let Some(after) = crate::grass::Sample::read(r)
+                && let Some(before) = crate::grass::Sample::read(prev)
+                && after.reset_from(&before)
+            {
+                losses.push(mark("Hungry Grass · damage bonus reset".into()));
+            }
         }
         // Keep the debit visible until the same player is seen standing again.
         if let Some(n) = debit.filter(|_| !token) {

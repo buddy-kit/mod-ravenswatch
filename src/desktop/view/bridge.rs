@@ -546,7 +546,7 @@ const HELP: [(&str, &str); 9] = [
         "Scale",
         "Adjust the size of the overlay. Buddy keeps it within the screen.",
     ),
-    ("Collection alerts", "Briefly show newly completed object sets during quiet gameplay. Off by default."),
+    ("Collection alerts", "Show completed sets and Hungry Grass resets after revival during quiet play. Off by default."),
 ];
 fn setting_row(
     ui: &mut Ui,

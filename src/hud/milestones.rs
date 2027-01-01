@@ -9,6 +9,7 @@ use std::{
 pub(super) struct Milestones {
     scope: Option<(u64, u64, String)>,
     seen: BTreeSet<String>,
+    grass: crate::grass::Tracker,
     active: Option<(Instant, String)>,
 }
 
@@ -53,7 +54,10 @@ impl Milestones {
         }
         let allowed = quiet
             && number("is_in_boss_fighting") == Some(0)
-            && number("hp").is_some_and(|hp| hp > 0)
+            && row
+                .get("hp")
+                .and_then(|v| v.as_f64())
+                .is_some_and(|hp| hp > 0.)
             && !row.contains_key("selection_screen")
             && !row.contains_key("selection_kind")
             && ["item_menu", "skill_menu", "shop", "paused", "chapter_boss"]
@@ -71,6 +75,9 @@ impl Milestones {
         {
             self.active = None;
         }
+        if self.grass.revived(row, now) && allowed {
+            self.active = Some((now, crate::grass::ID.into()));
+        }
         for id in stacks.keys() {
             if !self.seen.contains(id)
                 && items::collection_bonus(id).is_some()
@@ -83,7 +90,11 @@ impl Milestones {
             }
         }
         let (_, id) = self.active.as_ref()?;
-        items::complete(row, id).then(|| items::name(id).to_owned())
+        if id == crate::grass::ID {
+            return crate::grass::Sample::read(row)
+                .map(|_| "Hungry Grass reset · collect healing orbs".into());
+        }
+        items::complete(row, id).then(|| format!("Collection complete · {}", items::name(id)))
     }
 }
 
@@ -133,4 +144,57 @@ fn handheld_collection_uses_the_compact_information_panel() {
     let image = renderer.draw(&panel);
     assert!(image.width() < 640 && image.height() < 400);
     assert!(image.pixels().any(|pixel| pixel.0[..3] == super::MINT));
+}
+
+#[test]
+fn grass_waits_for_local_revival_and_stays_quiet_on_uncertain_evidence() {
+    let now = Instant::now();
+    let sample = |hp: f64, doors: u64| {
+        serde_json::json!({"combat_run":1,"chapter":0,"hero_name":"Beowulf","hp":hp,"hero_count":2,
+            "game_session_size":2,"bridge_provider":"native","game_build":"verified",
+            "local_confirmed":true, "deathdoor_hero_count":doors, "is_in_boss_fighting":0,
+            "inventory_status":"reconciled","item_stacks":{"Temp_Dmg_Per_Health_Globe":1}})
+        .as_object()
+        .unwrap()
+        .clone()
+    };
+    let up = sample(99.5, 0);
+    let ally = sample(99.5, 1);
+    let down = sample(0., 1);
+    let mut m = Milestones::default();
+    for row in [&up, &ally, &up, &down, &down] {
+        assert!(m.observe(row, true, true, now).is_none());
+    }
+    assert!(
+        m.observe(&up, true, true, now)
+            .unwrap()
+            .contains("healing orbs")
+    );
+    assert!(
+        m.observe(&up, true, true, now + Duration::from_secs(3))
+            .is_none()
+    );
+    for key in [
+        "local_confirmed",
+        "game_build",
+        "hp",
+        "deathdoor_hero_count",
+        "inventory_status",
+        "item_stacks",
+    ] {
+        let mut m = Milestones::default();
+        let mut partial = down.clone();
+        partial.remove(key);
+        for row in [&up, &partial, &down, &up] {
+            assert!(m.observe(row, true, true, now).is_none());
+        }
+    }
+    for (delay, quiet) in [(2, true), (0, false)] {
+        let mut m = Milestones::default();
+        m.observe(&up, true, true, now);
+        m.observe(&down, true, true, now);
+        let later = now + Duration::from_secs(delay);
+        assert!(m.observe(&up, true, quiet, later).is_none());
+        assert!(m.observe(&up, true, true, later).is_none());
+    }
 }

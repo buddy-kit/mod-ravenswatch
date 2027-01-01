@@ -161,8 +161,8 @@ impl EndScreen {
         let enabled = crate::bridge::preferences::Overlay::active().milestones;
         #[cfg(not(any(windows, target_os="linux")))]
         let enabled = false;
-        if let Some(name) = self.milestones.observe(&row, enabled, !panel.banner && panel.title.is_empty(), std::time::Instant::now()) {
-            panel.title = format!("Collection complete · {name}");
+        if let Some(notice) = self.milestones.observe(&row, enabled, !panel.banner && panel.title.is_empty(), std::time::Instant::now()) {
+            panel.title = notice;
         }
         if !panel.banner {
             if self.menu_since.take().is_some() {
