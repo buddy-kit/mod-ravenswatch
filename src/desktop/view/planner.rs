@@ -38,6 +38,7 @@ pub(in crate::desktop) struct Planner {
     destination: destination::Destination,
     page: Page,
     picker: editor::Picker,
+    inspect: Option<usize>,
     scenario: effects::Scenario,
     parents: Vec<(Page, usize)>,
     cursor: usize,
@@ -143,6 +144,7 @@ impl Planner {
         }
     }
     fn go(&mut self, page: Page) {
+        self.inspect = None;
         if page == Page::Library {
             self.parents.clear();
         } else {
@@ -223,6 +225,9 @@ impl Planner {
         ids
     }
     fn back(&mut self) -> bool {
+        if self.inspect.take().is_some() {
+            return false;
+        }
         let Some((parent, cursor)) = self.parents.pop() else {
             return true;
         };
@@ -475,7 +480,12 @@ impl App {
         } else {
             let last = labels.len() - 1;
             let reveal = std::mem::take(&mut m.reveal);
-            m.cursor = (m.cursor as i32 + input.row).rem_euclid(labels.len() as i32) as usize;
+            let inspecting = m.inspect.is_some();
+            if inspecting {
+                select = false;
+            } else {
+                m.cursor = (m.cursor as i32 + input.row).rem_euclid(labels.len() as i32) as usize;
+            }
             let width = (ui.available_width() * 0.26).clamp(265., 360.);
             let mut cols = gallery::split(ui, width);
             {
@@ -483,7 +493,7 @@ impl App {
                     .id_salt(("choices", page))
                     .show(&mut cols[0], |ui| {
                         for (i, label) in labels.iter().enumerate() {
-                            let focus = i == m.cursor;
+                            let focus = !inspecting && i == m.cursor;
                             let hit = if page == Library && i >= LIBRARY_ACTIONS.len() {
                                 if i == LIBRARY_ACTIONS.len() {
                                     ui.add_space(6.);
@@ -566,7 +576,7 @@ impl App {
                         shown.active =
                             page == Detail && remote.is_some() && m.destination.active(p);
                     }
-                    self.plan_preview(ui, &shown);
+                    self.plan_preview(ui, &shown, &mut m.inspect, input);
                 });
             }
         }

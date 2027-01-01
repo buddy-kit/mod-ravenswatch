@@ -133,7 +133,11 @@ Select a portrait to start a new build, or open a saved build in the left column
 
 In **Rename**, use the on-screen keyboard or type directly. The first key replaces the selected name. The left face button erases and the top face button toggles Shift. Choose **Done** to keep the draft name or **Back** to cancel.
 
-Use the D-pad or left stick to browse. Confirm a talent slot or the diamond **+** to open its picker. Use the left and top face buttons (keyboard **R** and **F**) to decrease or increase rarity or quantity. Click an icon to preview it in the draft. Confirm applies the change. Back closes the picker without applying it. Changing the Ultimate in slot 5 clears its upgrade in slot 10. **Effects** previews object bonuses using temporary assumptions. Dragon Hide counts only rated talents. For Holy Grail, enter the base heal observed at your chosen level to estimate healing with provider-side Mermaid Tears before rounding.
+Use the D-pad or left stick to browse. Press Right on a saved build to inspect talents and objects, then Back to return to the list. Hover an icon with the mouse for the same tooltip. Green **Active** means the planned copies complete the set. Gold shows incomplete sets and bonuses that require Lucky Hans.
+
+Confirm a talent slot or the diamond **+** to open its picker. Select an icon to preview it in the bottom row. Object descriptions include set bonuses and the copy thresholds with and without Lucky Hans. Confirm applies the choice. Back closes the picker without changing the draft.
+
+In the build editor, use **− / +** above a slot or the left and top face buttons (**X / Y** on Xbox, **Square / Triangle** on PlayStation, **R / F** on keyboard) to adjust rarity or quantity. Decreasing a stack of one opens a removal preview. Confirm removes it and Back keeps it. Changing the Ultimate in slot 5 clears its upgrade in slot 10. **Effects** previews object bonuses using temporary assumptions. Dragon Hide counts only rated talents. For Holy Grail, enter the base heal observed at your chosen level to estimate healing with provider-side Mermaid Tears before rounding.
 
 Choose a gaming device in the top selector. Use **Save & target** in the editor or **Set as target** in a saved build. Check the destination and confirmation before starting the game. A paired device needs a compatible Buddy plugin, networking and permission to edit settings. If confirmation fails, refresh the target before retrying. All Devices has no single destination. Selecting a remote device never falls back to local targeting.
 

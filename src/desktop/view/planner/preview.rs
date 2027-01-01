@@ -2,12 +2,19 @@ use super::*;
 
 struct Tile<'a> {
     name: &'a str,
+    id: &'a str,
     tier: &'a str,
     count: u64,
 }
 
 impl App {
-    pub(super) fn plan_preview(&mut self, ui: &mut Ui, p: &Plan) {
+    pub(super) fn plan_preview(
+        &mut self,
+        ui: &mut Ui,
+        p: &Plan,
+        focus: &mut Option<usize>,
+        input: &Input,
+    ) {
         let g = &p.goals;
         let key = self.texture(ui, &g.hero, "@Portrait");
         ui.horizontal(|ui| {
@@ -38,6 +45,7 @@ impl App {
             .iter()
             .map(|name| Tile {
                 name,
+                id: name,
                 tier: p.tiers.get(name).map(String::as_str).unwrap_or(""),
                 count: 1,
             })
@@ -46,11 +54,42 @@ impl App {
             .items
             .iter()
             .map(|o| Tile {
+                id: &o.id,
                 name: items::name(&o.id),
                 tier: items::catalog_item(&o.id).map_or("", |i| i.rarity.as_str()),
                 count: o.count,
             })
             .collect::<Vec<_>>();
+        let talent_cols = columns(ui.available_width());
+        let item_cols = ((ui.available_width() / 98.) as usize)
+            .clamp(1, 8)
+            .min(objects.len().max(1));
+        let mut rows = vec![];
+        for (start, end, cols) in [
+            (0, talents.len(), talent_cols),
+            (talents.len(), talents.len() + objects.len(), item_cols),
+        ] {
+            rows.extend((start..end).step_by(cols).map(|i| i..end.min(i + cols)));
+        }
+        if !rows.is_empty() {
+            if let Some(i) = focus {
+                if input.step < 0 && rows.iter().any(|r| r.start == *i) {
+                    *focus = None;
+                } else {
+                    editor::navigate(i, &rows, input);
+                }
+            } else if input.step > 0 {
+                *focus = Some(0);
+            }
+            ui.label(small(if focus.is_some() {
+                "Back to return to the list"
+            } else {
+                "Right to inspect talents and objects"
+            }));
+        } else {
+            *focus = None;
+        }
+        let mut index = 0;
         for (heading, hero, tiles) in [
             ("Talents", g.hero.as_str(), talents),
             ("Magical objects", "", objects),
@@ -70,11 +109,9 @@ impl App {
                 );
             });
             let cols = if hero.is_empty() {
-                ((ui.available_width() / 98.) as usize)
-                    .clamp(1, 8)
-                    .min(tiles.len())
+                item_cols
             } else {
-                columns(ui.available_width())
+                talent_cols
             };
             for row in tiles.chunks(cols) {
                 ui.columns(cols, |cells| {
@@ -110,8 +147,40 @@ impl App {
                                     StrokeKind::Inside,
                                 );
                             }
-                            if !tile.tier.is_empty() {
-                                hit.on_hover_text(format!("{} · {}", tile.name, tile.tier));
+                            let selected = *focus == Some(index);
+                            index += 1;
+                            if selected {
+                                if input.step != 0 || input.row != 0 {
+                                    hit.scroll_to_me(None);
+                                }
+                                if hero.is_empty() {
+                                    for extra in [3., 4.] {
+                                        diamond(
+                                            ui.painter(),
+                                            r.center(),
+                                            side * 0.5 + extra,
+                                            Color32::TRANSPARENT,
+                                            GOLD,
+                                        );
+                                    }
+                                } else {
+                                    ui.painter().rect_stroke(
+                                        r.expand(3.),
+                                        4.,
+                                        Stroke::new(2_f32, GOLD),
+                                        StrokeKind::Outside,
+                                    );
+                                }
+                            }
+                            if ui.is_rect_visible(r)
+                                && (hit.hovered()
+                                    || selected && ui.input(|s| s.pointer.hover_pos().is_none()))
+                            {
+                                Tooltip::for_widget(&hit).show(|ui| {
+                                    super::super::build::planned_tooltip(
+                                        ui, hero, tile.id, tile.tier, tile.count,
+                                    )
+                                });
                             }
                             ui.add(
                                 Label::new(RichText::new(tile.name).size(14.).color(PAPER)).wrap(),
