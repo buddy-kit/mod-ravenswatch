@@ -365,7 +365,7 @@ pub fn recommend(row: &Row) -> Option<Advice> {
         return Some(Advice {
             kind: AdviceKind::Reroll,
             pair: None,
-            title: format!("Reroll · Or keep {best}"),
+            title: format!("Check reroll cost · Or keep {best}"),
             detail: if item(row, "Reroll_To_Dream_Shards") {
                 "Leprechaun Coin grants shards when you spend a Star"
             } else {
@@ -461,7 +461,7 @@ mod tests {
     fn reroll_replaces_and_close_clears() {
         let mut row = json!({"skill_menu":1,"offer_count":2,"held_talents":"Skill Controller Primary Evasion | Skill Controller Attack Move Speed","active_items":"Reduce_Secondary_CD|Reroll_To_Dream_Shards","offer_1":"Skill Controller Basic Big Shots","offer_2":"Skill Controller Trait Pets Within Special","offer_tier_1":0,"offer_tier_2":0,"rerolls":1});
         let read = |s: &Value| recommend(s.as_object().unwrap());
-        assert!(read(&row).unwrap().title.starts_with("Reroll"));
+        assert!(read(&row).unwrap().title.starts_with("Check reroll cost"));
         row["rerolls"] = json!(0);
         assert!(read(&row).unwrap().title.contains("Low Notes"));
         row["offer_1"] = json!("SkillControllerSecondaryExplosiveZone");

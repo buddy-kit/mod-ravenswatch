@@ -788,7 +788,7 @@ mod tests {
 
     #[test]
     fn rerolls_keep_their_action_color_and_fallback_card_without_art() {
-        for (tag, expected) in [("Reroll", "REROLL"), ("Reroll if free", "REROLL IF FREE")] {
+        for (tag, expected) in [("Reroll", "REROLL"), ("Reroll if free", "REROLL IF FREE"), ("Check reroll cost", "CHECK REROLL COST")] {
             let panel = Panel {
                 kind: AdviceKind::Reroll,
                 title: format!("{tag} · Or keep Stick Twirl"),
@@ -960,7 +960,7 @@ mod tests {
             (
                 "Curse_Lose_Life_Gain_Damage",
                 1,
-                "CONSIDER A REROLL",
+                "CHECK REROLL COST",
                 "Mad Hat",
             ),
         ] {
