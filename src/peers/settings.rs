@@ -27,6 +27,8 @@ pub(crate) enum Response {
         #[serde(default)]
         overlay_controls: bool,
         #[serde(default)]
+        alerts: bool,
+        #[serde(default)]
         vulkan: bool,
         #[serde(default)]
         running: bool,
@@ -66,6 +68,7 @@ fn handle(dir: &Path, request: Request, writable: bool, screenshots: bool) -> Re
         writable,
         screenshots,
         overlay_controls: true,
+        alerts: true,
         compatibility: compatibility(dir),
         running: crate::paths::current()
             .ok()

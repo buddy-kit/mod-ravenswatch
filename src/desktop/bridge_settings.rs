@@ -50,6 +50,8 @@ pub(super) struct Editor {
     pub screenshots: bool,
     #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
     pub overlay_controls: bool,
+    #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+    pub alerts: bool,
     pub vulkan: bool,
     pub runtime: Runtime,
     pub checked: Option<web_time::Instant>,
@@ -165,8 +167,8 @@ impl Source {
 impl Editor {
     pub fn remote_rows(&self) -> usize {
         match (self.screenshots, self.overlay_controls) {
-            (true, true) => 8,
-            (false, true) => 6,
+            (true, true) => 8 + usize::from(self.alerts),
+            (false, true) => 6 + usize::from(self.alerts),
             (true, false) => 5,
             (false, false) => 4,
         }

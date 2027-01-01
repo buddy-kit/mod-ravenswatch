@@ -30,6 +30,7 @@ fn change(draft: &mut Preferences, index: usize, step: i32) {
                 _ => None,
             }
         }
+        8 => draft.overlay.milestones = !draft.overlay.milestones,
         6 => {
             draft.overlay.opacity =
                 (i32::from(draft.overlay.opacity) + 5 * step).clamp(20, 100) as u8
@@ -58,9 +59,9 @@ impl App {
         if !self.src.configurable() {
             0
         } else if cfg!(target_os = "linux") {
-            8
+            9
         } else {
-            6
+            7
         }
     }
     pub(super) fn bridge_panel(&mut self, ui: &mut Ui, input: &Input, rows: usize) {
@@ -109,6 +110,8 @@ impl App {
         let editable = !self.editor.read_only && !self.editor.busy && self.editor.saved.is_some();
         let retry = !self.editor.busy && self.editor.saved.is_none() && (!self.editor.read_only || self.editor.remote.is_some());
         let order: &[usize] = match rows {
+            9 => &[0, 4, 5, 6, 7, 8, 1, 2, 3],
+            7 => &[0, 6, 7, 8, 1, 2, 3],
             8 => &[0, 4, 5, 6, 7, 1, 2, 3],
             6 => &[0, 6, 7, 1, 2, 3],
             5 => &[0, 4, 1, 2, 3],
@@ -486,7 +489,7 @@ impl App {
         });
     }
 }
-const OVERLAY_EXAMPLES: [usize; 4] = [0, 5, 6, 7];
+const OVERLAY_EXAMPLES: [usize; 5] = [0, 5, 6, 7, 8];
 
 fn overlay_size(area: Rect, texture: Vec2, id: usize, scale: u8) -> Vec2 {
     let fit = area.shrink(8.).size() / texture;
@@ -513,7 +516,7 @@ fn row_font(width: f32) -> FontId {
     face(if width < 326. { 15. } else { 18. })
 }
 
-const HELP: [(&str, &str); 8] = [
+const HELP: [(&str, &str); 9] = [
     (
         "Show overlay",
         "Show live suggestions and combat stats above the minimap. Recording continues with the overlay off.",
@@ -543,6 +546,7 @@ const HELP: [(&str, &str); 8] = [
         "Scale",
         "Adjust the size of the overlay. Buddy keeps it within the screen.",
     ),
+    ("Collection alerts", "Briefly show newly completed object sets during quiet gameplay. Off by default."),
 ];
 fn setting_row(
     ui: &mut Ui,
@@ -609,6 +613,7 @@ fn setting_row(
         |draft| match id {
             0 => on(!draft.hide_overlay).to_string(),
             1 => on(draft.backup_saves).to_string(),
+            8 => on(draft.overlay.milestones).to_string(),
             5 => format!("{:?}", draft.overlay.output),
             _ => draft.screenshots.map_or("Auto", on).to_string(),
         },
@@ -797,6 +802,9 @@ pub(super) fn value_row(
 #[test]
 fn controller_cycles_all_bridge_values_without_applying() {
     let mut p = Preferences::default();
+    assert!(!p.overlay.milestones);
+    change(&mut p, 8, 1);
+    assert!(p.overlay.milestones);
     change(&mut p, 0, 1);
     change(&mut p, 1, 1);
     assert!(p.hide_overlay && !p.backup_saves);
