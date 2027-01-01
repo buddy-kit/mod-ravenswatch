@@ -88,6 +88,7 @@ fn sample_from_gamepad(gamepad: XINPUT_GAMEPAD) -> Sample {
         keys: buttons.map(|mask| gamepad.wButtons & mask != 0),
         x: gamepad.sThumbLX,
         y: gamepad.sThumbLY.saturating_neg(),
+        right_x: gamepad.sThumbRX,
         right_y: gamepad.sThumbRY.saturating_neg(),
         triggers: [gamepad.bLeftTrigger, gamepad.bRightTrigger].map(|v| i16::from(v) * 128),
         family: Device::Xbox,

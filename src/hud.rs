@@ -248,6 +248,10 @@ impl Panel {
     }
 
     fn for_row(row: &Row) -> Option<Self> {
+        Self::evaluate(row, true)
+    }
+
+    fn evaluate(row: &Row, _live: bool) -> Option<Self> {
         let skills = coach::owned(row);
         let hero = crate::heroes::identify(row)
             .map(|h| h.name.clone())
@@ -277,7 +281,7 @@ impl Panel {
         };
         if let Some(advice) = recommendation {
             #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-            let advice=crate::plans::guidance(row,advice);
+            let advice = if _live { crate::plans::guidance(row, advice) } else { advice };
             return Some(Self {
                 rarities: rarities(row),
                 banner: false,
@@ -383,6 +387,12 @@ impl Panel {
             highlight: false,
         })
     }
+}
+
+pub(crate) fn offer_text(row: &Row, live: bool) -> String {
+    let Some(p) = Panel::evaluate(row, live) else { return String::new() };
+    if !p.highlight && p.kind != AdviceKind::Equal { return String::new() }
+    [p.title, p.detail].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
 pub(crate) fn advice(snapshot: &Snapshot) -> Option<(String, String)> {

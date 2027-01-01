@@ -13,6 +13,16 @@ use std::{
     time::{Duration, Instant},
 };
 
+fn capture_offer(row: &mut Row) {
+    if row.contains_key("offer_count") || row.contains_key("candidate_count")
+        || row.contains_key("stock_probe") || row.contains_key("shop_slots")
+        || row.contains_key("selection_context") {
+        let advice = crate::hud::offer_text(row, true);
+        row.insert("recording_advice".into(), advice.into());
+        row.insert("recording_version".into(), env!("CARGO_PKG_VERSION").into());
+    }
+}
+
 pub fn root() -> Result<PathBuf> {
     Ok(crate::paths::current()?.library())
 }
@@ -256,6 +266,9 @@ impl Session {
             if !clock_only {
                 self.flush_tick()?;
             }
+            if let Snapshot::Fresh(row) = &mut event.snapshot {
+                capture_offer(row);
+            }
             event.write(&mut self.file)?;
             self.pending_ms = None;
             self.last_write_ms = event.elapsed_ms;
@@ -269,7 +282,10 @@ impl Session {
 
     fn flush_tick(&mut self) -> Result<()> {
         if let Some(elapsed_ms) = self.pending_ms.take() {
-            let snapshot = self.previous.take().expect("pending clock sample");
+            let mut snapshot = self.previous.take().expect("pending clock sample");
+            if let Snapshot::Fresh(row) = &mut snapshot {
+                capture_offer(row);
+            }
             Event {
                 version: 1,
                 elapsed_ms,

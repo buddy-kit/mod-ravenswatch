@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc3.
 
 ### Added
 
+- **Desktop + In-game** — Record offer advice with new runs. Click the advice line, press C or move the right stick sideways to compare with current scoring at the same moment. Current scoring ignores active local targets.
+
 - **Desktop** — Preview planned object effects and collections in the build editor. Try different Vitality and healing orb counts without changing your build, and see which Legendaries the Mortar consumes.
 
 - **Desktop + In-game** — Record the exact executable fingerprint so stats from different patches can be compared separately, even when both support the same recording features.
