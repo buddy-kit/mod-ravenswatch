@@ -2,135 +2,35 @@
 
 ## [Unreleased]
 
-The current release candidate is 0.8.0-rc9.
+## [0.8.0] - 2027-01-01
+
+Turn a favorite run into a build, adjust it with a controller and send it to the device you play on. During your next run, Buddy highlights picks that bring you closer to that hero’s target.
 
 ### Added
 
-- **Desktop** — Open a context menu on runs, builds and saves with the top face button, Y, Shift+F10 or right-click. Help shows the shortcut. Share, favorite or target from the list. Selecting a saved build opens the editor directly.
-- **Desktop** — Extract a build from the final recorded loadout or at the selected timeline event. Review it in the editor before saving.
-- **Desktop** — Delete a finished run or a verified backup from its original device, including from a trusted personal viewer or All Devices. Confirm the destination with Cancel selected first. Deleting a remote run also removes the matching copy on the requesting viewer. Other copies stay intact. Whole-profile restore remains local and asks for confirmation.
-
-- **CLI** — Compare fresh level-one hero stats with `regression --summary`. Keep observed and maximum health separate alongside recorded modifiers, difficulty and game build.
-
-- **Desktop** — Preview melodies, game modifiers and map or object effects in a compact icon grid below the results. Hover or focus an icon to inspect its effect.
-- **Desktop** — Show the Hero row first in Effects with estimated level 10 maximum HP, Vitality adjustments and observed growth beyond level 10.
-- **Desktop** — Review and apply a hero’s build across paired gaming devices from any viewer, with per-device confirmations and manual retry for failed updates.
-- **Desktop** — Identify active builds with a green Target badge for the selected device. Controller focus stays gold.
-
-- **Desktop** — See estimated bonuses by ability beside the build editor. Baba Yaga’s Mortar crosses out planned Legendaries and counts their damage bonus instead of their original effects.
-
-- **Desktop** — Rename builds with a controller-friendly on-screen keyboard, touch, mouse or physical keyboard. The current name starts selected and Back restores it.
-
-- **Desktop** — Mark recognized camp offers in the Chronicle separately from confirmed transactions. Reopening a conversation creates another choice without implying a purchase.
-
-- **Desktop** — Show the observed Star balance change beside replacement cards in the Chronicle when consecutive hands agree with the recorded balances. An unchanged balance does not imply the next reroll is free.
-
-- **Desktop** — Estimate Dragon Hide armor from rated talents and try a measured Holy Grail base heal with provider-side Mermaid Tears. The preview excludes the Ultimate from armor and suppresses consumed Grail effects.
-
-- **Desktop** — Highlight a nearby stop on the replay map. Compare the selected device’s current build target with recorded stacks and prices to suggest checking a Mirror Room or collecting shards first.
-
-- **Desktop + In-game** — Track a confirmed local Hungry Grass reset separately from revival in Run History. Optional Collection alerts remind you to collect healing orbs after getting back up. The current bonus stays unknown when pickup counts are unavailable.
-
-- **Desktop** — Browse saved builds by portrait, choose a hero from a grid and edit numbered talent slots. Inspect talent and object tooltips in saved builds and the editor. Active set bonuses are highlighted in green. Browse larger icons with descriptions and set effects below the grid. Preview choices above the confirmation buttons and adjust rarity or quantity directly on the build with mouse, keyboard or controller.
-
-- **In-game** — Show a conditional Magic Mirror budget for a missing target copy when ownership, global discounts and shard balance are known. Check availability in the game menu.
-
-- **Desktop** — Explore Ogre Blood and Golden Egg damage in Build effects using estimated Vitality and completed groups of 150 shards spent.
-
-- **Desktop + In-game** — Enable Collection alerts in overlay settings for a three-second notice when a new set completes during quiet gameplay. Alerts start off and skip existing sets on resume.
-
-- **Desktop** — Show game compatibility warnings for paired gaming devices and partial recordings. Distinguish an unreadable executable from an unsupported patch in the Windows launcher.
-
-- **Desktop** — Replay maps distinguish discovery, proximity and observed teleporter activation. Exclude stale markers and unverified teleporters from nearest-pin guidance after gaps.
-
-- **Desktop + In-game** — Set or clear a hero’s overlay target on the selected paired gaming device. Confirm the saved target, detect conflicts and keep the build editor open when switching devices.
-
-- **Desktop** — Preview and save a local diagnostic report from a Run History bookmark. Include selected stats and advice categories without attaching recordings, device identities or private notes.
-
-- **Desktop + In-game** — Record offer advice with new runs. Click the advice line, press C or move the right stick sideways to compare with current scoring at the same moment. Current scoring ignores active local targets.
-
-- **Desktop** — Preview planned object effects and collections in the build editor. See which Legendaries the Mortar consumes.
-
-- **Desktop + In-game** — Record the exact executable fingerprint so stats from different patches can be compared separately, even when both support the same recording features.
-
-- **Desktop** — Edit ten fixed talent slots and diamond-shaped magical objects with mouse, keyboard or controller. Keep gaps, adjust rarity and stacks, preview Mortar damage and clear incompatible upgrades when switching Ultimates.
-
-- **Desktop + In-game** — Distinguish known modifiers, incomplete data and confirmed unmodified runs in Run History. Explain doubled starting health without scaling recorded HP again.
-
-- **Desktop** — Review builds with hero portraits, talent icons and magical object stacks.
-- **Desktop** — Create, edit, favorite and share plans in Builds. Extract goals from local, paired and downloaded runs or import a compatible Ravenswatch build from Social or Downloads.
-- **Desktop + In-game** — Set a local target for each hero to guide verified talent and magical object offers. Completed stacks stop receiving priority.
-- **Desktop** — Show stacked effects for all 30 collectible objects and distinguish active bonuses from missing copies.
-- **In-game** — Mark confirmed corpse gambles with a die alongside the potential reward and risk, even without game textures.
-- **Desktop** — Review distance along recorded trails, first sightings, activated teleporters, the nearest undimmed pin and hidden map pins. Compare observed ally damage gains and low health within the current party.
-- **In-game** — Sample moving heroes twice a second and keep stationary positions fresh during long stops.
+- **Desktop** — Create, favorite and share plans in Builds. Extract a build from the end of a run or the selected moment in a local, paired or downloaded replay. [#98](https://github.com/buddy-kit/mod-ravenswatch/pull/98) [#197](https://github.com/buddy-kit/mod-ravenswatch/pull/197)
+- **Desktop** — Choose talents and magical objects from icon grids. Adjust rarity and stacks, inspect collection bonuses and name your build with the on-screen keyboard. Changing your Ultimate clears its upgrade. [#157](https://github.com/buddy-kit/mod-ravenswatch/pull/157) [#169](https://github.com/buddy-kit/mod-ravenswatch/pull/169) [#177](https://github.com/buddy-kit/mod-ravenswatch/pull/177)
+- **Desktop** — Compare estimated level 10 HP and ability bonuses side by side. Try melodies, modifiers and fountains without changing the saved build. Effects are estimates and exclude healing orb stacks. [#178](https://github.com/buddy-kit/mod-ravenswatch/pull/178) [#181](https://github.com/buddy-kit/mod-ravenswatch/pull/181) [#202](https://github.com/buddy-kit/mod-ravenswatch/pull/202)
+- **Desktop + In-game** — Set a target per hero on one or all paired gaming devices. Completed stacks stop receiving priority. Check the estimated shard budget for a missing object at a Magic Mirror. [#154](https://github.com/buddy-kit/mod-ravenswatch/pull/154) [#176](https://github.com/buddy-kit/mod-ravenswatch/pull/176) [#191](https://github.com/buddy-kit/mod-ravenswatch/pull/191)
+- **Desktop** — Open actions for runs, builds and saves with Y, Triangle, Shift+F10 or right-click. Selecting a build opens the editor directly. [#197](https://github.com/buddy-kit/mod-ravenswatch/pull/197)
+- **Desktop** — Delete a finished recording or verified backup on a trusted personal device. **Deletion affects the original.** Deleting a remote run also removes the matching copy on this viewer. Update both devices first. Whole-profile restore remains local and replaces the current profile. [#198](https://github.com/buddy-kit/mod-ravenswatch/pull/198)
+- **Desktop** — Follow replay routes, teleporter activations and nearby stops. Review camp purchases, recorded modifiers and changes in your party’s health. [#99](https://github.com/buddy-kit/mod-ravenswatch/pull/99) [#159](https://github.com/buddy-kit/mod-ravenswatch/pull/159) [#163](https://github.com/buddy-kit/mod-ravenswatch/pull/163) [#190](https://github.com/buddy-kit/mod-ravenswatch/pull/190)
+- **In-game** — Enable optional Collection alerts for completed sets and Hungry Grass resets. Alerts start off. [#100](https://github.com/buddy-kit/mod-ravenswatch/pull/100) [#158](https://github.com/buddy-kit/mod-ravenswatch/pull/158)
 
 ### Changed
 
-- **Desktop** — Align ability icons, stats and values in compact Effects rows. Show in-game melody icons when available and keep symbols as a fallback. Remove manual reward, stat and healing orb inputs from Run assumptions.
-
-- **Installer** — Check every plugin package for the retired Build Maker endpoint and URL import prompts. Previously saved plans still work offline.
-
-- **Desktop** — Keep the Mortar damage total in Effects and remove the duplicate summary from magical object grids.
-- **Desktop** — Show the active controller or keyboard glyph inside each build adjustment button.
-- **Desktop** — Keep build editor descriptions below the grid and use one set of rarity and quantity controls for the highlighted slot. Controller and keyboard shortcuts remain available.
-- **Desktop** — Match Run History magical objects to the rarity-colored diamonds in Builds. Keep square talent frames and compact stack counts.
-- **Desktop** — Open Builds one tab after Run History. Saved Games follows Builds in the header and keyboard and controller navigation.
-
-- **Desktop + In-game** — Keep recording and HUD stats when only executable resources or build metadata change. Pause advice and automatic backups until verified. A changed native layout still pauses live features.
-
-- **Desktop** — Show the Ravenswatch companion icon beside the title in the repository guide.
+- **Desktop** — Builds now follows Run History, with Saved Games third. Magical objects use rarity-colored diamonds in Run History. [#134](https://github.com/buddy-kit/mod-ravenswatch/pull/134) [#135](https://github.com/buddy-kit/mod-ravenswatch/pull/135)
+- **Desktop + In-game** — After a metadata-only game update, recording and HUD stats can continue while advice and automatic backups pause. An incompatible game layout pauses live features. Existing recordings remain available. [#133](https://github.com/buddy-kit/mod-ravenswatch/pull/133) [#148](https://github.com/buddy-kit/mod-ravenswatch/pull/148)
+- **Installer** — Install with Buddy 0.4.1. Previously saved plans open offline. Build Maker URL import is unavailable in this release. [#132](https://github.com/buddy-kit/mod-ravenswatch/pull/132) [#184](https://github.com/buddy-kit/mod-ravenswatch/pull/184)
 
 ### Fixed
 
-- **Desktop** — Show recorded HP in shared co-op stats and summaries even when health is fractional. Round positive fractions up so a living hero never appears down.
+- **Desktop + In-game** — Recognize victories when the final hit also levels up the hero. Keep co-op trails and revivals with the right teammate and show fractional HP without incorrectly reporting a down. [#101](https://github.com/buddy-kit/mod-ravenswatch/pull/101) [#162](https://github.com/buddy-kit/mod-ravenswatch/pull/162) [#192](https://github.com/buddy-kit/mod-ravenswatch/pull/192)
+- **Desktop** — Preserve talent rarities and exclude removed or uncertain objects when extracting a build from a replay. [#108](https://github.com/buddy-kit/mod-ravenswatch/pull/108) [#150](https://github.com/buddy-kit/mod-ravenswatch/pull/150) [#188](https://github.com/buddy-kit/mod-ravenswatch/pull/188)
+- **In-game** — Avoid stale suggestions during rerolls and prompt you to verify uncertain Star costs. Unknown choices can pause advice without interrupting combat recording. [#160](https://github.com/buddy-kit/mod-ravenswatch/pull/160) [#165](https://github.com/buddy-kit/mod-ravenswatch/pull/165) [#186](https://github.com/buddy-kit/mod-ravenswatch/pull/186)
+- **CLI** — Match Run History’s handling of Avalon victories and saved checkpoints in regression reports. [#109](https://github.com/buddy-kit/mod-ravenswatch/pull/109)
 
-- **Desktop + In-game** — Budget for the same lowest-cost target copy on the map and at the Magic Mirror. Skip disputed stacks after trades and recalculate after each purchase.
-
-- **Desktop + In-game** — Show Elaine’s estimated HP cost. Match payments to rewards for Elaine, Victor and the King’s Man in run history, and identify the talents Finn upgraded for shards.
-
-- **Desktop** — Preserve uncertain inventory after trades and removals when sharing runs. Keep stale pickup totals out of builds extracted from downloaded replays.
-
-- **Desktop** — Restore replay map suggestions for fountains, Dream Crystals and Mirror Rooms when the game records decimal HP and shard balances.
-
-- **In-game** — Keep the Hungry Grass revival reminder when a teammate also falls. Clear stale reminders after a recording gap or party change.
-
-- **Desktop + In-game** — Keep stale and partial rewards hidden during a paid reroll, even when the Star balance or talent count briefly disappears.
-
-- **Desktop** — Show recorded difficulty and known modifiers in shared replays and reports. Keep the partial recording warning when sharing a run recorded after a game update.
-
-- **Desktop** — Restore the compact difficulty tooltip when a run has no recorded modifiers.
-- **Desktop** — Keep picker shortcuts readable, preview pending choices in their slots and open Builds on the first saved plan or the hero gallery.
-
-- **In-game** — Withhold price estimates when the current price multiplier is missing, invalid or changes during sampling. Keep the remaining observed modifiers available.
-
-- **Desktop** — Keep map trails and revivals attached to the same teammate when party rows reorder. Skip ambiguous or replaced seats and include the fourth seat.
-
-- **Desktop** — Keep removed items out of recovered builds when cumulative grants reappear after an inventory snapshot or a co-op recording loses the current item list.
-
-- **Desktop + In-game** — Warn when an unfamiliar talent or object makes a menu unsafe to rank. Keep health and combat recording active, recover automatically on recognized choices and resolve Aladdin’s Aerial Catch separately from Carmilla’s Life Essence.
-
-- **In-game** — Keep unidentified camp trades neutral, distinguish Cowherd’s one-Star option and show the cost alongside low-health advice for Hua and Elaine.
-
-- **Desktop** — Keep co-op analysis tied to the same player when teammates change display order. Include the fourth slot, ignore duplicate bindings and reset player focus across recording boundaries.
-
-- **Desktop** — Cancelling build edits returns focus to the original library row. Backing out of an icon picker keeps the draft intact and restores slot focus.
-
-- **Desktop** — Stop replay and extracted builds from restoring removed objects from cumulative pickup counts. Keep Legendary and Cursed objects at one copy across additional grants and resumed chapters.
-
-- **In-game** — Prompt players to check unverified reroll costs before spending Stars. Keep the fallback talent visible and suppress late reroll prompts on cached offers.
-
-- **Desktop + In-game** — Reject duplicate Legendary and Cursed stacks in build goals. Pause reward suggestions when an offer still shows an owned unique object, including Hungry Grass after revival.
-
-- **In-game** — Favor a spare parry over Defense cooldown reduction for Sun Wukong. Successful blocks reset Empty Palm, while Moonstone and collection bonuses still count.
-
-- **CLI** — Match Run History when identifying legacy Avalon victories and saved checkpoints in regression reports.
-- **Desktop** — Keep recorded talent rarities when extracting builds from local, paired and downloaded runs.
-
-- **In-game** — Frame magical objects such as Goldilocks’ Porridge in their original diamond shape above the rarity label.
-- **CLI** — Count confirmed inventory picks in regression totals and list choices that differed from advice.
-- **Desktop** — Keep stationary local map trails connected across menu pauses when the chapter clock confirms continuity.
-- **Desktop + In-game** — Recognize solo Adventure victories when the last hit also levels up the hero, including previously recorded runs with matching evidence.
+[Full comparison](https://github.com/buddy-kit/mod-ravenswatch/compare/v0.7.0...v0.8.0)
 
 ## [0.7.0] - 2026-12-30
 
@@ -427,7 +327,8 @@ Windows x64 support debuts in this release with an experimental installer and a 
 - **Installer** — Drag-to-install disk image for Apple silicon Macs.
 - **Desktop + In-game** — Opt-in chapter backups, local whole-profile recovery, and separate retention settings for runs and saves.
 
-[Unreleased]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/buddy-kit/mod-ravenswatch/compare/v0.5.0...v0.5.1
