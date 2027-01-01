@@ -671,7 +671,7 @@ impl App {
                 [img.width() as usize, img.height() as usize],
                 img.as_raw(),
             );
-            let options = if matches!(hero, "@Challenge" | "@Map" | "@Party") {
+            let options = if matches!(hero, "@Challenge" | "@Map" | "@Party" | "@Melody") {
                 TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear))
             } else {
                 TextureOptions::LINEAR

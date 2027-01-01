@@ -12,8 +12,8 @@ The current release candidate is 0.8.0-rc9.
 
 - **CLI** — Compare fresh level-one hero stats with `regression --summary`. Keep observed and maximum health separate alongside recorded modifiers, difficulty and game build.
 
-- **Desktop** — Preview melodies, game modifiers, map rewards and extra stats in a compact icon grid below the Effects cards. Hover or focus an icon to inspect its effect.
-- **Desktop** — Show the Hero card first in Effects with estimated level 10 maximum HP, Vitality adjustments and observed growth beyond level 10.
+- **Desktop** — Preview melodies, game modifiers and map or object effects in a compact icon grid below the results. Hover or focus an icon to inspect its effect.
+- **Desktop** — Show the Hero row first in Effects with estimated level 10 maximum HP, Vitality adjustments and observed growth beyond level 10.
 - **Desktop** — Review and apply a hero’s build across paired gaming devices from any viewer, with per-device confirmations and manual retry for failed updates.
 - **Desktop** — Identify active builds with a green Target badge for the selected device. Controller focus stays gold.
 
@@ -35,7 +35,7 @@ The current release candidate is 0.8.0-rc9.
 
 - **In-game** — Show a conditional Magic Mirror budget for a missing target copy when ownership, global discounts and shard balance are known. Check availability in the game menu.
 
-- **Desktop** — Explore Ogre Blood and Golden Egg damage in Build effects using total Vitality and completed groups of 150 shards spent. Leave inputs unknown to see each rule without an assumed total.
+- **Desktop** — Explore Ogre Blood and Golden Egg damage in Build effects using estimated Vitality and completed groups of 150 shards spent.
 
 - **Desktop + In-game** — Enable Collection alerts in overlay settings for a three-second notice when a new set completes during quiet gameplay. Alerts start off and skip existing sets on resume.
 
@@ -49,7 +49,7 @@ The current release candidate is 0.8.0-rc9.
 
 - **Desktop + In-game** — Record offer advice with new runs. Click the advice line, press C or move the right stick sideways to compare with current scoring at the same moment. Current scoring ignores active local targets.
 
-- **Desktop** — Preview planned object effects and collections in the build editor. Try different Vitality and healing orb counts without changing your build, and see which Legendaries the Mortar consumes.
+- **Desktop** — Preview planned object effects and collections in the build editor. See which Legendaries the Mortar consumes.
 
 - **Desktop + In-game** — Record the exact executable fingerprint so stats from different patches can be compared separately, even when both support the same recording features.
 
@@ -66,6 +66,8 @@ The current release candidate is 0.8.0-rc9.
 - **In-game** — Sample moving heroes twice a second and keep stationary positions fresh during long stops.
 
 ### Changed
+
+- **Desktop** — Align ability icons, stats and values in compact Effects rows. Show in-game melody icons when available and keep symbols as a fallback. Remove manual reward, stat and healing orb inputs from Run assumptions.
 
 - **Installer** — Check every plugin package for the retired Build Maker endpoint and URL import prompts. Previously saved plans still work offline.
 
