@@ -543,6 +543,8 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
                 | "lobby_allies"
                 | "game_difficulty"
                 | "run_modifiers"
+                | "modifier_coverage"
+                | "coverage"
                 | "level"
                 | "hero_rank"
                 | "hp"
