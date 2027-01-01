@@ -49,6 +49,8 @@ The current release candidate is 0.8.0-rc3.
 
 ### Fixed
 
+- **In-game** — Keep unidentified camp trades neutral, distinguish Cowherd’s one-Star option and show the cost alongside low-health advice for Hua and Elaine.
+
 - **Desktop** — Keep co-op analysis tied to the same player when teammates change display order. Include the fourth slot, ignore duplicate bindings and reset player focus across recording boundaries.
 
 - **Desktop** — Cancelling build edits returns focus to the original library row. Backing out of an icon picker keeps the draft intact and restores slot focus.
