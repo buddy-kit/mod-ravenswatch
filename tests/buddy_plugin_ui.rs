@@ -687,8 +687,9 @@ fn build_editor_saves_activates_and_cancels_delete_on_handheld() -> anyhow::Resu
     let mut recv = child.stdout.take().unwrap();
     let mut frame = 0;
     for key in [
-        Tab, Enter, Enter, ArrowDown, Enter, ArrowDown, Enter, Escape, ArrowDown,
-        Enter, ArrowDown, ArrowRight, ArrowRight, ArrowLeft, Escape, ArrowUp, ArrowUp, Enter, Enter, Enter, Enter,
+        Tab, Enter, Enter, ArrowDown, Enter, F, Enter,
+        ArrowDown, Enter, Enter, Enter, R, Escape,
+        ArrowUp, ArrowUp, Enter, Enter, Enter, Enter,
         ArrowUp, Enter, Escape,
     ] {
         for pressed in [true, false] {
@@ -726,6 +727,9 @@ fn build_editor_saves_activates_and_cancels_delete_on_handheld() -> anyhow::Resu
         serde_json::from_slice(&std::fs::read(home.path().join("config/builds-v1.json"))?)?;
     assert_eq!(saved[0]["active"], true);
     assert_eq!(saved[0]["goals"]["items"][0]["count"], 1);
+    let starter = saved[0]["goals"]["talents"][0].as_str().unwrap();
+    assert_eq!(saved[0]["slots"][starter], 1);
+    assert_eq!(saved[0]["tiers"][starter], "Rare");
     assert_eq!(saved[0]["goals"]["talents"].as_array().unwrap().len(), 1);
     Ok(())
 }

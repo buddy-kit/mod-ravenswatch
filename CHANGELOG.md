@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc2.
 
 ### Added
 
+- **Desktop** — Edit ten fixed talent slots and diamond-shaped magical objects with mouse, keyboard or controller. Keep gaps, adjust rarity and stacks, preview Mortar damage and clear incompatible upgrades when switching Ultimates.
+
 - **Desktop + In-game** — Distinguish known modifiers, incomplete data and confirmed unmodified runs in Run History. Explain doubled starting health without scaling recorded HP again.
 
 - **Desktop** — Review builds with hero portraits, talent icons and magical object stacks.
