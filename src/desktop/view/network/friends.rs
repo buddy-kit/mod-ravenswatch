@@ -94,7 +94,11 @@ impl Perspective {
                 ms: f.ms,
                 level: num(r, "level"),
                 chapter: num(r, "chapter"),
-                hp: num(r, "hp"),
+                // Keep the integer wire format without reporting a living hero as down.
+                hp: r.get("hp")
+                    .and_then(serde_json::Value::as_f64)
+                    .filter(|hp| (0.0..=u32::MAX as f64).contains(hp))
+                    .map(|hp| hp.ceil() as u64),
                 damage: damage(r),
             });
         }
@@ -817,7 +821,7 @@ mod tests {
 
     fn run(n: usize) -> Run {
         let dir = crate::library::tests::Temp::new();
-        let data=(0..150).map(|i|serde_json::json!({"version":1,"elapsed_ms":i*1000,"snapshot":{"status":"fresh","data":{"hero_name":"Scarlet","party_1_label":"secret","game_session_size":n,"level":3,"chapter":0,"hp":70,"damage":10+i}}}).to_string()).collect::<Vec<_>>().join("\n");
+        let data=(0..150).map(|i|serde_json::json!({"version":1,"elapsed_ms":i*1000,"snapshot":{"status":"fresh","data":{"hero_name":"Scarlet","party_1_label":"secret","game_session_size":n,"level":3,"chapter":0,"hp":0.25,"damage":10+i}}}).to_string()).collect::<Vec<_>>().join("\n");
         std::fs::write(dir.recordings().join("clock.jsonl"), data).unwrap();
         (*review::Index::default().scan(&dir.0).unwrap().remove(0)).clone()
     }
@@ -854,6 +858,7 @@ mod tests {
         r.archived = false;
         let p = Perspective::from_run(&r, false).unwrap();
         assert_eq!(p.samples.len(), 1);
+        assert_eq!(p.samples[0].hp, Some(1));
         assert!(Perspective::from_run(&r, true).is_none());
         let mut shares = Shares::new();
         shares.insert(("a".into(), Feed::Live), (Instant::now(), p.clone()));
@@ -869,6 +874,7 @@ mod tests {
         let p = Perspective::from_run(&r, true).unwrap();
         assert!((2..=121).contains(&p.samples.len()));
         assert_eq!(p.samples.last().unwrap().ms, r.end());
+        assert!(p.samples.iter().all(|s| s.hp == Some(1)));
         r.save = Some("private".into());
         assert!(Perspective::from_run(&r, true).is_none());
     }
