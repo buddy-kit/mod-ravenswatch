@@ -89,7 +89,7 @@ pub(super) fn row_text(
 }
 
 impl App {
-    fn challenge_icon(&mut self, ui: &Ui, id: &str, center: Pos2, size: f32) -> bool {
+    pub(super) fn challenge_icon(&mut self, ui: &Ui, id: &str, center: Pos2, size: f32) -> bool {
         let key = self.texture(ui, "@Challenge", id);
         let Some(texture) = self.textures.get(&key) else {
             return false;

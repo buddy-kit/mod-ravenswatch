@@ -176,6 +176,9 @@ pub(crate) fn catalog() -> HashMap<String, String> {
     #[cfg(feature = "desktop")]
     {
         crate::desktop::challenges::add_icons(&mut art);
+        for id in ["LuckyHans", "Turtle", "LadyLake", "Hansel", "MerryMen"] {
+            art.insert(format!("@Melody/{id}"), format!("Melodies/UI_Melody_Icon_{id}"));
+        }
         for n in 2..=4 {
             art.insert(format!("@Party/{n}"), format!("BookMenu/UI_Icon_PlayerResult_{n}"));
         }

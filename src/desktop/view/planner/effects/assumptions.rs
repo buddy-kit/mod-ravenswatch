@@ -23,9 +23,9 @@ impl<'a> Tile<'a> {
         }
     }
 
-    fn melody(melody: Melody, value: Value<'a>) -> Self {
+    fn melody(melody: Melody, art: &'static str, value: Value<'a>) -> Self {
         let info = melody.info();
-        Self::new(info.name, info.effect, "", value)
+        Self::new(info.name, info.effect, art, value)
     }
 
     fn state(&self) -> (String, bool) {
@@ -58,19 +58,19 @@ impl<'a> Grid<'a> {
             (
                 "Melodies",
                 vec![
-                    Tile::melody(Melody::LuckyHans, Switch(&mut s.lucky)),
-                    Tile::melody(Melody::Tortoise, Switch(&mut s.tortoise)),
-                    Tile::melody(Melody::Lady, Switch(&mut s.lady)),
+                    Tile::melody(Melody::LuckyHans, "@Melody/LuckyHans", Switch(&mut s.lucky)),
+                    Tile::melody(Melody::Tortoise, "@Melody/Turtle", Switch(&mut s.tortoise)),
+                    Tile::melody(Melody::Lady, "@Melody/LadyLake", Switch(&mut s.lady)),
                     Tile::new(
                         "Hansel and Gretel",
                         "Count 20-second intervals after awakening, before the final fight. Each adds 8 DMG.",
-                        "",
+                        "@Melody/Hansel",
                         Points(&mut s.hansel),
                     ),
                     Tile::new(
                         "Merry Men",
                         "Number of keys collected with this melody. Each grants 150 shards.",
-                        "@Map/Key",
+                        "@Melody/MerryMen",
                         Points(&mut s.keys),
                     ),
                 ],
@@ -115,7 +115,7 @@ impl<'a> Grid<'a> {
                 vec![
                     Tile::new(
                         "Healing fountains",
-                        "Count used fountains. Each grants 10 Vitality, or 20 with Lady of the Lake. Total Vitality overrides this.",
+                        "Count used fountains. Each grants 10 Vitality, or 20 with Lady of the Lake.",
                         "@Map/Healing Fountain",
                         Points(&mut s.fountains),
                     ),
@@ -129,14 +129,6 @@ impl<'a> Grid<'a> {
             ),
         ];
         let objects = &mut rows[2].1;
-        if copies(goals, GRASS) > 0 {
-            objects.push(Tile::new(
-                "Hungry Grass",
-                "Healing orbs since the last Death’s Door. Each adds 1 DMG.",
-                items::name(GRASS),
-                Points(&mut s.orbs),
-            ));
-        }
         if copies(goals, EGG) > 0 {
             objects.push(Tile::new(
                 "Golden Egg",
@@ -153,39 +145,6 @@ impl<'a> Grid<'a> {
                 Points(&mut s.grail_base),
             ));
         }
-        let rewards = vec![
-            Tile::new(
-                "Extra DMG",
-                "Additional DMG points from other sources.",
-                "Silver Bullets",
-                Points(&mut s.extra_damage),
-            ),
-            Tile::new(
-                "Extra armor",
-                "Additional armor points from other sources.",
-                "Adamant",
-                Points(&mut s.extra_armor),
-            ),
-            Tile::new(
-                "Extra crit chance",
-                "Additional critical chance in percentage points.",
-                "Four-Leaf Clover",
-                Points(&mut s.extra_crit),
-            ),
-            Tile::new(
-                "Extra crit damage",
-                "Additional critical damage in percentage points.",
-                "Whetstone",
-                Points(&mut s.extra_crit_damage),
-            ),
-            Tile::new(
-                "Total Vitality",
-                "Override build and fountain Vitality with the actual total. Reset to use the estimate.",
-                "Golden Apple",
-                Points(&mut s.vitality),
-            ),
-        ];
-        rows.push(("Rewards and stats", rewards));
         Self(rows)
     }
 
@@ -216,7 +175,7 @@ impl<'a> Grid<'a> {
         let [_, _, less, more] = app.controls.device.labels();
         ui.spacing_mut().item_spacing = vec2(6., 4.);
         let width = ((ui.available_width() - 24.) / 5.).min(78.);
-        for (row, (name, tiles)) in self.0.into_iter().enumerate() {
+        for (name, tiles) in self.0 {
             ui.label(RichText::new(name).color(MINT).size(15.));
             ui.horizontal(|ui| {
                 for mut tile in tiles {
@@ -262,9 +221,7 @@ impl<'a> Grid<'a> {
                         StrokeKind::Inside,
                     );
                     let c = rect.center_top() + vec2(0., 21.);
-                    if row == 0 {
-                        melody_icon(ui.painter(), c, i - GROUPS.len());
-                    } else if let Some(id) = tile.art.strip_prefix("@Challenge/") {
+                    if let Some(id) = tile.art.strip_prefix("@Challenge/") {
                         if let Some(m) = crate::desktop::challenges::MODIFIERS
                             .iter()
                             .find(|m| m.id == id)
@@ -274,23 +231,12 @@ impl<'a> Grid<'a> {
                                 m,
                                 c,
                                 18.,
-                                |ui, _, pos, size| {
-                                    let key = app.texture(ui, "", tile.art);
-                                    let Some(t) = app.textures.get(&key) else {
-                                        return false;
-                                    };
-                                    ui.painter().image(
-                                        t.id(),
-                                        Rect::from_center_size(pos, Vec2::splat(size)),
-                                        Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                                        Color32::WHITE,
-                                    );
-                                    true
-                                },
+                                |ui, id, pos, size| app.challenge_icon(ui, id, pos, size),
                             );
                         }
                     } else {
-                        let key = app.texture(ui, "", tile.art);
+                        let (category, id) = tile.art.split_once('/').unwrap_or(("", tile.art));
+                        let key = app.texture(ui, category, id);
                         if let Some(t) = app.textures.get(&key) {
                             ui.painter().image(
                                 t.id(),
@@ -298,6 +244,8 @@ impl<'a> Grid<'a> {
                                 Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
                                 Color32::WHITE,
                             );
+                        } else if category == "@Melody" {
+                            melody_icon(ui.painter(), c, id);
                         } else {
                             badge(ui, c, tile.name, if on { MINT } else { GOLD });
                         }
@@ -350,13 +298,13 @@ impl<'a> Grid<'a> {
     }
 }
 
-// Melody tiles use compact symbols when no game sheet is available.
-fn melody_icon(p: &Painter, c: Pos2, index: usize) {
+// Melody tiles use compact symbols when no game texture is available.
+fn melody_icon(p: &Painter, c: Pos2, id: &str) {
     let line = |a: Vec2, b: Vec2, color| {
         p.line_segment([c + a, c + b], Stroke::new(3_f32, color));
     };
-    match index {
-        0 => {
+    match id {
+        "LuckyHans" => {
             for x in [-6., 6.] {
                 for y in [-6., 6.] {
                     p.circle_filled(c + vec2(x, y), 6., MINT);
@@ -364,7 +312,7 @@ fn melody_icon(p: &Painter, c: Pos2, index: usize) {
             }
             p.circle_filled(c, 3., GOLD);
         }
-        1 => {
+        "Turtle" => {
             for x in [-7., 7.] {
                 for y in [-10., 10.] {
                     p.circle_filled(c + vec2(x, y), 3., MINT);
@@ -379,7 +327,7 @@ fn melody_icon(p: &Painter, c: Pos2, index: usize) {
             );
             diamond(p, c, 6., INK, MINT);
         }
-        2 => {
+        "LadyLake" => {
             for y in [-6., 1., 8.] {
                 let pts = (-14..=14)
                     .map(|i| c + vec2(i as f32, y + 2.5 * (i as f32 * 0.4).sin()))
@@ -390,7 +338,7 @@ fn melody_icon(p: &Painter, c: Pos2, index: usize) {
                 ));
             }
         }
-        3 => {
+        "Hansel" => {
             p.circle_filled(c + vec2(0., -9.), 6., GOLD);
             for sign in [-1., 1.] {
                 for (y, x) in [(-3., 12.), (12., 7.)] {
@@ -408,6 +356,32 @@ fn melody_icon(p: &Painter, c: Pos2, index: usize) {
             line(vec2(3., -3.), vec2(-12., 12.), GOLD);
             line(vec2(-10., 10.), vec2(-14., 6.), GOLD);
             line(vec2(-5., 5.), vec2(-9., 1.), GOLD);
+        }
+    }
+}
+
+#[test]
+fn assumptions_use_catalog_art_and_skip_orb_counts() {
+    let mut s = Scenario::default();
+    let goals = [Goal {
+        id: "Temp_Dmg_Per_Health_Globe".into(),
+        count: 1,
+    }];
+    let grid = Grid::new(&mut s, &goals);
+    let art = crate::hud::icons::catalog();
+    assert_eq!(grid.0.len(), 3);
+    for ((_, row), (prefix, count)) in
+        grid.0
+            .iter()
+            .zip([("@Melody/", 5), ("@Challenge/", 5), ("@Map/", 2)])
+    {
+        assert_eq!(row.len(), count);
+        for tile in row {
+            assert!(
+                tile.art.starts_with(prefix) && art.contains_key(tile.art),
+                "{}",
+                tile.name
+            );
         }
     }
 }

@@ -8,14 +8,11 @@ const OGRE: &str = "Damage_Per_Vitality";
 const GRAIL: &str = "Defense_Heal";
 const TEARS: &str = "Healing_Effect";
 const HIDE: &str = "Gain_Armor_From_Talents_Rarity";
-const GRASS: &str = "Temp_Dmg_Per_Health_Globe";
 
 #[derive(Default)]
 pub(super) struct Scenario {
     pub(super) reveal: bool,
     pub(super) focus: Option<usize>,
-    vitality: Option<u16>,
-    orbs: Option<u16>,
     spent_groups: Option<u16>,
     lucky: bool,
     solid: bool,
@@ -29,10 +26,6 @@ pub(super) struct Scenario {
     idols: Option<u16>,
     hansel: Option<u16>,
     keys: Option<u16>,
-    extra_damage: Option<u16>,
-    extra_armor: Option<u16>,
-    extra_crit: Option<u16>,
-    extra_crit_damage: Option<u16>,
     grail_base: Option<u16>,
 }
 
@@ -387,23 +380,16 @@ impl Scenario {
         stats.add(
             "Hero",
             "DMG",
-            5. * lake * amount(self.idols) + 8. * amount(self.hansel) + amount(self.extra_damage),
+            5. * lake * amount(self.idols) + 8. * amount(self.hansel),
             "",
         );
-        stats.add("Hero", "Armor", amount(self.extra_armor), "");
-        stats.add("Hero", "Crit", amount(self.extra_crit), "%");
-        stats.add("Hero", "Crit damage", amount(self.extra_crit_damage), "%");
         stats.add(
             "Economy",
             "Key rewards · shards",
             150. * amount(self.keys),
             "",
         );
-        let added = self.vitality.map_or_else(
-            || 10. * lake * amount(self.fountains),
-            |v| f64::from(v) - stats.vitality(),
-        );
-        stats.add("Hero", "Vitality", added, "");
+        stats.add("Hero", "Vitality", 10. * lake * amount(self.fountains), "");
         let v = stats.vitality();
         stats.add(
             "Hero",
@@ -413,9 +399,6 @@ impl Scenario {
         );
         if n(MIRROR) > 0. {
             stats.add("Hero", "HP from Vitality", v * 0.5, "%");
-        }
-        if let Some(v) = self.orbs {
-            stats.add("Hero", "DMG", n(GRASS) * f64::from(v), "");
         }
         if let Some(v) = self.spent_groups {
             stats.add("Hero", "DMG", n(EGG) * f64::from(v), "");
@@ -433,6 +416,82 @@ impl Scenario {
         stats
     }
 }
+
+fn stat_line(ui: &mut Ui, label: &str, value: String, color: Color32) {
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), 21.),
+        Layout::right_to_left(Align::Center),
+        |ui| {
+            ui.add(Label::new(RichText::new(value).size(17.).color(color)).extend());
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(Label::new(RichText::new(label).size(16.).color(PAPER)).wrap());
+            });
+        },
+    );
+}
+
+fn stat_group(
+    ui: &mut Ui,
+    group: &str,
+    texture: Option<TextureId>,
+    entries: &[(&str, f64, &str)],
+    hp: Option<u32>,
+) {
+    let narrow = ui.available_width() < 350.;
+    let column = if narrow { 108. } else { 132. };
+    let mut bounds = ui.available_rect_before_wrap();
+    bounds.min.x += column;
+    let rows = ui
+        .scope_builder(UiBuilder::new().max_rect(bounds), |ui| {
+            ui.set_min_height(28.);
+            ui.spacing_mut().item_spacing.y = 1.;
+            if entries.len() + usize::from(group == "Hero") == 1 {
+                ui.add_space(3.);
+            }
+            if group == "Hero" {
+                stat_line(
+                    ui,
+                    if narrow {
+                        "HP · Lv 10"
+                    } else {
+                        "Max HP · Level 10"
+                    },
+                    hp.map_or_else(|| "Unknown".into(), |v| format!("≈ {v}")),
+                    PAPER,
+                );
+            }
+            for &(label, value, unit) in entries {
+                let good = if matches!(label, "Prices" | "Cooldown") {
+                    value < 0.
+                } else {
+                    value > 0.
+                };
+                let rounded = (value * 100.).round() / 100.;
+                stat_line(
+                    ui,
+                    label,
+                    format!("{rounded:+}{unit}"),
+                    if good { MINT } else { RED },
+                );
+            }
+        })
+        .response
+        .rect;
+    let mut heading = ui.new_child(
+        UiBuilder::new()
+            .max_rect(Rect::from_min_size(
+                rows.min - vec2(column, 0.),
+                vec2(column, rows.height()),
+            ))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    heading.spacing_mut().item_spacing.x = 7.;
+    if let Some(id) = texture {
+        heading.image((id, Vec2::splat(28.)));
+    }
+    heading.label(title(group, if narrow { 18. } else { 20. }).color(GOLD));
+}
+
 impl App {
     pub(super) fn effect_cards(&mut self, ui: &mut Ui, input: &Input, m: &mut Planner) {
         let p = &m.draft;
@@ -469,50 +528,30 @@ impl App {
         if let Some(i) = &mut focus {
             grid.navigate(i, &stats, input);
         }
-        let reveal = |r: Response, i: usize| {
-            if focus == Some(i) && (input.row != 0 || entering) {
-                r.scroll_to_me(None);
-            }
-        };
-        let mut draw_card = |ui: &mut Ui, group: &'static str, index: usize| {
-            let entries = &stats.0[group];
-            ui.add_space(5.);
+        ui.spacing_mut().item_spacing.y = 2.;
+        for (index, group) in GROUPS.into_iter().enumerate() {
+            let Some(entries) = stats.0.get(group) else {
+                continue;
+            };
+            let icon = match group {
+                "Attack" | "Power" | "Special" | "Defense" | "Dash" => format!("@{group}"),
+                "Ultimate" => editor::positions(p)[4].clone(),
+                "Hero" => "@Portrait".into(),
+                _ => String::new(),
+            };
+            let texture = (!icon.is_empty())
+                .then(|| self.texture(ui, &p.goals.hero, &icon))
+                .and_then(|key| self.textures.get(&key))
+                .map(TextureHandle::id);
             let active = focus == Some(index);
-            let card = Frame::new()
-                .fill(PANEL)
-                .stroke(Stroke::new(1_f32, if active { GOLD } else { EDGE }))
-                .corner_radius(6)
-                .inner_margin(10);
-            let r = card.show(ui, |ui| {
+            let frame = Frame::new()
+                .inner_margin(Margin::symmetric(5, 5))
+                .corner_radius(4)
+                .fill(if active { PANEL } else { Color32::TRANSPARENT });
+            let r = frame.show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let icon = match group {
-                        "Attack" | "Power" | "Special" | "Defense" | "Dash" => format!("@{group}"),
-                        "Ultimate" => editor::positions(p)[4].clone(),
-                        "Hero" => "@Portrait".into(),
-                        _ => String::new(),
-                    };
-                    if !icon.is_empty() {
-                        let key = self.texture(ui, &p.goals.hero, &icon);
-                        if let Some(t) = self.textures.get(&key) {
-                            ui.image((t.id(), Vec2::splat(30.)));
-                        }
-                    }
-                    ui.label(title(group, 21.).color(GOLD));
-                });
+                stat_group(ui, group, texture, entries, hp);
                 if group == "Hero" {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Max HP · Level 10").size(16.).color(PAPER));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(
-                                    hp.map_or_else(|| "Unknown".into(), |v| format!("≈ {v}")),
-                                )
-                                .size(17.)
-                                .color(PAPER),
-                            );
-                        });
-                    });
                     ui.label(small(
                         "+10% max HP per level after 10 · observed in replays",
                     ));
@@ -520,30 +559,17 @@ impl App {
                         ui.label(small("Based on historical starting HP"));
                     }
                 }
-                for &(label, value, unit) in entries {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(label).size(16.).color(PAPER));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let good = if matches!(label, "Prices" | "Cooldown") {
-                                value < 0.
-                            } else {
-                                value > 0.
-                            };
-                            let rounded = (value * 100.).round() / 100.;
-                            ui.label(
-                                RichText::new(format!("{rounded:+}{unit}"))
-                                    .size(17.)
-                                    .color(if good { MINT } else { RED }),
-                            );
-                        });
-                    });
-                }
             });
-            reveal(r.response, index);
-        };
-        for (index, group) in GROUPS.into_iter().enumerate() {
-            if stats.0.contains_key(group) {
-                draw_card(ui, group, index);
+            let rect = r.response.rect;
+            if active {
+                ui.painter()
+                    .rect_stroke(rect, 4., Stroke::new(1.5_f32, GOLD), StrokeKind::Inside);
+            } else {
+                ui.painter()
+                    .hline(rect.x_range(), rect.bottom(), Stroke::new(1_f32, EDGE));
+            }
+            if active && (input.row != 0 || entering) {
+                r.response.scroll_to_me(None);
             }
         }
         if grail {
@@ -591,6 +617,43 @@ fn hide_uses_rated_slots_and_excludes_the_ultimate() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effect_groups_fit_the_sidebar_without_filling_its_height() {
+        let ctx = Context::default();
+        style(&ctx);
+        for width in [284., 408., 500.] {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 800.))),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
+                    for (group, entries) in [
+                        (
+                            "Power",
+                            &[
+                                ("Crit", 40., "%"),
+                                ("Damage", 80., "%"),
+                                ("Cooldown", -43.75, "%"),
+                            ][..],
+                        ),
+                        ("Economy", &[("Key rewards · shards", 450., "")][..]),
+                    ] {
+                        let r = ui
+                            .scope(|ui| stat_group(ui, group, None, entries, None))
+                            .response
+                            .rect;
+                        assert!(
+                            r.width() <= width && r.height() <= 72.,
+                            "{group} {width} {r:?}"
+                        );
+                    }
+                });
+            });
+        }
+    }
+
     fn build(items: &[(&str, u64)]) -> Plan {
         let mut p = Plan::default();
         p.goals.items = items
@@ -614,16 +677,15 @@ mod tests {
             idols: Some(1),
             hansel: Some(2),
             keys: Some(3),
-            extra_damage: Some(5),
             ..Default::default()
         };
         assert_eq!(value(&s, &p, "Hero", "Vitality"), Some(40.));
-        assert_eq!(value(&s, &p, "Hero", "DMG"), Some(55.));
+        assert_eq!(value(&s, &p, "Hero", "DMG"), Some(50.));
         assert_eq!(value(&s, &p, "Hero", "Move speed"), Some(20.));
         assert_eq!(value(&s, &p, "Economy", "Key rewards · shards"), Some(450.));
         assert_eq!(level_ten_hp(&p, &s.stats(&p), s.solid), Some(566));
-        s.vitality = Some(0);
-        assert_eq!(value(&s, &p, "Hero", "DMG"), Some(31.));
+        s.fountains = None;
+        assert_eq!(value(&s, &p, "Hero", "DMG"), Some(26.));
         assert_eq!(level_ten_hp(&p, &s.stats(&p), s.solid), Some(472));
     }
 
@@ -656,6 +718,9 @@ mod tests {
         let mut s = Scenario::default();
         let mut cursor = 0;
         for (row, step, expected) in [
+            (-1, 0, 19),
+            (0, 1, 20),
+            (1, 0, 0),
             (1, 0, 9),
             (1, 0, 14),
             (0, 1, 15),
@@ -701,7 +766,7 @@ mod tests {
             level_ten_hp(
                 &p,
                 &Scenario {
-                    vitality: Some(40),
+                    fountains: Some(1),
                     ..Default::default()
                 }
                 .stats(&p),
@@ -743,7 +808,7 @@ mod tests {
         let p = build(&[
             (OGRE, 2),
             (EGG, 2),
-            (GRASS, 1),
+            ("Temp_Dmg_Per_Health_Globe", 1),
             (MIRROR, 1),
             (GRAIL, 1),
             (TEARS, 4),
@@ -753,14 +818,11 @@ mod tests {
         assert_eq!(value(&s, &p, "Defense", "Heal per trigger¹"), None);
         s.grail_base = Some(11);
         assert_eq!(value(&s, &p, "Defense", "Heal per trigger¹"), Some(22.));
-        s.vitality = Some(31);
         s.spent_groups = Some(4);
-        s.orbs = Some(3);
-        assert_eq!(value(&s, &p, "Hero", "DMG"), Some(32.5));
-        assert_eq!(value(&s, &p, "Hero", "HP from Vitality"), Some(15.5));
+        assert_eq!(value(&s, &p, "Hero", "DMG"), Some(8.));
         s.lucky = true;
-        assert_eq!(value(&s, &p, "Hero", "Vitality"), Some(31.));
-        s.vitality = None;
+        assert_eq!(value(&s, &p, "Hero", "DMG"), Some(29.));
+        assert_eq!(value(&s, &p, "Hero", "HP from Vitality"), Some(15.));
         assert_eq!(value(&s, &p, "Hero", "Vitality"), Some(30.));
     }
     #[test]
