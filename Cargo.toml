@@ -8,7 +8,7 @@ build = "packaging/windows/build-resource.rs"
 [features]
 windows-gui = ["desktop"]
 report-index = []
-buddy-plugin-ui = ["desktop", "dep:buddy-vulkan-bridge", "dep:buddy-plugin-api", "dep:buddy-net", "dep:directories", "dep:buddy-widgets", "dep:tokio", "dep:anyhow", "dep:dk2b-report-wire", "dep:dk2b-report-types", "dep:base64", "dep:uuid", "dep:reqwest", "dep:rustls", "dep:arboard"]
+buddy-plugin-ui = ["desktop", "dep:buddy-vulkan-bridge", "dep:buddy-plugin-api", "dep:buddy-net", "dep:directories", "dep:buddy-widgets", "dep:tokio", "dep:anyhow", "dep:dk2b-report-wire", "dep:dk2b-report-types", "dep:base64", "dep:uuid"]
 desktop = ["dep:web-time", "dep:eframe", "dep:libloading", "dep:objc2-game-controller"]
 
 [dependencies]
@@ -52,9 +52,6 @@ anyhow = { version = "1", optional = true }
 dk2b-report-wire = { path = "../Buddy/rust/report-wire", optional = true }
 dk2b-report-types = { path = "../Buddy/rust/report-types", optional = true }
 base64 = { version = "0.22", optional = true }
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"], optional = true }
-rustls = { version = "0.23", default-features = false, features = ["ring"], optional = true }
-arboard = { version = "3", default-features = false, optional = true }
 uuid = { version = "1", features = ["v4"], optional = true }
 zstd = "0.13"
 signal-hook = "0.3"

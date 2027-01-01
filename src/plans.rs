@@ -1,5 +1,4 @@
 //! Local targets are separate from imported files, recordings and shared preferences.
-pub mod maker;
 use crate::{Result, heroes, items};
 use buddy_plugin_api::build::Build;
 use serde::{Deserialize, Serialize};
