@@ -27,12 +27,7 @@ fn paid_trade(row: &Row, name: &str) -> Option<String> {
         "Finn" => (100, "Random talent upgrade", "Free Strength"),
         _ => return None,
     };
-    // Truncate each complete price. Arjan charged 89 at 0.899999976.
-    let price = |base: u32| {
-        crate::items::global_price_factor(row)
-            .map(|factor| (f64::from(base) * factor).floor() as u32)
-            .filter(|&n| n > 0)
-    };
+    let price = |base| crate::items::camp_price(row, base);
     let Some(cost) = price(base) else {
         return Some(format!("{offer} · {alternative}"));
     };
@@ -40,7 +35,7 @@ fn paid_trade(row: &Row, name: &str) -> Option<String> {
     if balance.is_some_and(|n| n < cost) {
         return Some(match name {
             "Arjan" => format!("Copy costs {cost} shards · {alternative}"),
-            "Afiong" => "Take free crit chance or crit damage".into(),
+            "Afiong" => format!("Both cost {cost} shards · Take free crit chance or crit damage"),
             _ => format!("Costs {cost} shards · {alternative}"),
         });
     }
@@ -232,10 +227,20 @@ pub fn classify(row: &Row) -> Screen {
             Some("Wandering Crone") if risky => "Take Shield to avoid a random ability curse",
             Some("Wandering Crone") => "+15 Damage costs a random ability for 90s",
             Some("Johann") => "Sacrifice your least-used ability for 90s",
-            Some("Victor") if risky => "Protect Vitality · Skip the larger crit trade",
+            Some("Victor") if risky => "Protect Vitality · 20% crit costs 30 Vitality",
             Some("Victor") => "10 or 30 Vitality for 10% or 20% crit chance",
-            Some("Elaine") if low => "Skip · Damage or Armor costs 25% max HP",
-            Some("Elaine") => "25% of max HP for Damage or Armor",
+            Some("Elaine") => {
+                let skip = if low { "Skip · " } else { "" };
+                let cost = row
+                    .get("max_hp")
+                    .and_then(Value::as_f64)
+                    .filter(|&hp| hp >= 4.)
+                    .map_or_else(
+                        || "25% max HP".to_owned(),
+                        |hp| format!("~{:.0} HP (25%)", hp / 4.),
+                    );
+                return hint("Elaine", &format!("{skip}Damage or Armor costs {cost}"));
+            }
             Some("Shoe Lady") if stars == Some(0) => "Out of Stars · Take the palm for one",
             Some("Shoe Lady") => "Fist · 100 shards · Palm · 1 Star",
             Some("Matchstick") => "Hug for Vitality or trade 5 Armor for 100 shards",
@@ -619,6 +624,19 @@ fn camp_hints_follow_the_confirmed_deal_and_balance() {
         assert_eq!(h.title, name);
         assert!(h.detail.contains(detail), "{name}: {}", h.detail);
     }
+}
+
+#[test]
+fn elaine_quotes_the_health_cost_only_with_known_maximum() {
+    let mut row = serde_json::json!({"selection_screen":"SelectionMenu","selection_kind":"refugee",
+        "selection_context":"Refugee_Scenario_Woman_2","hp":30,"max_hp":116});
+    let detail = |r: &Value| match classify(r.as_object().unwrap()) {
+        Screen::Hint(h) => h.detail,
+        _ => panic!("missing camp hint"),
+    };
+    assert_eq!(detail(&row), "Skip · Damage or Armor costs ~29 HP (25%)");
+    row["max_hp"] = Value::Null;
+    assert_eq!(detail(&row), "Damage or Armor costs 25% max HP");
 }
 
 #[test]

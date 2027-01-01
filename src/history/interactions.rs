@@ -50,31 +50,7 @@ impl Stock {
     }
 
     fn upgrade(&self, next: &Self, row: &Row) -> Option<String> {
-        let before = self.tiers.as_deref()?;
-        let after = next.tiers.as_deref()?;
-        let mut old = before.split('|');
-        let mut changed = None;
-        for entry in after.split('|') {
-            let (id, tier) = entry.trim().rsplit_once('=')?;
-            let (prev, rank) = old.next()?.trim().rsplit_once('=')?;
-            if prev != id {
-                return None;
-            }
-            if tier != rank {
-                let new = tier.parse::<u8>().ok()?;
-                if changed.is_some() || new > 3 || new.checked_sub(1)? != rank.parse::<u8>().ok()? {
-                    return None;
-                }
-                changed = Some((id, new));
-            }
-        }
-        if old.next().is_some() {
-            return None;
-        }
-        let (id, tier) = changed?;
-        let name = crate::heroes::display(row, id)?;
-        let rarity = ["Common", "Rare", "Epic", "Legendary"][tier as usize];
-        Some(format!("{name} · {rarity}"))
+        upgrades(self.tiers.as_deref()?, next.tiers.as_deref()?, row, 1)
     }
 
     fn purchase(&self, next: &Self, row: &Row) -> Option<Transaction> {
@@ -291,6 +267,30 @@ fn ambiguous_tier_deltas_are_not_individual_purchases() {
     }
 }
 
+// Require the same ordered roster and exactly one tier per upgraded talent.
+fn upgrades(before: &str, after: &str, row: &Row, count: usize) -> Option<String> {
+    let mut old = before.split('|');
+    let mut changed = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for entry in after.split('|') {
+        let (id, tier) = entry.trim().rsplit_once('=')?;
+        let (prev, rank) = old.next()?.trim().rsplit_once('=')?;
+        if prev != id || !seen.insert(id) {
+            return None;
+        }
+        if tier != rank {
+            let new = tier.parse::<u8>().ok()?;
+            if new > 3 || new.checked_sub(1)? != rank.parse::<u8>().ok()? {
+                return None;
+            }
+            let name = crate::heroes::display(row, id)?;
+            let rarity = ["Common", "Rare", "Epic", "Legendary"][new as usize];
+            changed.push(format!("{name} · {rarity}"));
+        }
+    }
+    (old.next().is_none() && changed.len() == count).then(|| changed.join(" · "))
+}
+
 // A conversation alone is not evidence that a player took a deal.
 fn camp_effect(before: &Row, after: &Row) -> Option<String> {
     if before.get("combat_run") != after.get("combat_run")
@@ -311,6 +311,19 @@ fn camp_effect(before: &Row, after: &Row) -> Option<String> {
     }
     let name = super::scenario_name(id)?;
     let delta = |k: &str| Some(after.get(k)?.as_f64()? - before.get(k)?.as_f64()?);
+    if name == "Finn" {
+        let spent = items::balance(before)?.checked_sub(items::balance(after)?)?;
+        let count = [1, 2]
+            .into_iter()
+            .find(|&n| items::camp_price(before, 100 * n) == Some(spent))?;
+        let gains = upgrades(
+            before.get("talent_tiers")?.as_str()?,
+            after.get("talent_tiers")?.as_str()?,
+            after,
+            count as usize,
+        )?;
+        return Some(format!("Finn · -{spent} shards · {gains}"));
+    }
     let mut effects = vec![];
     for (field, unit, scale) in [
         ("shards", "shards", 1.),
@@ -337,14 +350,31 @@ fn camp_effect(before: &Row, after: &Row) -> Option<String> {
     let vitality = points("vitality");
     let crit = points("crit_chance");
     match name {
-        "Victor"
-            if matches!(
+        "Victor" => {
+            if !matches!(
                 (vitality, crit),
                 (Some(-10), Some(10)) | (Some(-30), Some(20))
-            ) =>
-        {
-            effects.push(format!("{} Vitality", vitality?));
-            effects.push(format!("+{}% crit chance", crit?));
+            ) {
+                return None;
+            }
+            return Some(format!(
+                "Victor · {} Vitality · +{}% crit chance",
+                vitality?, crit?
+            ));
+        }
+        "King’s Man" => {
+            if delta("shards")? != 200. {
+                return None;
+            }
+            let sacrifice = match (
+                delta("armor") == Some(-10.),
+                points("attack_power") == Some(-6),
+            ) {
+                (true, false) => "-10 armor",
+                (false, true) => "-6% damage",
+                _ => return None,
+            };
+            return Some(format!("King’s Man · +200 shards · {sacrifice}"));
         }
         "Afiong" => {
             if let Some(n @ (2 | 10)) = crit {
@@ -354,15 +384,17 @@ fn camp_effect(before: &Row, after: &Row) -> Option<String> {
                 effects.push(format!("+{n}% crit damage"));
             }
         }
-        "Elaine" if !effects.is_empty() && delta("max_hp") == Some(0.) => {
-            let cost = before
-                .get("max_hp")
-                .and_then(|v| v.as_f64())
-                .unwrap_or_default()
-                * 0.25;
-            if cost > 0. && delta("hp").is_some_and(|d| (d + cost).abs() <= 1.) {
-                effects.push(format!("-{cost:.0} HP"));
+        "Elaine" => {
+            let cost = before.get("max_hp")?.as_f64()? * 0.25;
+            if cost <= 0. || delta("max_hp")? != 0. || (delta("hp")? + cost).abs() > 1. {
+                return None;
             }
+            let reward = match (delta("armor"), points("attack_power")) {
+                (Some(n), Some(0) | None) if n > 0. => format!("+{n:.0} armor"),
+                (Some(0.) | None, Some(10)) => "+10% damage".into(),
+                _ => return None,
+            };
+            return Some(format!("Elaine · {reward} · -{cost:.0} HP"));
         }
         _ => {
             if let Some(n) = vitality
@@ -451,6 +483,58 @@ fn camp_history_requires_a_local_change_on_close() {
     assert_eq!(
         camp_effect(before.as_object().unwrap(), row.as_object().unwrap()),
         None
+    );
+}
+
+#[test]
+fn finn_needs_the_paid_number_of_talent_upgrades() {
+    use serde_json::json;
+    let before = json!({"chapter":0,"hero_name":"Melusine","hp":90,"play_ms":1000,
+        "selection_context":"Refugee_Scenario_Old_Man_3","shards":415,
+        "dream_shard_costs_modifier":1,"reduce_all_dream_shard_prices":1,
+        "talent_tiers":"Skill Controller Power Geyser=0|Skill Controller Trait Weakens=0"});
+    let mut after = json!({"chapter":0,"hero_name":"Melusine","hp":90,"play_ms":1017,
+        "shards":215,"armor":2,
+        "talent_tiers":"Skill Controller Power Geyser=1|Skill Controller Trait Weakens=1"});
+    let event =
+        |v: &serde_json::Value| camp_effect(before.as_object().unwrap(), v.as_object().unwrap());
+    let both = event(&after).unwrap();
+    assert!(both.starts_with("Finn · -200 shards · "));
+    assert_eq!(both.matches("Rare").count(), 2);
+    after["shards"] = json!(315);
+    assert_eq!(event(&after), None);
+    after["talent_tiers"] =
+        json!("Skill Controller Power Geyser=1|Skill Controller Trait Weakens=0");
+    assert!(event(&after).unwrap().starts_with("Finn · -100 shards · "));
+    after["shards"] = json!(415);
+    assert_eq!(event(&after), None);
+}
+
+#[test]
+fn unrelated_changes_cannot_substitute_for_camp_payments() {
+    use serde_json::json;
+    let mut before = json!({"chapter":0,"hero_name":"Melusine","hp":116,"max_hp":116,
+        "play_ms":1000,"shards":100,"attack_power":0.1,"armor":10,
+        "selection_context":"Refugee_Scenario_Woman_2"});
+    let mut after = json!({"chapter":0,"hero_name":"Melusine","hp":116,"max_hp":116,
+        "play_ms":1100,"shards":300,"attack_power":0.2,"armor":10});
+    let event = |a: &serde_json::Value, b: &serde_json::Value| {
+        camp_effect(a.as_object().unwrap(), b.as_object().unwrap())
+    };
+    assert_eq!(event(&before, &after), None);
+    after["hp"] = json!(87);
+    assert_eq!(
+        event(&before, &after).as_deref(),
+        Some("Elaine · +10% damage · -29 HP")
+    );
+    before["selection_context"] = json!("Refugee_Scenario_Man_3");
+    assert_eq!(event(&before, &after), None);
+    before["selection_context"] = json!("Refugee_Scenario_Man_4");
+    assert_eq!(event(&before, &after), None);
+    after["attack_power"] = json!(0.04);
+    assert_eq!(
+        event(&before, &after).as_deref(),
+        Some("King’s Man · +200 shards · -6% damage")
     );
 }
 
