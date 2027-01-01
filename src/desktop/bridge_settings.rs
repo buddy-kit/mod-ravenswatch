@@ -1,7 +1,7 @@
 use super::source::Source;
 use crate::{Result, bridge::preferences::Preferences};
 
-fn notice(marker: &[u8]) -> Option<&'static str> {
+pub(super) fn notice(marker: &[u8]) -> Option<&'static str> {
     match marker {
         b"layout_only" => Some(
             "Game resources changed. Recording and HUD stats available. Advice and automatic backups paused until verified.",
