@@ -176,7 +176,7 @@ fn guide(
 ) -> Option<Rect> {
     let count = settings.modifiers.len();
     let screen = row.ctx.content_rect();
-    let width = if count == 0 { 220_f32 } else { 322. }.min((screen.width() - 42.).max(1.));
+    let width = if count == 0 { 182_f32 } else { 322. }.min((screen.width() - 42.).max(1.));
     let frame = Frame::popup(&row.ctx.style())
         .fill(PANEL)
         .stroke(Stroke::new(1_f32, EDGE))
@@ -207,7 +207,6 @@ fn guide(
             GOLD,
         );
         if count == 0 {
-            ui.label(small(if settings.complete { "No active modifiers" } else { "Modifiers unknown" }));
             return;
         }
         let label = if !settings.complete {

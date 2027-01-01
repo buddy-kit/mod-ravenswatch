@@ -73,6 +73,7 @@ The current release candidate is 0.8.0-rc7.
 
 ### Fixed
 
+- **Desktop** — Restore the compact difficulty tooltip when a run has no recorded modifiers.
 - **Desktop** — Keep picker shortcuts readable, preview pending choices in their slots and open Builds on the first saved plan or the hero gallery.
 
 - **In-game** — Withhold price estimates when the current price multiplier is missing, invalid or changes during sampling. Keep the remaining observed modifiers available.
