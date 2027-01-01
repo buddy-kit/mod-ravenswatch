@@ -411,7 +411,7 @@ impl Entry {
         }
     }
 }
-fn stack_effect(name: &str, n: u64) -> Option<String> {
+pub(super) fn stack_effect(name: &str, n: u64) -> Option<String> {
     if !(2..=1000).contains(&n) {
         return None;
     }

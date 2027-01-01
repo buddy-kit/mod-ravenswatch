@@ -1,6 +1,7 @@
 use super::*;
 mod preview;
 mod editor;
+mod effects;
 const LIBRARY_ACTIONS: &[&str] = &[
     "+ Create build",
     "Extract from run",
@@ -25,6 +26,7 @@ enum Page {
     Imports,
     Edit,
     Picker,
+    Effects,
     Rename,
     Delete,
 }
@@ -32,6 +34,7 @@ enum Page {
 pub(in crate::desktop) struct Planner {
     page: Page,
     picker: editor::Picker,
+    scenario: effects::Scenario,
     parents: Vec<(Page, usize)>,
     cursor: usize,
     saved: Vec<Plan>,
@@ -307,6 +310,7 @@ impl App {
                         Imports => "Imported builds & replays",
                         Edit => "Edit build",
                         Picker => m.picker.heading(),
+                        Effects => "Build effects",
                         Rename => "Name your build",
                         Delete => "Delete this build?",
                     },
@@ -327,6 +331,10 @@ impl App {
         }
         if page == Edit {
             return self.edit_slots(ui, input, m);
+        }
+        if page == Effects {
+            effects::show(ui, input, m);
+            return Ok(());
         }
         if page == Picker {
             self.pick_slot(ui, input, m);
@@ -573,7 +581,7 @@ impl App {
                     m.back();
                 }
             }
-            Edit | Picker => unreachable!(),
+            Edit | Picker | Effects => unreachable!(),
             Rename => {}
         }
         Ok(())

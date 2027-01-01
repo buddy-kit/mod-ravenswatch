@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc2.
 
 ### Added
 
+- **Desktop** — Preview planned object effects and collections in the build editor. Try different Vitality and healing orb counts without changing your build, and see which Legendaries the Mortar consumes.
+
 - **Desktop + In-game** — Record the exact executable fingerprint so stats from different patches can be compared separately, even when both support the same recording features.
 
 - **Desktop** — Edit ten fixed talent slots and diamond-shaped magical objects with mouse, keyboard or controller. Keep gaps, adjust rarity and stacks, preview Mortar damage and clear incompatible upgrades when switching Ultimates.
