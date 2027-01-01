@@ -794,10 +794,14 @@ impl Menus {
             publish_menu(row);
             row.insert("selection_kind".into(), "refugee".into());
         } else if matches!(kind, Kind::Talent | Kind::Item) {
-            let context = (
-                self.located.or(self.last_ui),
-                row.get("talent_count").and_then(|v| v.as_u64()),
-            );
+            // Only talent picks can advance to another pending level in the same UI.
+            // A missing talent sample must not reset a chest's pending debit.
+            let level_slot = if kind == Kind::Talent {
+                row.get("talent_count").and_then(|v| v.as_u64())
+            } else {
+                None
+            };
+            let context = (menu, level_slot);
             if self.roll.context.is_some_and(|c| c != context) {
                 self.serial += 1;
                 row.insert("selection_serial".into(), self.serial.into());
@@ -840,6 +844,17 @@ struct Roll {
     awaiting_replacement: bool,
 }
 
+fn hand_size(hand: &Row) -> Option<u64> {
+    hand.get("offer_count")
+        .or_else(|| hand.get("candidate_count"))
+        .and_then(|v| v.as_u64())
+        .or_else(|| {
+            hand.get("stock_probe")?
+                .as_str()
+                .map(|s| s.split('|').count() as u64)
+        })
+}
+
 impl Roll {
     fn observe_balance(&mut self, stars: Option<u64>) {
         if matches!((self.stars, stars), (Some(before), Some(after)) if after < before) {
@@ -849,10 +864,14 @@ impl Roll {
 
     fn publish(&mut self, hand: &Row, stars: Option<u64>, row: &mut Row) -> bool {
         self.observe_balance(stars);
+        // The drop and UI can agree on a partial hand while the new cards load.
+        if self.awaiting_replacement
+            && let Some(previous) = &self.hand
+            && (previous == hand || hand_size(previous) != hand_size(hand))
+        {
+            return false;
+        }
         if self.hand.as_ref() == Some(hand) {
-            if self.awaiting_replacement {
-                return false;
-            }
             self.stars = stars.or(self.stars);
         } else {
             self.awaiting_replacement = false;
