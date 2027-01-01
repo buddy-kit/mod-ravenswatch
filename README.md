@@ -130,7 +130,15 @@ Use the bumpers or Tab to open **Builds**. Create a plan, extract the final buil
 
 Review the hero, talent rarities and magical object stacks before editing. Previously saved plans remain available offline. Targets use talent names and object counts.
 
-Use the D-pad or left stick to browse. Confirm toggles a talent or adds an object. Left removes one copy. Back returns to the editor. Save, select the build and choose **Set as target**. The overlay on this device favors missing goals among verified offers for the matching hero. Unknown ranks, incomplete offers and unsupported menus can limit suggestions. **Clear target** restores ordinary advice. Targets and favorites stay on the device where you set them.
+Use the D-pad or left stick to browse. Confirm a talent slot or the diamond **+** to open its picker. Use the left and top face buttons (keyboard **R** and **F**) to decrease or increase rarity or quantity. Confirm applies the change. Back closes the picker without applying it. Changing the Ultimate in slot 5 clears its upgrade in slot 10. **Effects** previews object bonuses using temporary assumptions.
+
+Choose a gaming device in the top selector. Use **Save & target** in the editor or **Set as target** in a saved build. Check the destination and confirmation before starting the game. A paired device needs a compatible Buddy plugin, networking and permission to edit settings. If confirmation fails, refresh the target before retrying. All Devices has no single destination. Selecting a remote device never falls back to local targeting.
+
+The overlay favors missing goals among verified offers for the matching hero. Unknown ranks, incomplete offers and unsupported menus can limit suggestions. The Magic Mirror budget estimates the price if a copy is offered. **Clear target** restores ordinary advice on the selected device. **Collection alerts** in overlay settings are optional and off by default.
+
+### Reviewing advice
+
+In Run History, click the advice line, press **C** or move the right stick sideways to compare the original recommendation with current advice. Older recordings can lack the original. To report a problem, open an existing bookmark, choose **Report**, describe the problem and review the preview. Saving creates a local text file. It does not upload the replay or include the private bookmark note.
 
 ## Where Buddy stores your data
 
