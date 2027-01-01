@@ -142,6 +142,13 @@ pub(crate) fn global_price_factor(row: &Row) -> Option<f64> {
     ((scene == 0. || scene == 1.) && all > 0. && all <= 1.).then_some(all)
 }
 
+// Truncate each complete camp price. Arjan charged 89 at 0.899999976.
+pub(crate) fn camp_price(row: &Row, base: u32) -> Option<u32> {
+    global_price_factor(row)
+        .map(|factor| (f64::from(base) * factor).floor() as u32)
+        .filter(|&n| n > 0)
+}
+
 // Limit estimates to a single observed multiplier until stacking is verified.
 pub fn estimated_price(row: &Row, base: u16) -> Option<u16> {
     let all = global_price_factor(row)?;
