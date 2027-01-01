@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc7.
 
 ### Added
 
+- **CLI** — Compare fresh level-one hero stats with `regression --summary`. Keep observed and maximum health separate alongside recorded modifiers, difficulty and game build.
+
 - **Desktop** — Preview melodies, game modifiers, map rewards and extra stats in a compact icon grid below the Effects cards. Hover or focus an icon to inspect its effect.
 - **Desktop** — Show the Hero card first in Effects with estimated level 10 maximum HP, Vitality adjustments and observed growth beyond level 10.
 - **Desktop** — Review and apply a hero’s build across paired gaming devices from any viewer, with per-device confirmations and manual retry for failed updates.
