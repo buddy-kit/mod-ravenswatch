@@ -27,7 +27,6 @@ const FIELDS: &[(u32, &str, u32)] = &[
     (0x186c0ec3, "game_session_size", 4),
     (0x1a124d8d, "deathdoor_hero_count", 4),
     (0x1633db76, "revives", 99),
-    (0x187310ec, "dream_shard_costs_modifier", 2),
     (0x18ab42db, "defeat_sequence", 1),
     (0x18ab42d9, "victory_sequence", 1),
 ];
@@ -219,14 +218,25 @@ impl Scene {
 
 // A missing field is not evidence that a modifier is off.
 fn modifiers(row: &mut Row, read: impl Fn(u32) -> Option<f32>) -> Vec<&'static str> {
+    row.remove("run_modifiers");
+    row.remove("dream_shard_costs_modifier");
     let mut active = Vec::new();
     let mut known = 0;
     for &(key, name, on) in MODIFIERS {
         let off = if name == "HigherPrices" { 1. } else { 0. };
-        match read(key) {
-            Some(n) if n == on => active.push(name),
-            Some(n) if n == off => {}
-            _ => continue,
+        let Some(n) = read(key).filter(|n| *n == on || *n == off) else {
+            continue;
+        };
+        if name == "HigherPrices" {
+            // Validate both observations before quoting a price. Legacy zero
+            // values remain supported only when reading older recordings.
+            if read(key) != Some(n) {
+                continue;
+            }
+            row.insert("dream_shard_costs_modifier".into(), (n as u32).into());
+        }
+        if n == on {
+            active.push(name);
         }
         known += 1;
     }
@@ -254,4 +264,78 @@ fn partial_modifiers_never_claim_a_plain_run() {
         _ => off(key),
     });
     assert_eq!(row["run_modifiers"], "MoreStartingHp|OneFreeReroll|HigherPrices");
+}
+
+#[test]
+fn uncertain_prices_never_reuse_a_previous_multiplier() {
+    use std::cell::Cell;
+
+    let mut row = Row::new();
+    for second in [None, Some(0.), Some(1.), Some(3.)] {
+        modifiers(&mut row, |key| (key == 0x187310ec).then_some(2.));
+        assert_eq!(row["dream_shard_costs_modifier"], 2);
+        let seen = Cell::new(false);
+        modifiers(&mut row, |key| match key {
+            0x187310ec if seen.replace(true) => second,
+            0x187310ec => Some(2.),
+            0xcd8ac2af => Some(1.),
+            _ => Some(0.),
+        });
+        assert!(!row.contains_key("dream_shard_costs_modifier"));
+        assert_eq!(row["run_modifiers"], "MoreStartingHp");
+        assert_eq!(row["modifier_coverage"], "partial");
+    }
+    modifiers(&mut row, |_| None);
+    assert!(!row.contains_key("run_modifiers"));
+}
+
+#[test]
+fn independent_modifiers_apply_to_the_same_decisions() {
+    use serde_json::json;
+
+    let starter = json!({"skill_menu":1,"hero_name":"Scarlet","talent_stage":"starting",
+        "candidate_count":4,"candidate_1":"PowerWolfQuest","candidate_2":"TraitActive",
+        "candidate_3":"DefenseHumanQuest","candidate_4":"SpecialCanHold","hero_rank":1});
+    let reroll = json!({"skill_menu":1,"selection_kind":"talent","roll_index":1,
+        "hero_name":"Juliet","hero_rank":5,"level":9,"talent_count":8,"rerolls":0,
+        "held_talents":"AttackCloseCombat|AttackControllerBurst|AttackControllerIgnite|DefenseReload|DefenseRicochet|PowerAttackBackstep|SpecialHeal|UltimatePower1",
+        "talent_stage":"level_up","offer_source":"tier_inference","offer_count":2,
+        "offer_1":"PowerMoreRange","offer_2":"SpecialProjectile","offer_tier_1":0,"offer_tier_2":0});
+    let shop = json!({"shop":1,"selection_screen":"SandmanMenu","selection_kind":"shop",
+        "selection_serial":1,"shop_slots_status":"sampled","shop_slots_matched":6,
+        "hero_name":"Pied Piper","hero_count":1,"hp":152,"max_hp":160,"chapter":1,
+        "inventory_status":"reconciled","item_stacks":{"Reroll_To_Dream_Shards":1,"Damage_Power":2},
+        "shards":110,"rerolls":2,"reduce_all_dream_shard_prices":1,"reduce_sandman_dream_shard_prices":1,
+        "shop_slots":concat!("Power_Up_Sandman_Minor_Reroll=0|Power_Up_Sandman_Minor_Heal=1|",
+            "Power_Up_Sandman_Medium_Duplicate_Rare_Object=1|Reduce_All_DS_Price=1|",
+            "Power_Up_Sandman_Major_Duplicate_Epic_Object=1|Dash_Gain_Charge=1")});
+
+    for mask in 0..16 {
+        let day = mask & 1 != 0;
+        let rain = mask & 2 != 0;
+        let inflation = mask & 4 != 0;
+        let health = mask & 8 != 0;
+        let observe = |sample: &serde_json::Value| {
+            let mut row = sample.as_object().unwrap().clone();
+            modifiers(&mut row, |key| Some(match key {
+                0x1a8b53b4 if day => 1.,
+                0x0c1d13d8 if rain => 1.,
+                0x187310ec if inflation => 2.,
+                0x187310ec => 1.,
+                0xcd8ac2af if health => 1.,
+                _ => 0.,
+            }));
+            assert_eq!(row["modifier_coverage"], "complete");
+            row
+        };
+        let pick = crate::coach::recommend(&observe(&starter)).unwrap();
+        assert_eq!(pick.title, if day { "Suggested · Distant Explosions" } else { "Suggested · Devourer" });
+        let roll = crate::coach::recommend(&observe(&reroll));
+        assert_eq!(roll.is_some_and(|a| a.kind == crate::coach::AdviceKind::Reroll), rain);
+        let row = observe(&shop);
+        assert_eq!(row["max_hp"], 160);
+        let advice = crate::items::sandman(&row).unwrap();
+        assert_eq!(advice.title, "Sandman · Star Fragment");
+        assert!(advice.detail.starts_with(if inflation { "~100 shards" } else { "~50 shards" }));
+    }
 }
