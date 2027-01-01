@@ -1,4 +1,5 @@
 use super::*;
+mod all_targets;
 mod destination;
 mod editor;
 mod effects;
@@ -24,6 +25,7 @@ enum Page {
     #[default]
     Library,
     Detail,
+    Targets,
     Heroes,
     Runs,
     Imports,
@@ -35,6 +37,7 @@ enum Page {
 #[derive(Default)]
 pub(in crate::desktop) struct Planner {
     destination: destination::Destination,
+    batch: all_targets::Batch,
     targets: destination::TargetList,
     page: Page,
     picker: editor::Picker,
@@ -176,6 +179,18 @@ impl Planner {
         self.draft = p;
         self.go(Page::Edit)
     }
+    fn save_before_targeting(&mut self) -> Outcome<()> {
+        // Preserve the local target until its replacement is confirmed.
+        if self.draft.active && self.index.is_some_and(|i| self.saved[i] != self.draft) {
+            self.index = None;
+            self.draft.active = false;
+        }
+        self.commit(false)?;
+        self.index = Some(self.index.unwrap_or(self.saved.len() - 1));
+        self.go(Page::Detail);
+        Ok(())
+    }
+
     fn commit(&mut self, delete: bool) -> Outcome<()> {
         if !self.ready {
             return Err("Library unavailable".into());
@@ -344,6 +359,7 @@ impl App {
                         Library => "Builds",
                         Heroes => "Choose a hero",
                         Detail => "Build details",
+                        Targets => "Target on all devices",
                         Runs => "Extract from a run",
                         Imports => "Imported builds & replays",
                         Edit => "Edit build",
@@ -385,12 +401,15 @@ impl App {
                     .unwrap_or("Selected device");
                 m.destination.poll(ui, id, name, &m.draft.goals.hero);
             } else if !local {
-                ui.label(small("Choose a gaming device above to set a target."));
+                ui.label(small("Review all gaming devices before applying a target."));
             } else {
                 ui.label(small("Target destination · This device"));
             }
         } else {
             m.destination = Default::default();
+        }
+        if page == Targets {
+            return self.target_panel(ui, input, m);
         }
         if page == Edit {
             let width = ui.available_width();
@@ -440,7 +459,7 @@ impl App {
                 if remote.is_some() && !m.destination.ready() {
                     "Refresh target"
                 } else if !local && remote.is_none() {
-                    "Select device above"
+                    "Target on all devices"
                 } else if remote.is_some() && m.destination.active(&m.draft)
                     || local && m.draft.active
                 {
@@ -455,13 +474,18 @@ impl App {
                     "Favorite"
                 },
                 "Share build",
-                "Delete build",
             ],
             Delete => &["Cancel", "Delete permanently"],
             _ => &[],
         };
         labels.extend(fixed.iter().map(|s| s.to_string()));
         match page {
+            Detail => {
+                if remote.is_some() || local {
+                    labels.push("Target on all devices".into());
+                }
+                labels.push("Delete build".into());
+            }
             Library => labels.extend(order.iter().map(|&i| m.saved[i].name.clone())),
             Heroes => labels.extend(heroes::plan_catalog().map(|(h, _)| h.into())),
             Runs => labels.extend(runs.iter().map(|r| {
@@ -635,7 +659,8 @@ impl App {
             Runs | Imports => m.edit(preview.ok_or("No compatible build recorded")?),
             Detail => match i {
                 0 if remote.is_some() => m.destination.update(&m.draft, true)?,
-                0 if !local => m.message = "Select a gaming device first.".into(),
+                0 if !local => self.all_targets(m)?,
+                4 if remote.is_some() || local => self.all_targets(m)?,
                 0 | 2 => {
                     if i == 0 {
                         m.draft.active ^= true
@@ -663,7 +688,7 @@ impl App {
                     m.back();
                 }
             }
-            Edit | Picker => unreachable!(),
+            Edit | Picker | Targets => unreachable!(),
             Rename => {}
         }
         Ok(())

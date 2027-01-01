@@ -515,18 +515,14 @@ impl App {
                             m.destination.update(&m.draft, false)?;
                             return Ok(());
                         }
-                        // An edited local target must remain intact when targeting another device.
-                        if m.draft.active && m.index.is_some_and(|i| m.saved[i] != m.draft) {
-                            m.index = None;
-                            m.draft.active = false;
-                        }
-                        m.commit(false)?;
-                        m.index = Some(m.index.unwrap_or(m.saved.len() - 1));
-                        m.go(Page::Detail);
+                        m.save_before_targeting()?;
                         m.destination.update(&m.draft, false)?;
                     } else if self.src.local && !cfg!(target_os = "macos") {
                         m.draft.active = true;
                         m.commit(false)?;
+                    } else if self.src.combined() || cfg!(target_os = "macos") {
+                        m.save_before_targeting()?;
+                        self.all_targets(m)?;
                     } else {
                         return Err("Choose a gaming device above first.".into());
                     }
