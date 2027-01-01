@@ -11,7 +11,7 @@ use std::{
 
 struct Detected {
     game: PathBuf,
-    native: bool,
+    support: Option<crate::bridge::compatibility::Support>,
     summaries: Vec<String>,
 }
 
@@ -60,13 +60,9 @@ fn summaries(game: &Path) -> Vec<String> {
 
 fn detect() -> Result<Detected> {
     let game = crate::steam::windows_game(None)?;
-    use crate::bridge::compatibility::{detect as support, Support};
-    let native = matches!(
-        support(&game.join("Ravenswatch.exe")),
-        Ok(Support::Full | Support::Limited(_))
-    );
+    use crate::bridge::compatibility::detect as support;
     Ok(Detected {
-        native,
+        support: support(&game.join("Ravenswatch.exe")).ok(),
         summaries: summaries(&game),
         game,
     })
@@ -177,7 +173,10 @@ impl Integration {
         });
         ui.allocate_ui(egui::vec2(ui.available_width(), 52.), |ui| {
             if self.output == Output::Idle {
-                if !info.native {
+                use crate::bridge::compatibility::Support;
+                if info.support.is_none() {
+                    ui.colored_label(amber, tr("Cannot read Ravenswatch.exe. Check the game folder.", "Не удалось прочитать Ravenswatch.exe. Проверь папку игры."));
+                } else if info.support == Some(Support::Unknown) {
                     ui.colored_label(
                         amber,
                         tr(
@@ -186,6 +185,9 @@ impl Integration {
                         ),
                     );
                 } else {
+                    if matches!(info.support, Some(Support::Limited(_))) {
+                        ui.colored_label(amber, tr("Recording and stats only. Advice and automatic backups paused.", "Только запись и статистика. Подсказки и автокопии отключены."));
+                    }
                     ui.horizontal_wrapped(|ui| {
                         if ui
                             .add_enabled(

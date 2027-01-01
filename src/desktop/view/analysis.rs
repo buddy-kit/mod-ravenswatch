@@ -29,6 +29,9 @@ fn content(
     }
     let frames = &run.frames[..=index];
     let chapter = frames[index].trend().chapter;
+    if frames[index].expanded().party.first().is_some_and(crate::coach::limited) {
+        ui.colored_label(GOLD, "Partial recording · Game resources changed. Advice and automatic backups were paused.");
+    }
     let has_route = !route.tracks[0].is_empty();
     if !has_route {
         ui.label(small(if review::analysis::has_map(&run.frames) {

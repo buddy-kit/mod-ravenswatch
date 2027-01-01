@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc3.
 
 ### Added
 
+- **Desktop** — Show game compatibility warnings for paired gaming devices and partial recordings. Distinguish an unreadable executable from an unsupported patch in the Windows launcher.
+
 - **Desktop** — Replay maps distinguish discovery, proximity and observed teleporter activation. Exclude stale markers and unverified teleporters from nearest-pin guidance after gaps.
 
 - **Desktop + In-game** — Set or clear a hero’s overlay target on the selected paired gaming device. Confirm the saved target, detect conflicts and keep the build editor open when switching devices.

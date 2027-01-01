@@ -30,6 +30,8 @@ pub(crate) enum Response {
         vulkan: bool,
         #[serde(default)]
         running: bool,
+        #[serde(default, skip_serializing_if="Option::is_none")]
+        compatibility: Option<String>,
     },
     Conflict,
     Denied,
@@ -64,6 +66,7 @@ fn handle(dir: &Path, request: Request, writable: bool, screenshots: bool) -> Re
         writable,
         screenshots,
         overlay_controls: true,
+        compatibility: compatibility(dir),
         running: crate::paths::current()
             .ok()
             .and_then(|p| p.library().join(".bridge-status").metadata().ok())
@@ -222,4 +225,25 @@ pub(crate) async fn profile(id: &str) -> Option<Profile> {
         let _ = store.observe_device(id, &kind);
     }
     Some(profile)
+}
+
+fn compatibility(dir: &Path) -> Option<String> {
+    let path = dir.join("bridge-compatibility");
+    if path.metadata().ok()?.len() > 16 { return None; }
+    let marker = std::fs::read_to_string(path).ok()?;
+    matches!(marker.as_str(), "unreadable" | "unsupported" | "layout_only").then_some(marker)
+}
+
+#[test]
+fn paired_status_only_forwards_recognized_states() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("bridge-compatibility");
+    assert_eq!(compatibility(temp.path()), None);
+    for marker in ["unreadable", "unsupported", "layout_only", "private"] {
+        std::fs::write(&path, marker)?;
+        let state = compatibility(temp.path());
+        assert_eq!(state.as_deref(), (marker != "private").then_some(marker));
+        assert!(serde_json::to_vec(&handle(temp.path(), Request::Read, true, true)?)?.len() <= 1024);
+    }
+    Ok(())
 }

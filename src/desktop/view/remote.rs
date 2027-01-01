@@ -111,6 +111,7 @@ impl App {
             self.editor.busy = false;
             self.editor.checked = Some(Instant::now());
             self.editor.error = None;
+            self.editor.compatibility = None;
             self.editor.saved = None;
             self.editor.read_only = false;
             match task.join().ok().and_then(Result::ok) {
@@ -121,8 +122,11 @@ impl App {
                     overlay_controls,
                     vulkan,
                     running,
+                    compatibility,
                     ..
                 }) => {
+                    self.editor.compatibility = compatibility.as_deref()
+                        .and_then(|v| crate::desktop::bridge_settings::notice(v.as_bytes()));
                     self.editor.saved = Some(settings);
                     self.editor.draft = settings;
                     self.editor.read_only = !writable;
