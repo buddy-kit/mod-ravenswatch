@@ -46,7 +46,8 @@ fn adjust_controls(
     tier: &str,
     count: u64,
     adjustable: bool,
-    [_, _, lower, higher]: [&str; 4],
+    device: crate::desktop::input::Device,
+    texture: Option<TextureId>,
 ) -> i32 {
     let mut delta = 0;
     ui.vertical_centered(|ui| {
@@ -70,6 +71,7 @@ fn adjust_controls(
             .color(GOLD),
         );
         ui.horizontal(|ui| {
+            let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
             for (caption, change, blocked) in [
                 (
                     if object { "Less" } else { "Lower" },
@@ -88,7 +90,33 @@ fn adjust_controls(
             ] {
                 if ui
                     .add_enabled_ui(!blocked, |ui| {
-                        ui.add_sized([78., 40.], choice(caption, false))
+                        let hit = ui.add_sized([width, 40.], choice("", false));
+                        let key = if change < 0 { 2 } else { 3 };
+                        let hint = device.labels()[key];
+                        let inset = if texture.is_none() && device.pad() {
+                            38.
+                        } else {
+                            20.
+                        };
+                        commands::keycaps(
+                            ui.painter(),
+                            hit.rect.left_center() + vec2(inset, 0.),
+                            texture,
+                            device,
+                            hint,
+                            &[if device.pad() { key } else { 0 }],
+                        );
+                        ui.painter().text(
+                            hit.rect.center() + vec2(inset - 4., 0.),
+                            Align2::CENTER_CENTER,
+                            caption,
+                            FontId::proportional(16.),
+                            PAPER,
+                        );
+                        hit.widget_info(|| {
+                            WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), caption)
+                        });
+                        hit
                     })
                     .inner
                     .clicked()
@@ -97,7 +125,6 @@ fn adjust_controls(
                 }
             }
         });
-        ui.label(small(format!("{lower} −     {higher} +")).color(PAPER));
     });
     delta
 }
@@ -523,7 +550,15 @@ impl App {
             if id.is_empty() {
                 ui.label(label);
             } else {
-                let [mut info, mut controls] = gallery::panes(ui, ui.available_width() - 188.);
+                let device = self.controls.device;
+                let sheet = self.texture(ui, "", device.sheet());
+                let texture = self.textures.get(&sheet).map(|t| t.id());
+                let width = if texture.is_none() && device.pad() {
+                    282.
+                } else {
+                    218.
+                };
+                let [mut info, mut controls] = gallery::panes(ui, ui.available_width() - width);
                 ScrollArea::vertical()
                     .id_salt(("slot info", id))
                     .show(&mut info, |ui| {
@@ -538,7 +573,8 @@ impl App {
                     tier,
                     count,
                     adjustable,
-                    self.controls.device.labels(),
+                    device,
+                    texture,
                 );
                 if adjustment != 0 {
                     delta = adjustment;
@@ -1193,4 +1229,45 @@ fn pointer_selects_a_pending_talent_before_confirming() {
     }
     choose(&mut app, "Cancel");
     assert!(app.planner.saved.is_empty());
+}
+
+#[test]
+fn adjustment_glyphs_follow_the_active_device_and_align_with_labels() {
+    use crate::desktop::input::Device;
+    let sheet = TextureId::User(123);
+    for device in [
+        Device::DualSense,
+        Device::Xbox,
+        Device::Switch,
+        Device::Keys,
+    ] {
+        let ctx = Context::default();
+        let mut fonts = FontDefinitions::default();
+        crate::desktop::view::add_fonts(&mut fonts);
+        ctx.set_fonts(fonts);
+        let frame = ctx.run(Default::default(), |ctx| {
+            CentralPanel::default().show(ctx, |ui| {
+                ui.set_width(208.);
+                adjust_controls(ui, true, "Common", 2, true, device, Some(sheet));
+            });
+        });
+        let mut icons = vec![];
+        let mut captions = vec![];
+        for shape in frame.shapes {
+            match shape.shape {
+                Shape::Mesh(m) if m.texture_id == sheet => {
+                    icons.push((m.calc_bounds().center(), (m.vertices[0].uv.x * 8.) as usize));
+                }
+                Shape::Text(t) if matches!(t.galley.text(), "Less" | "More") => {
+                    captions.push(t.pos + t.galley.size() * 0.5);
+                }
+                _ => {}
+            }
+        }
+        assert_eq!((icons.len(), captions.len()), (2, 2));
+        for (i, ((icon, cell), label)) in icons.into_iter().zip(captions).enumerate() {
+            assert_eq!(cell, if device.pad() { i + 2 } else { 0 });
+            assert!(icon.x < label.x && (icon.y - label.y).abs() <= 1.);
+        }
+    }
 }

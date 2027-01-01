@@ -221,7 +221,7 @@ fn keyboard_page_keys_use_the_game_sheet_for_tabs_and_devices() {
     assert_eq!(cells, &[12, 13]);
 }
 
-fn keycaps(
+pub(super) fn keycaps(
     p: &Painter,
     c: Pos2,
     texture: Option<TextureId>,
