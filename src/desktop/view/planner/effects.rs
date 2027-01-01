@@ -1,4 +1,5 @@
 use super::*;
+mod assumptions;
 
 pub(super) const MORTAR: &str = "Destroy_Legendary_To_Damage";
 const MIRROR: &str = "Convert_Vitality_Into_AP";
@@ -17,6 +18,21 @@ pub(super) struct Scenario {
     orbs: Option<u16>,
     spent_groups: Option<u16>,
     lucky: bool,
+    solid: bool,
+    starting_shards: bool,
+    hyperactive: bool,
+    inflation: bool,
+    disease: bool,
+    tortoise: bool,
+    lady: bool,
+    fountains: Option<u16>,
+    idols: Option<u16>,
+    hansel: Option<u16>,
+    keys: Option<u16>,
+    extra_damage: Option<u16>,
+    extra_armor: Option<u16>,
+    extra_crit: Option<u16>,
+    extra_crit_damage: Option<u16>,
     grail_base: Option<u16>,
 }
 
@@ -69,6 +85,13 @@ pub(super) fn crossed(ui: &Ui, r: Rect) {
 struct Stats(std::collections::BTreeMap<&'static str, Vec<(&'static str, f64, &'static str)>>);
 
 impl Stats {
+    fn vitality(&self) -> f64 {
+        self.0
+            .get("Hero")
+            .and_then(|rows| rows.iter().find(|r| r.0 == "Vitality"))
+            .map_or(0., |r| r.1)
+    }
+
     fn add(&mut self, group: &'static str, label: &'static str, value: f64, unit: &'static str) {
         if value == 0. {
             return;
@@ -95,7 +118,7 @@ const GROUPS: [&str; 9] = [
 ];
 
 // Standard starts and replay scaling are documented under Builds in the README.
-fn level_ten_hp(plan: &Plan, stats: &Stats, total_vitality: Option<u16>) -> Option<u32> {
+fn level_ten_hp(plan: &Plan, stats: &Stats, solid: bool) -> Option<u32> {
     let base = match plan.goals.hero.as_str() {
         "Pied Piper" | "Geppetto" => 80.,
         "Juliet" | "The Snow Queen" | "Merlin" | "Melusine" => 90.,
@@ -104,13 +127,8 @@ fn level_ten_hp(plan: &Plan, stats: &Stats, total_vitality: Option<u16>) -> Opti
         "Beowulf" | "Kintaro" => 120.,
         _ => return None,
     };
-    let vitality = total_vitality.map(f64::from).unwrap_or_else(|| {
-        stats
-            .0
-            .get("Hero")
-            .and_then(|rows| rows.iter().find(|r| r.0 == "Vitality"))
-            .map_or(0., |r| r.1)
-    });
+    let vitality = stats.vitality();
+    let base = if solid { base * 2. } else { base };
     let rate = if copies(&plan.goals.items, MIRROR) > 0 {
         0.005
     } else {
@@ -191,6 +209,7 @@ impl Scenario {
         ] {
             let offensive = matches!(group, "Power" | "Special");
             let charges = n(charge)
+                + f64::from(self.hyperactive && (offensive || group == "Defense"))
                 + if offensive {
                     n("All_Abilities_Gain_Charge")
                 } else {
@@ -323,17 +342,15 @@ impl Scenario {
             "%",
         );
         stats.add("Hero", "Armor", -10. * n("Move_Speed_Reduced_Armor"), "");
-        stats.add(
-            "Hero",
-            "Healing",
-            25. * n(TEARS) - 25. * n("Increase_Vitality_Reduce_Crit_Chance"),
-            "%",
-        );
+        let healing = (1. + 0.25 * (n(TEARS) - n("Increase_Vitality_Reduce_Crit_Chance")))
+            * if self.disease { 0.5 } else { 1. };
+        stats.add("Hero", "Healing", (healing - 1.) * 100., "%");
         stats.add("Hero", "Health per 5s", card("Gain_Passive_Heal"), "%");
         stats.add(
             "Economy",
             "Prices",
-            (0.9_f64.powf(n("Reduce_All_DS_Price")) - 1.) * 100.,
+            (0.9_f64.powf(n("Reduce_All_DS_Price")) * if self.inflation { 2. } else { 1. } - 1.)
+                * 100.,
             "%",
         );
         stats.add(
@@ -352,20 +369,50 @@ impl Scenario {
             stats.add(
                 "Defense",
                 "Heal per trigger¹",
-                f64::from(base) * (1. + n(TEARS) * 0.25),
+                f64::from(base) * healing,
                 "",
             );
         }
-        if let Some(v) = self.vitality {
-            stats.add(
-                "Hero",
-                "DMG",
-                n(OGRE) * f64::from(v / 10) + n(MIRROR) * f64::from(v) * 0.5,
-                "",
-            );
-            if n(MIRROR) > 0. {
-                stats.add("Hero", "HP from Vitality", f64::from(v) * 0.5, "%");
-            }
+        if self.starting_shards {
+            stats.add("Economy", "Starting shards", 500., "");
+        }
+        let amount = |v: Option<u16>| f64::from(v.unwrap_or_default());
+        let lake = if self.lady { 2. } else { 1. };
+        stats.add(
+            "Hero",
+            "Move speed",
+            if self.tortoise { 20. } else { 0. },
+            "%",
+        );
+        stats.add(
+            "Hero",
+            "DMG",
+            5. * lake * amount(self.idols) + 8. * amount(self.hansel) + amount(self.extra_damage),
+            "",
+        );
+        stats.add("Hero", "Armor", amount(self.extra_armor), "");
+        stats.add("Hero", "Crit", amount(self.extra_crit), "%");
+        stats.add("Hero", "Crit damage", amount(self.extra_crit_damage), "%");
+        stats.add(
+            "Economy",
+            "Key rewards · shards",
+            150. * amount(self.keys),
+            "",
+        );
+        let added = self.vitality.map_or_else(
+            || 10. * lake * amount(self.fountains),
+            |v| f64::from(v) - stats.vitality(),
+        );
+        stats.add("Hero", "Vitality", added, "");
+        let v = stats.vitality();
+        stats.add(
+            "Hero",
+            "DMG",
+            n(OGRE) * (v / 10.).floor() + n(MIRROR) * v * 0.5,
+            "",
+        );
+        if n(MIRROR) > 0. {
+            stats.add("Hero", "HP from Vitality", v * 0.5, "%");
         }
         if let Some(v) = self.orbs {
             stats.add("Hero", "DMG", n(GRASS) * f64::from(v), "");
@@ -413,28 +460,15 @@ impl App {
     fn effect_rows(&mut self, ui: &mut Ui, input: &Input, s: &mut Scenario, p: &Plan) {
         let goals = &p.goals.items;
         let mut stats = s.stats(p);
-        let hp = level_ten_hp(p, &stats, s.vitality);
+        let hp = level_ten_hp(p, &stats, s.solid);
         stats.0.entry("Hero").or_default();
-        let mut fields = Vec::new();
-        if goals.iter().any(|o| matches!(o.id.as_str(), MIRROR | OGRE)) {
-            fields.push(("Total Vitality", &mut s.vitality));
-        }
-        if copies(goals, GRASS) > 0 {
-            fields.push(("Orbs since last Death’s Door", &mut s.orbs));
-        }
-        if copies(goals, EGG) > 0 {
-            fields.push(("Shards spent · groups of 150", &mut s.spent_groups));
-        }
-        if copies(goals, GRAIL) > 0 && copies(goals, MORTAR) == 0 {
-            fields.push(("Grail base at your level", &mut s.grail_base));
-        }
-        let lucky = fields.len() + 1;
-        let count = lucky + stats.0.len();
-        if let Some(i) = &mut s.focus {
-            *i = (*i as i32 + input.row).rem_euclid(count as i32) as usize;
-        }
-        let focus = s.focus;
+        let grail = s.grail_base.is_some() && copies(goals, GRAIL) > 0 && !has_mortar(goals);
+        let mut focus = s.focus;
         let entering = std::mem::take(&mut s.reveal);
+        let grid = assumptions::Grid::new(s, goals);
+        if let Some(i) = &mut focus {
+            grid.navigate(i, &stats, input);
+        }
         let reveal = |r: Response, i: usize| {
             if focus == Some(i) && (input.row != 0 || entering) {
                 r.scroll_to_me(None);
@@ -507,64 +541,28 @@ impl App {
             });
             reveal(r.response, index);
         };
-        draw_card(ui, GROUPS[0], 0);
-        ui.add_space(5.);
-        for (i, (label, value)) in fields.into_iter().enumerate() {
-            let i = i + 1;
-            let active = focus == Some(i);
-            let r = ui.horizontal_wrapped(|ui| {
-                ui.colored_label(if active { GOLD } else { PAPER }, label);
-                let less = ui.add_sized([34., 32.], choice("−", false)).clicked();
-                let reset = ui
-                    .add_sized(
-                        [64., 32.],
-                        choice(&value.map_or("—".into(), |v| v.to_string()), active),
-                    )
-                    .on_hover_text("Reset to unknown")
-                    .clicked();
-                let more = ui.add_sized([34., 32.], choice("+", false)).clicked();
-                let step = if active { input.step } else { 0 } + i32::from(more) - i32::from(less);
-                if reset || active && input.accept {
-                    *value = None;
-                } else if step != 0 {
-                    *value = Some(value.map_or(0, |v| v.saturating_add_signed(step as i16)));
-                }
-            });
-            reveal(r.response, i);
-        }
-        let active = focus == Some(lucky);
-        let toggle = ui.add_sized(
-            [ui.available_width(), 32.],
-            choice(
-                if s.lucky {
-                    "Lucky Hans · Complete"
-                } else {
-                    "Lucky Hans · Off"
-                },
-                active,
-            ),
-        );
-        if toggle.clicked() || active && (input.accept || input.step != 0) {
-            s.lucky = !s.lucky;
-        }
-        reveal(toggle, lucky);
-        if focus.is_some() {
-            ui.label(small(
-                "Up / Down browse · Left / Right adjust · Select resets or toggles",
-            ));
-        }
-        let mut index = lucky + 1;
-        for group in GROUPS.into_iter().skip(1) {
+        for (index, group) in GROUPS.into_iter().enumerate() {
             if stats.0.contains_key(group) {
                 draw_card(ui, group, index);
-                index += 1;
             }
         }
-        if s.grail_base.is_some() && copies(goals, GRAIL) > 0 && copies(goals, MORTAR) == 0 {
+        if grail {
             ui.label(small(
-                "¹ Provider healing before rounding and recipient modifiers.",
+                "¹ Estimated healing before rounding and recipient modifiers.",
             ));
         }
+        ui.add_space(10.);
+        gallery::heading(ui, "Run assumptions", "Editable".into());
+        Frame::new()
+            .fill(Color32::from_rgb(23, 38, 42))
+            .stroke(Stroke::new(1_f32, MINT))
+            .inner_margin(9)
+            .corner_radius(6)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                grid.show(self, ui, input, focus, entering);
+            });
+        s.focus = focus;
         ui.label(small("Estimated changes only. Inspect slots for triggers and unmodeled effects. Assumptions reset on exit."));
     }
 }
@@ -605,23 +603,112 @@ mod tests {
         p
     }
     #[test]
+    fn run_rewards_feed_vitality_conversions_without_double_counting() {
+        let mut p = build(&[(OGRE, 1), (MIRROR, 1)]);
+        p.goals.hero = "Scarlet".into();
+        let mut s = Scenario {
+            lady: true,
+            solid: true,
+            tortoise: true,
+            fountains: Some(2),
+            idols: Some(1),
+            hansel: Some(2),
+            keys: Some(3),
+            extra_damage: Some(5),
+            ..Default::default()
+        };
+        assert_eq!(value(&s, &p, "Hero", "Vitality"), Some(40.));
+        assert_eq!(value(&s, &p, "Hero", "DMG"), Some(55.));
+        assert_eq!(value(&s, &p, "Hero", "Move speed"), Some(20.));
+        assert_eq!(value(&s, &p, "Economy", "Key rewards · shards"), Some(450.));
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), s.solid), Some(566));
+        s.vitality = Some(0);
+        assert_eq!(value(&s, &p, "Hero", "DMG"), Some(31.));
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), s.solid), Some(472));
+    }
+
+    #[test]
+    fn modifiers_change_ability_charges_healing_and_prices() {
+        let p = build(&[
+            ("Charge_To_Damage", 1),
+            (TEARS, 2),
+            (GRAIL, 1),
+            ("Reduce_All_DS_Price", 1),
+        ]);
+        let s = Scenario {
+            hyperactive: true,
+            disease: true,
+            inflation: true,
+            grail_base: Some(8),
+            ..Default::default()
+        };
+        assert_eq!(value(&s, &p, "Defense", "Charges"), Some(1.));
+        assert_eq!(value(&s, &p, "Power", "Damage"), Some(100.));
+        assert_eq!(value(&s, &p, "Special", "Damage"), Some(100.));
+        assert_eq!(value(&s, &p, "Hero", "Healing"), Some(-25.));
+        assert_eq!(value(&s, &p, "Defense", "Heal per trigger¹"), Some(6.));
+        assert_eq!(value(&s, &p, "Economy", "Prices"), Some(80.));
+    }
+
+    #[test]
+    fn grid_focus_survives_new_cards_and_skips_missing_groups() {
+        let p = Plan::default();
+        let mut s = Scenario::default();
+        let mut cursor = 0;
+        for (row, step, expected) in [
+            (1, 0, 9),
+            (1, 0, 14),
+            (0, 1, 15),
+            (0, 0, 15),
+            (-1, 0, 10),
+            (-1, 0, 4),
+        ] {
+            if cursor == 15 {
+                s.hyperactive = true;
+            }
+            let mut stats = s.stats(&p);
+            stats.0.entry("Hero").or_default();
+            assumptions::Grid::new(&mut s, &[]).navigate(
+                &mut cursor,
+                &stats,
+                &Input {
+                    row,
+                    step,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(cursor, expected);
+        }
+    }
+    #[test]
     fn hp_compounds_nine_times_and_uses_total_vitality_once() {
         let mut p = Plan::default();
         let s = Scenario::default();
-        assert_eq!(level_ten_hp(&p, &s.stats(&p), None), None);
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), false), None);
         p.goals.hero = "Beowulf".into();
-        assert_eq!(level_ten_hp(&p, &s.stats(&p), None), Some(283));
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), false), Some(283));
         p.goals.items.push(Goal {
             id: TEARS.into(),
             count: 5,
         });
-        assert_eq!(level_ten_hp(&p, &s.stats(&p), None), Some(368));
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), false), Some(368));
         p.goals.items.push(Goal {
             id: MIRROR.into(),
             count: 1,
         });
-        assert_eq!(level_ten_hp(&p, &s.stats(&p), None), Some(325));
-        assert_eq!(level_ten_hp(&p, &s.stats(&p), Some(40)), Some(340));
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), false), Some(325));
+        assert_eq!(
+            level_ten_hp(
+                &p,
+                &Scenario {
+                    vitality: Some(40),
+                    ..Default::default()
+                }
+                .stats(&p),
+                false
+            ),
+            Some(340)
+        );
     }
     fn value(s: &Scenario, p: &Plan, group: &str, label: &str) -> Option<f64> {
         s.stats(p)
@@ -672,6 +759,8 @@ mod tests {
         assert_eq!(value(&s, &p, "Hero", "DMG"), Some(32.5));
         assert_eq!(value(&s, &p, "Hero", "HP from Vitality"), Some(15.5));
         s.lucky = true;
+        assert_eq!(value(&s, &p, "Hero", "Vitality"), Some(31.));
+        s.vitality = None;
         assert_eq!(value(&s, &p, "Hero", "Vitality"), Some(30.));
     }
     #[test]

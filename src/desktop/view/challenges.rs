@@ -275,7 +275,7 @@ fn difficulty_badge(
     }
 }
 
-fn modifier_badge(
+pub(super) fn modifier_badge(
     ui: &Ui,
     m: &crate::desktop::challenges::Modifier,
     at: Pos2,
