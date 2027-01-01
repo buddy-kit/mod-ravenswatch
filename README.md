@@ -204,6 +204,8 @@ Run `ravenswatch-buddy regression <recordings-directory>` to inspect solo and co
 
 Selection totals include confirmed inventory picks. A selection event for the same menu takes precedence in the totals. The separate inventory counters cover only verified inventory changes. `inventory_disagreements` lists up to 32 picks per recording with their timestamps and alternative suggestions.
 
+The regression summary includes `openings` when a recording starts at level one with a zero game clock, zero Vitality, no talents or items and reconciled inventory. Each distinct recording contributes at most one observation. Compare `max_hp` separately from current `hp`. Group by hero, party size, difficulty, recorded modifiers and game build before comparing patches. A null value means missing evidence. An empty modifier list without complete coverage does not rule out modifiers. These observations never change build estimates automatically.
+
 Use `ravenswatch-buddy regression --summary` to scan local and paired recordings together. For a single run, `ravenswatch-buddy regression <recording>` lists experimental map observations with nearby menus, stat changes and room visits. A missing marker does not rule out a location, and a disappearing icon alone cannot confirm a reward. See [marker diagnostics](BUDDY-PLUGIN.md#marker-diagnostics) for details.
 
 ## Build from source

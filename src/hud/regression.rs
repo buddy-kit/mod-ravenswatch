@@ -1,6 +1,7 @@
 mod files;
 mod markers;
 mod native;
+mod opening;
 mod signals;
 mod visits;
 use super::Panel;
@@ -26,6 +27,8 @@ struct Disagreement {
 
 #[derive(Default, Serialize)]
 struct Report {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    opening: Option<opening::Opening>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     marker_events: BTreeMap<&'static str, usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -737,6 +740,7 @@ fn party_timing_counts_misses_and_waits_for_the_actual_hand() {
 }
 
 fn audit(input: impl BufRead) -> Result<Report> {
+    let mut saw_level = false;
     let mut markers = markers::Markers::default();
     let mut visits = visits::Visits::default();
     let mut active_menu = None;
@@ -755,6 +759,10 @@ fn audit(input: impl BufRead) -> Result<Report> {
             continue;
         };
         replay.report.fresh += 1;
+        if !saw_level && row.contains_key("level") {
+            saw_level = true;
+            replay.report.opening = opening::read(&row);
+        }
         if text(&row, "bridge_provider") == Some("native")
             && replay
                 .previous
