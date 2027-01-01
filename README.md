@@ -128,7 +128,7 @@ Open a received card in Social with confirm or a click. **Back to chat**, contro
 
 Use the bumpers or Tab to open **Builds**. Create a plan, extract the final build from a run in the selected library, or choose **Import from chat or Downloads**. Open a shared replay first to download it. For chat builds, use **Import** on the card. Only compatible Ravenswatch builds are offered. Saving an edit creates a private copy and leaves the original file alone.
 
-Choose **Builds → Import from URL** for a public [Ravenswatch Build Maker](https://buildmaker.ravenswatch.com/) build. Paste the link and press Enter, or copy it first and confirm **Preview from clipboard**. Buddy requests the public build ID from Build Maker and uses local game artwork. Check the talent and object grids, then choose **Import**, **Import & set as target** or **Cancel**. Use Left and Right to select an action and the right stick to scroll. Imported plans are snapshots. Talent rarity colors are local visual references. Targets use talent names and object counts.
+Review the hero, talent rarities and magical object stacks before editing. Previously saved plans remain available offline. Targets use talent names and object counts.
 
 Use the D-pad or left stick to browse. Confirm toggles a talent or adds an object. Left removes one copy. Back returns to the editor. Save, select the build and choose **Set as target**. The overlay on this device favors missing goals among verified offers for the matching hero. Unknown ranks, incomplete offers and unsupported menus can limit suggestions. **Clear target** restores ordinary advice. Targets and favorites stay on the device where you set them.
 

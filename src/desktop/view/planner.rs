@@ -4,7 +4,6 @@ const LIBRARY_ACTIONS: &[&str] = &[
     "+ Create build",
     "Extract from run",
     "Import from chat or Downloads",
-    "Import from URL",
 ];
 use crate::{
     Result as Outcome,
@@ -23,8 +22,6 @@ enum Page {
     Heroes,
     Runs,
     Imports,
-    Link,
-    Review,
     Edit,
     Talents,
     Objects,
@@ -41,8 +38,6 @@ pub(in crate::desktop) struct Planner {
     draft: Plan,
     imports: Vec<(String, Plan)>,
     loading: Option<std::thread::JoinHandle<(Vec<(String, Plan)>, usize)>>,
-    link: String,
-    fetch: Option<std::thread::JoinHandle<std::result::Result<Plan, String>>>,
     message: String,
     original: String,
     letter: usize,
@@ -147,19 +142,6 @@ impl Planner {
         self.reveal = true;
         self.message.clear()
     }
-    fn set_preview(&mut self, mut plan: Plan) {
-        let original = plan.name.clone();
-        let names: std::collections::HashSet<_> =
-            self.saved.iter().map(|p| p.name.as_str()).collect();
-        let mut n = 2;
-        while names.contains(plan.name.as_str()) {
-            let suffix = format!(" ({n})");
-            plan.name = original.chars().take(80 - suffix.len()).collect::<String>() + &suffix;
-            n += 1;
-        }
-        self.draft = plan;
-        self.index = None;
-    }
     fn edit(&mut self, p: Plan) {
         self.index = None;
         self.draft = p;
@@ -220,10 +202,6 @@ impl Planner {
         let Some((parent, cursor)) = self.parents.pop() else {
             return true;
         };
-        if self.page == Page::Link {
-            self.link.clear();
-            self.fetch = None;
-        }
         if self.page == Page::Rename {
             self.draft.name = self.original.clone();
         }
@@ -328,8 +306,6 @@ impl App {
                         Detail => "Build details",
                         Runs => "Extract from a run",
                         Imports => "Imported builds & replays",
-                        Link => "Import from URL",
-                        Review => "Review build",
                         Edit => "Edit build",
                         Talents => "Talents",
                         Objects => "Magical objects",
@@ -354,8 +330,6 @@ impl App {
         let g = &m.draft.goals;
         let hint = match page {
             Library => "Targets guide the overlay on this device. Choose one per hero.",
-            Link => "Paste a public Ravenswatch Build Maker link or confirm to use the clipboard.",
-            Review => "Save a private copy or set it as your target on this device.",
             Imports if m.loading.is_some() => "Reading chat and Downloads…",
             Imports if m.imports.is_empty() => {
                 "Import a card in Social or put a .buddybuild file in Downloads."
@@ -374,73 +348,6 @@ impl App {
             _ => "An active target replaces the previous target for this hero.",
         };
         ui.label(small(hint));
-        if page == Link {
-            if let Some(task) = &m.fetch {
-                if task.is_finished() {
-                    let plan = m
-                        .fetch
-                        .take()
-                        .unwrap()
-                        .join()
-                        .map_err(|_| "Download stopped. Retry.")??;
-                    m.set_preview(plan);
-                    m.go(Review);
-                    ui.ctx().request_repaint();
-                } else {
-                    ui.spinner();
-                    ui.label("Loading build…");
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(100));
-                }
-                return Ok(());
-            }
-            let field = ui.add(
-                TextEdit::singleline(&mut m.link)
-                    .desired_width(f32::INFINITY)
-                    .hint_text("https://buildmaker.ravenswatch.com/build/…")
-                    .char_limit(2048),
-            );
-            if std::mem::take(&mut m.reveal) && !self.controls.device.pad() {
-                field.request_focus();
-            }
-            let clipboard = m.link.trim().is_empty();
-            let label = if clipboard {
-                "Preview from clipboard"
-            } else {
-                "Preview build"
-            };
-            if ui
-                .add_sized(
-                    [240., 42.],
-                    Button::new(RichText::new(label).color(GOLD))
-                        .stroke(Stroke::new(1.5_f32, GOLD)),
-                )
-                .clicked()
-                || input.accept
-                || ui.input(|i| i.key_pressed(Key::Enter))
-            {
-                let text = if clipboard {
-                    arboard::Clipboard::new()
-                        .and_then(|mut c| c.get_text())
-                        .map_err(
-                            |_| "Clipboard unavailable. Paste a Build Maker link in the field.",
-                        )?
-                } else {
-                    m.link.clone()
-                };
-                let id = plans::maker::id(&text)?;
-                m.link = format!("{}{id}", plans::maker::LINK);
-                let url = m.link.clone();
-                m.message.clear();
-                field.surrender_focus();
-                m.fetch = Some(std::thread::spawn(move || plans::maker::fetch(&url)));
-                ui.ctx().request_repaint();
-            }
-            return Ok(());
-        }
-        if page == Review {
-            return self.review_link(ui, input, m);
-        }
         if page == Rename {
             ui.add(TextEdit::singleline(&mut m.draft.name).char_limit(80));
             m.letter = (m.letter as i32 + input.row).rem_euclid(LETTERS.len() as i32) as usize;
@@ -605,10 +512,6 @@ impl App {
                             "Keep a favorite run",
                             "Copy the final talents and objects from a run.",
                         ),
-                        Library if i == 3 => (
-                            "Ravenswatch Build Maker",
-                            "Preview a public build link and save a private copy.",
-                        ),
                         Library => (
                             "Bring in a build",
                             "Import from Social or save a .buddybuild in Downloads.",
@@ -644,10 +547,6 @@ impl App {
                         m.loading = Some(std::thread::spawn(imports))
                     }
                 }
-                3 => {
-                    m.link.clear();
-                    m.go(Link)
-                }
                 _ => {
                     m.index = Some(order[i - LIBRARY_ACTIONS.len()]);
                     m.draft = preview.unwrap();
@@ -665,7 +564,6 @@ impl App {
                     ..Default::default()
                 })
             }
-            Link | Review => unreachable!(),
             Runs | Imports => m.edit(preview.ok_or("No compatible build recorded")?),
             Detail => match i {
                 0 | 2 => {
@@ -754,30 +652,4 @@ fn shared_build_is_available_once_before_and_after_host_import() {
         let (found, skipped) = scan(Some(dir.path().into()), None);
         assert_eq!((found.len(), skipped), (1, 0));
     }
-}
-
-#[test]
-fn preview_keeps_existing_names_and_targets_on_cancel() {
-    let saved = Plan {
-        name: "é".repeat(80),
-        active: true,
-        ..Default::default()
-    };
-    let mut m = Planner {
-        saved: vec![saved.clone()],
-        ..Default::default()
-    };
-    m.go(Page::Link);
-    m.set_preview(Plan {
-        name: saved.name.clone(),
-        ..Default::default()
-    });
-    m.go(Page::Review);
-    assert_eq!(m.draft.name.chars().count(), 80);
-    assert!(m.draft.name.ends_with(" (2)"));
-    assert!(!m.draft.active);
-    m.back();
-    m.back();
-    assert_eq!(m.page, Page::Library);
-    assert_eq!(m.saved, [saved]);
 }
