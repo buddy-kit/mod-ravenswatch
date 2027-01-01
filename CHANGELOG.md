@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop** — Saved builds synchronize privately between paired devices. Concurrent edits retain both copies. Each device keeps its own active targets.
+
 ### Changed
 
 - **Desktop** — All confirmed Buddy friends automatically exchange live co-op stats and the latest co-op summary, including existing friendships. Check feed status in Settings and remove a friend in Social to end sharing. Full replays, builds and private device access remain separate.

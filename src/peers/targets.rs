@@ -41,6 +41,7 @@ fn handle(path: &Path, req: Request) -> Result<State> {
                 name,
                 goals,
                 active: true,
+                pinned: true,
                 ..Default::default()
             };
             plan.check().map_err(|e| anyhow!("{e}"))?;

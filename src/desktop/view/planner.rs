@@ -53,6 +53,7 @@ pub(in crate::desktop) struct Planner {
     original: String,
     keyboard: buddy_widgets::keyboard::Keyboard,
     ready: bool,
+    refreshed: Option<std::time::Instant>,
     reveal: bool,
 }
 
@@ -137,6 +138,7 @@ impl Planner {
         match plans::load() {
             Ok(v) => {
                 self.saved = v;
+                self.refreshed = Some(std::time::Instant::now());
                 if !self.saved.is_empty() {
                     self.cursor = LIBRARY_ACTIONS.len();
                 }
@@ -195,6 +197,32 @@ impl Planner {
         if !self.ready {
             return Err("Library unavailable".into());
         }
+        let current = plans::load()?;
+        if current != self.saved {
+            if let Some(i) = self.index {
+                let old = &self.saved[i];
+                let same = current.iter().position(|p| p == old || old.sync.is_none() &&
+                    Plan { sync: None, ..p.clone() } == *old);
+                if let Some(j) = same {
+                    self.index = Some(j);
+                    self.draft.sync = current[j].sync.clone();
+                } else if self.page == Page::Edit && !delete {
+                    self.index = None;
+                    self.draft.active = false;
+                    self.saved = current;
+                    return Err("Build changed on another device. Save again to keep a copy.".into());
+                } else {
+                    self.saved = current;
+                    self.go(Page::Library);
+                    return Err("Build changed. Choose it again.".into());
+                }
+            }
+            self.saved = current;
+        }
+        if self.index.is_none() || self.draft.pinned && self.page == Page::Edit {
+            self.draft.sync = None;
+            self.draft.pinned = false;
+        }
         let mut next = self.saved.clone();
         if delete {
             next.remove(self.index.ok_or("No build selected")?);
@@ -212,12 +240,6 @@ impl Planner {
             } else {
                 next.push(self.draft.clone())
             }
-        }
-        let current = plans::load()?;
-        if current != self.saved {
-            self.saved = current;
-            self.go(Page::Library);
-            return Err("Builds changed in another window. Library refreshed.".into());
         }
         plans::replace(&self.saved, &next)?;
         self.saved = next;
@@ -337,6 +359,21 @@ impl App {
             m.imports = plans;
             if m.page == Imports && bad > 0 {
                 m.message = format!("Skipped {bad} files without compatible goals")
+            }
+        }
+        if m.page == Library && self.actions.is_none() && m.ready
+            && m.refreshed.is_some_and(|t| t.elapsed().as_secs() >= 2)
+        {
+            m.refreshed = Some(std::time::Instant::now());
+            let saved = plans::load()?;
+            if saved != m.saved {
+                let selected = m.cursor.checked_sub(LIBRARY_ACTIONS.len())
+                    .and_then(|i|m.order().get(i).copied()).map(|i|m.saved[i].clone());
+                m.saved = saved;
+                if let Some(plan) = selected {
+                    m.cursor = m.order().iter().position(|&i|m.saved[i]==plan)
+                        .map_or(0, |i|i+LIBRARY_ACTIONS.len());
+                }
             }
         }
         let page = m.page;

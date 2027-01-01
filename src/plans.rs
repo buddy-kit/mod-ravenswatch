@@ -1,4 +1,5 @@
 //! Local targets are separate from imported files, recordings and shared preferences.
+pub(crate) mod sync;
 use crate::{Result, heroes, items};
 use buddy_plugin_api::build::Build;
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,10 @@ pub struct Plan {
     pub tiers: std::collections::BTreeMap<String, String>,
     pub favorite: bool,
     pub active: bool,
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub sync: Option<sync::Revision>,
+    #[serde(default, skip_serializing_if="std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 fn path() -> Result<PathBuf> {
@@ -53,6 +58,7 @@ pub(crate) fn replace_at(path: &std::path::Path, expected: &[Plan], plans: &[Pla
     fs::create_dir_all(path.parent().unwrap())?;
     let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
     lock.try_lock().map_err(|_| "Build library busy. Retry.")?;
+    sync::recover(path).map_err(|e|e.to_string())?;
     if load_at(path)? != expected { return Err("Builds changed. Refresh and retry.".into()); }
     let bytes = serde_json::to_vec(plans)?;
     if bytes.len() > 4 * 1024 * 1024 {
@@ -306,6 +312,7 @@ mod tests {
     #[test]
     fn targets_do_not_travel_with_a_build() {
         let mut p = Plan {
+            pinned: false, sync: None,
             slots: Default::default(),
             tiers: Default::default(),
             name: "Night".into(),

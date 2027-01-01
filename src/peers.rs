@@ -46,7 +46,10 @@ pub(crate) fn replica() -> Result<Replica> {
     let store = devices(&root)?;
     let replica = Replica::new(root.join("recording-peers"), library(&root)).with_devices(store)?;
     let replica = if host::managed() && std::env::var_os("BUDDY_PERSONAL_GROUP").is_some() {
-        replica.with_personal_devices()
+        let builds = crate::paths::current().map_err(|e| anyhow!("{e}"))?.config.join("builds-v1.json");
+        replica.with_personal_devices().with_objects(buddy_net::replica::Objects::new(
+            "ravenswatch", "builds", 1, move |remote| crate::plans::sync::update(&builds, remote),
+        )?)
     } else {
         replica
     };
