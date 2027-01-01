@@ -84,6 +84,11 @@ fn held_count(id: &str, count: u64) -> u64 {
     if items::unique_object(id) { count.min(1) } else { count }
 }
 
+fn confirmed_stacks(row: &Row) -> bool {
+    row.get("item_stacks").is_some_and(Value::is_object)
+        && matches!(text(row, "inventory_status"), "reconciled" | "saved")
+}
+
 pub fn stacks(r: &Row) -> BTreeMap<String, u64> {
     if r.get("review_inventory_unknown").is_some_and(|v| v == true) {
         return BTreeMap::new();
@@ -489,6 +494,11 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
         crate::hud::offer_text(&row, false)
     };
     recovery.update(&mut row);
+    // Party and unbound frames skip solo recovery. A removal also invalidates
+    // cumulative grants there, including across a linked save.
+    if text(&row, "grant_history") == "removal" && !confirmed_stacks(&row) {
+        row.insert("review_inventory_unknown".into(), true.into());
+    }
     row.remove("review_transaction");
     row.remove("review_upgrade");
     if let Some(transaction) = recovery.interactions.observe(&row) {
@@ -1718,6 +1728,22 @@ mod tests {
         assert_eq!(stacks(row)["Damage_Attack"], 3);
         assert_eq!(stacks(row)["Damage_Power"], 1);
         assert_eq!(stacks(&run.frames[0].party[0])["Damage_Attack"], 2);
+    }
+
+    #[test]
+    fn partial_party_inventory_after_a_removal_does_not_feed_extracted_builds() {
+        let row = json!({"hero_name":"Pied Piper","hero_count":2,"game_session_size":2,
+            "hp":60,"grant_totals":"Damage_Attack=2","grant_history":"removal",
+            "active_items":"Damage_Attack","saved_talents":[{"name":"Sniper","tier":1}]});
+        let run = timed(&[(0, row)]);
+        assert!(stacks(run.last()).is_empty());
+        assert_eq!(run.last()["review_inventory_unknown"], true);
+        #[cfg(all(feature = "desktop", feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        {
+            let plan = crate::desktop::plugin::plan::extract(run.last()).unwrap();
+            assert!(plan.goals.items.is_empty());
+            assert_eq!(plan.goals.talents, ["Sniper"]);
+        }
     }
 
     #[test]

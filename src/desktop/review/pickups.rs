@@ -74,6 +74,7 @@ impl Pickups {
     pub fn removal(&mut self) {
         self.dodger = None;
         self.removed = true;
+        self.anchored = false;
         self.counts.clear();
         self.screens.clear();
         self.sold.clear();
@@ -178,7 +179,9 @@ impl Pickups {
             self.record(screen, id, false, count);
         }
         let totals = text(row, "grant_totals");
-        if row.contains_key("item_stacks") {
+        if confirmed_stacks(row)
+            || (!self.removed && row.get("item_stacks").is_some_and(Value::is_object))
+        {
             let counts = stacks(row);
             if text(row, "grant_history") == "resumed" {
                 // A saved score can still count the card given to Dodger.
@@ -194,7 +197,6 @@ impl Pickups {
             }
             self.counts = counts;
             self.anchored = true;
-            self.removed = false;
             totals.clone_into(&mut self.totals);
             // Old recordings briefly reported cumulative grants as reconciled
             // after a trade, before the next registration callback.
@@ -202,12 +204,14 @@ impl Pickups {
                 return;
             }
         }
-        if self.removed {
+        if self.removed && !self.anchored {
             // Cumulative grants cannot establish what survived a removal.
             row.insert("review_inventory_unknown".into(), true.into());
             return;
         }
-        if totals != self.totals || self.counts.is_empty() {
+        // A fresh anchor restores held counts, but grant totals still include
+        // earlier removals. Only apply new callbacks after that anchor.
+        if !self.removed && (totals != self.totals || self.counts.is_empty()) {
             for (id, count) in stacks(row) {
                 let current = self.counts.entry(id).or_default();
                 *current = (*current).max(count);
@@ -219,7 +223,7 @@ impl Pickups {
             self.anchored = true;
             row.insert("review_reload".into(), true.into());
         }
-        if !self.counts.is_empty() {
+        if !self.counts.is_empty() || self.removed {
             let shown: Row = self
                 .counts
                 .iter()
@@ -422,6 +426,35 @@ mod tests {
         let mut restored = json!({"inventory_status":"reconciled","item_stacks":{"Damage_Attack":2},"grant_totals":"Damage_Attack=3"});
         history.update(restored.as_object_mut().unwrap());
         assert_eq!(stacks(restored.as_object().unwrap())["Damage_Attack"], 2);
+    }
+
+    #[test]
+    fn reanchoring_after_removal_does_not_restore_lifetime_grants() {
+        for held in [0, 2] {
+            let mut history = Pickups::default();
+            history.removal();
+            for invalid in [json!(null), json!({"Damage_Attack": 3})] {
+                let mut row = json!({"item_stacks": invalid, "inventory_status": "partial",
+                    "grant_totals": "Damage_Attack=3"});
+                history.update(row.as_object_mut().unwrap());
+                assert!(stacks(row.as_object().unwrap()).is_empty());
+            }
+            let saved = if held == 0 { json!({}) } else { json!({"Damage_Attack": held}) };
+            let mut anchor = json!({"inventory_status":"reconciled","item_stacks": saved,
+                "grant_totals":"Damage_Attack=3"});
+            history.update(anchor.as_object_mut().unwrap());
+            let mut stale = json!({"grant_totals":"Damage_Attack=3"});
+            history.update(stale.as_object_mut().unwrap());
+            assert_eq!(stacks(stale.as_object().unwrap()).get("Damage_Attack").copied().unwrap_or(0), held);
+            let mut reward = json!({"grant_totals":"Damage_Attack=3|Damage_Power=2",
+                "grant_1_serial":5,"grant_1_screen_serial":2,"grant_1_count":2,
+                "grant_1_resource":"Damage_Power"});
+            history.record(2, "Damage_Power", true, 1);
+            history.update(reward.as_object_mut().unwrap());
+            let result = stacks(reward.as_object().unwrap());
+            assert_eq!(result.get("Damage_Attack").copied().unwrap_or(0), held);
+            assert_eq!(result["Damage_Power"], 2);
+        }
     }
 
     #[test]
