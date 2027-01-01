@@ -478,15 +478,7 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
     let advice = if offers.is_empty() {
         String::new()
     } else {
-        crate::hud::advice(&Snapshot::Fresh(row.clone()))
-            .map(
-                |(name, detail)| match (name.is_empty(), detail.is_empty()) {
-                    (true, _) => detail,
-                    (_, true) => name,
-                    _ => format!("{name} · {detail}"),
-                },
-            )
-            .unwrap_or_default()
+        crate::hud::offer_text(&row, false)
     };
     recovery.update(&mut row);
     row.remove("review_transaction");
@@ -570,6 +562,8 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
                 | "hero_binding_lost"
                 | "bridge_provider"
                 | "combat_run"
+                | "recording_advice"
+                | "recording_version"
                 | "recording_parent"
                 | "recording_resume"
                 | "recording_fork"
@@ -1322,6 +1316,22 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn history_keeps_original_advice_bound_to_one_offer() {
+        let mut row = json!({"selection_kind":"item_or_reward","selection_serial":4,
+            "selection_screen":"SelectionMenu","item_menu":1,"stock_sources":"owner_resource|owner_resource",
+            "stock_probe":"Damage_Attack|Damage_Power","rerolls":3});
+        let old = row.clone();
+        row["recording_advice"] = json!("Previous recommendation");
+        let run = timed(&[(0, old), (1000, row)]);
+        let first = run.frames[0].expanded();
+        let second = run.frames[1].expanded();
+        assert!(!first.party[0].contains_key("recording_advice"));
+        assert_eq!(second.party[0]["recording_advice"], "Previous recommendation");
+        assert_eq!(first.advice, second.advice);
+        assert!(!second.advice.is_empty());
+    }
+
     #[test]
     fn history_drops_outdated_advice_after_spending_a_star() {
         let open = json!({"selection_kind":"item_or_reward","selection_serial":4,

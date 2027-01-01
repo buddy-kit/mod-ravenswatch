@@ -804,13 +804,24 @@ impl App {
                 self.events(ui, r, input, true, jump)
             });
         }
-        let mut offer = (selected == 0 && !saved && !frame.offers.is_empty())
-            .then(|| OfferCard::new(ui, left.width(), &frame.offers, &frame.advice));
+        let visible = selected == 0 && !saved && !frame.offers.is_empty();
+        if visible && input.compare { self.original_advice ^= true; }
+        let mut offer = visible.then(|| {
+            let (mode, advice) = if self.original_advice {
+                ("Original", row.get("recording_advice").and_then(Value::as_str)
+                    .unwrap_or("Unavailable in this recording"))
+            } else {
+                ("Current", frame.advice.as_str())
+            };
+            let hint = if self.controls.device.pad() { "Right stick ← →" } else { "C" };
+            let body = if advice.is_empty() { "No recommendation" } else { advice };
+            OfferCard::new(ui, left.width(), &frame.offers, &format!("{mode} advice · {hint} to switch · {body}"))
+        });
         if let Some(card) = &offer
             && let Some(dock) = offer_rect(left, card.height(ui))
         {
             left.max.y = dock.top() - ui.spacing().item_spacing.y.max(8.);
-            ui.scope_builder(UiBuilder::new().max_rect(dock), |ui| card.show(ui));
+            ui.scope_builder(UiBuilder::new().max_rect(dock), |ui| card.show(ui, &mut self.original_advice));
             offer = None;
         }
         ui.scope_builder(UiBuilder::new().id_salt("build").max_rect(left), |ui| {
@@ -862,7 +873,7 @@ impl App {
                         self.build(ui, row, input);
                     }
                     if let Some(card) = offer {
-                        card.show(ui);
+                        card.show(ui, &mut self.original_advice);
                     }
                     if !side && !saved { self.events(ui, r, input, false, false); }
             };
@@ -985,7 +996,7 @@ impl OfferCard {
         let choices = ui.painter().layout_job(job);
         let advice = (!advice.is_empty()).then(|| {
             ui.painter().layout(
-                format!("Current advice · {advice}"),
+                advice.to_owned(),
                 FontId::proportional(12.),
                 DUST,
                 width,
@@ -1003,13 +1014,16 @@ impl OfferCard {
                 .map_or(0., |text| Self::GAP + text.size().y)
     }
 
-    fn show(&self, ui: &mut Ui) {
+    fn show(&self, ui: &mut Ui, original: &mut bool) {
         paper(ui.ctx()).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = Self::GAP;
             ui.label(self.choices.clone());
             if let Some(advice) = &self.advice {
-                ui.label(advice.clone());
+                if ui.add(Label::new(advice.clone()).sense(Sense::click()))
+                    .on_hover_text("Switch between recorded and current advice").clicked() {
+                    *original ^= true;
+                }
             }
         });
     }

@@ -56,6 +56,7 @@ impl Controller {
                 family: family(&format!("{} {vendor}", pad.productCategory())),
                 x: axis(left.xAxis().value()),
                 y: axis(-left.yAxis().value()),
+                right_x: axis(game.rightThumbstick().xAxis().value()),
                 right_y: axis(-game.rightThumbstick().yAxis().value()),
                 triggers: [
                     axis(game.leftTrigger().value()),

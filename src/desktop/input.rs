@@ -67,6 +67,7 @@ pub struct Input {
     pub action: bool,
     pub star: bool,
     pub bookmark: bool,
+    pub compare: bool,
     pub analysis: bool,
     pub help: bool,
 }
@@ -108,6 +109,7 @@ struct Sample {
     keys: [bool; 15],
     x: i16,
     y: i16,
+    right_x: i16,
     right_y: i16,
     triggers: [i16; 2],
     family: Device,
@@ -119,6 +121,7 @@ struct Pad {
     connected: bool,
     held: [bool; 2],
     previous: [bool; 15],
+    compare_held: bool,
     previous_direction: [i32; 2],
     repeat: Instant,
 }
@@ -130,6 +133,7 @@ impl Pad {
             connected: false,
             held: [false; 2],
             previous: [false; 15],
+            compare_held: false,
             previous_direction: [0, 0],
             repeat: Instant::now(),
         })
@@ -140,6 +144,7 @@ impl Pad {
             keys,
             x,
             y,
+            right_x,
             right_y,
             triggers,
             family,
@@ -163,6 +168,13 @@ impl Pad {
             return;
         }
         let direction = stick_direction(x, y);
+        let horizontal = right_x.unsigned_abs();
+        if horizontal < 9000 { self.compare_held = false; }
+        if horizontal > 22000 && right_y.unsigned_abs() < 12000 && !self.compare_held {
+            input.compare = true;
+            self.compare_held = true;
+            *device = family;
+        }
         let right = f32::from(right_y) / 32768.;
         if right.abs() > 0.3 {
             input.scroll = -right * 16.;
@@ -308,6 +320,7 @@ impl Controls {
                 star: p(Key::F),
                 analysis: shortcut(Key::I),
                 bookmark: shortcut(Key::M),
+                compare: shortcut(Key::C),
                 help,
             }
         })

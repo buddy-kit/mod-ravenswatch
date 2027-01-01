@@ -93,6 +93,7 @@ impl Controller {
                 keys,
                 x,
                 y,
+                right_x: (self.axis)(h, 2),
                 right_y: (self.axis)(h, 3),
                 triggers: [(self.axis)(h, 4), (self.axis)(h, 5)],
                 family,
