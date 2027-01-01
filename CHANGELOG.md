@@ -6,6 +6,7 @@ The current release candidate is 0.8.0-rc6.
 
 ### Added
 
+- **Desktop** — Review and apply a hero’s build across paired gaming devices from any viewer, with per-device confirmations and manual retry for failed updates.
 - **Desktop** — Identify active builds with a green Target badge for the selected device. Controller focus stays gold.
 
 - **Desktop** — See estimated bonuses by ability beside the build editor. Baba Yaga’s Mortar crosses out planned Legendaries and counts their damage bonus instead of their original effects.
