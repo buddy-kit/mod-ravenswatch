@@ -87,43 +87,27 @@ impl App {
                             } else {
                                 color(tile.tier)
                             };
-                            let key = self.texture(ui, hero, tile.name);
-                            let painter = ui.painter();
                             if hero.is_empty() {
-                                diamond(painter, r.center(), side * 0.5, BG, tint);
+                                self.object_tile(ui, r, tile.name, tint, tile.count);
                             } else {
+                                let key = self.texture(ui, hero, tile.name);
+                                let painter = ui.painter();
                                 painter.rect_filled(r, 5., BG);
-                            }
-                            if let Some(tex) = self.textures.get(&key) {
-                                painter.image(
-                                    tex.id(),
-                                    r.shrink(2.),
-                                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                                    Color32::WHITE,
-                                );
-                            } else {
-                                badge(ui, r.center(), tile.name, PAPER);
-                            }
-                            if !hero.is_empty() {
+                                if let Some(tex) = self.textures.get(&key) {
+                                    painter.image(
+                                        tex.id(),
+                                        r.shrink(2.),
+                                        Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                                        Color32::WHITE,
+                                    );
+                                } else {
+                                    badge(ui, r.center(), tile.name, PAPER);
+                                }
                                 painter.rect_stroke(
                                     r,
                                     5.,
                                     Stroke::new(2_f32, tint),
                                     StrokeKind::Inside,
-                                );
-                            }
-                            if tile.count > 1 {
-                                let rect = Rect::from_min_size(
-                                    r.right_bottom() - vec2(30., 18.),
-                                    vec2(30., 18.),
-                                );
-                                painter.rect_filled(rect, 4., BG);
-                                painter.text(
-                                    rect.center(),
-                                    Align2::CENTER_CENTER,
-                                    format!("×{}", tile.count),
-                                    face(14.),
-                                    PAPER,
                                 );
                             }
                             if !tile.tier.is_empty() {
