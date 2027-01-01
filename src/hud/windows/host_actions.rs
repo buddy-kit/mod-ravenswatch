@@ -5,7 +5,7 @@ use serde::Deserialize;
 use std::{
     io::Read,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const MAX_FRAME: u64 = 4096;
@@ -24,6 +24,12 @@ struct Frame {
     mouse_toggles: u64,
     #[serde(default = "default_enabled")]
     enabled: bool,
+    #[serde(default)]
+    visible: Option<bool>,
+    #[serde(default)]
+    interactive: Option<bool>,
+    #[serde(default)]
+    foreground: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -84,7 +90,11 @@ impl Cursor {
         self.enabled = Some(frame.enabled);
         // Never replay an action while another desktop window is focused.
         // Consume its counters so returning to the game cannot replay it.
-        if active && frame.enabled {
+        if let (Some(visible), Some(interactive)) = (frame.visible, frame.interactive) {
+            self.visible = Some(visible);
+            self.mouse =
+                Some(interactive && frame.foreground.unwrap_or(true) && active && frame.enabled);
+        } else if active && frame.enabled {
             if (next.1 - overlay) % 2 == 1 {
                 self.visible = Some(!self.visible.unwrap_or(base.visible));
             }
@@ -119,6 +129,8 @@ pub(super) struct Client {
     settings: Option<PathBuf>,
     session: String,
     cursor: Cursor,
+    status: Option<PathBuf>,
+    reported: Option<(Instant, &'static str)>,
 }
 
 impl Client {
@@ -132,11 +144,41 @@ impl Client {
             .map(PathBuf::from)
             .filter(|p| p.is_absolute());
         Some(Self {
-            actions,
+            actions: actions.clone(),
             settings,
             session,
             cursor: Cursor::default(),
+            status: std::env::var_os("BUDDY_OVERLAY_STATUS_V1")
+                .map(PathBuf::from)
+                .filter(|p| {
+                    p.is_absolute()
+                        && p.parent() == actions.parent()
+                        && p.file_name().is_some_and(|n| n == "status.json")
+                }),
+            reported: None,
         })
+    }
+
+    pub(super) fn report(&mut self, state: &'static str, detail: &'static str) {
+        let Some(path) = self.status.as_ref() else {
+            return;
+        };
+        let tick = Instant::now();
+        if self.reported.is_some_and(|(at, previous)| {
+            previous == state && tick.duration_since(at) < Duration::from_secs(1)
+        }) {
+            return;
+        }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let data = serde_json::json!({"version":1,"session":self.session,"seq":self.cursor.last.map_or(0, |v| v.0),"updated_unix_ms":now,"state":state,"renderer":"native","detail":detail});
+        if let Ok(bytes) = serde_json::to_vec(&data) {
+            if crate::library::atomic(path, &bytes).is_ok() {
+                self.reported = Some((tick, state));
+            }
+        }
     }
 
     pub(super) fn apply(&mut self, base: Control, active: bool) -> Control {
@@ -181,6 +223,9 @@ mod tests {
             overlay_toggles: overlay,
             mouse_toggles: mouse,
             enabled: true,
+            visible: None,
+            interactive: None,
+            foreground: None,
         }
     }
 
@@ -239,6 +284,8 @@ mod tests {
             settings: Some(settings.clone()),
             session: "native-window".into(),
             cursor: Cursor::default(),
+            status: Some(dir.0.join("status.json")),
+            reported: None,
         };
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -262,6 +309,11 @@ mod tests {
             ..Default::default()
         };
         frame(0, 0, 0, now + 5000);
+        client.report("waiting", "Waiting for game data");
+        let status: serde_json::Value = read_json(client.status.as_ref().unwrap()).unwrap();
+        assert_eq!(status["session"], "native-window");
+        assert_eq!(status["state"], "waiting");
+        assert_eq!(status["renderer"], "native");
         assert!(client.apply(base, true).visible);
         frame(1, 1, 0, now + 5000);
         assert!(!client.apply(base, true).visible);
@@ -278,6 +330,28 @@ mod tests {
         assert!(client.apply(base, true).visible);
         frame(3, 2, 1, now + 5000);
         assert!(!client.apply(base, true).visible);
+    }
+
+    #[test]
+    fn absolute_actions_recover_from_renderer_restart_without_replay() {
+        let mut c = Cursor::default();
+        let mut f = frame(3, 2, 1);
+        f.visible = Some(false);
+        f.interactive = Some(false);
+        f.foreground = Some(true);
+        let base = Control::default();
+        assert!(c.consume(&f, "native-window", 100, true, base));
+        assert!(!c.resolve(base, None, true, true).visible);
+        f.seq = 4;
+        f.visible = Some(true);
+        f.interactive = Some(true);
+        assert!(c.consume(&f, "native-window", 100, true, base));
+        assert!(c.resolve(base, None, true, true).mouse);
+        f.seq = 5;
+        f.foreground = Some(false);
+        assert!(c.consume(&f, "native-window", 100, false, base));
+        assert!(!c.resolve(base, None, true, true).mouse);
+        assert!(c.resolve(base, None, true, true).visible);
     }
 
     #[test]

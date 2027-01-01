@@ -295,14 +295,7 @@ fn display(
         feed,
         renderer,
         stop,
-        || {
-            let base = super::control::Control::live()?;
-            Some(host.as_mut().map_or(base, |host| {
-                // The actual target game must own foreground, not just Buddy.
-                let active = unsafe { GetForegroundWindow() == game && IsIconic(game) == 0 };
-                host.apply(base, active)
-            }))
-        },
+        || super::control::Control::live(),
         || {
             let mut rect = RECT::default();
             let mut origin = POINT::default();
@@ -319,9 +312,24 @@ fn display(
                 Some((active, rect, origin))
             }
         },
+        host.as_mut(),
     )
 }
 
+// A lifecycle status is not a game widget: it stays available while the
+// verified game is in focus, independently of collector readiness/settings.
+fn lifecycle_panel(snapshot: &Snapshot) -> Option<super::Panel> {
+    let title = match snapshot {
+        Snapshot::Fresh(_) => return None,
+        Snapshot::Missing => "Waiting for game data",
+        Snapshot::Inactive => "Waiting for active run",
+        Snapshot::Stale | Snapshot::Future | Snapshot::Invalid => "Waiting for valid game data",
+    };
+    Some(super::Panel {
+        title: title.into(),
+        ..Default::default()
+    })
+}
 fn display_frames(
     hud: &Window,
     feed: &mut bridge::Feed<'_>,
@@ -329,6 +337,7 @@ fn display_frames(
     stop: &AtomicBool,
     mut preferences: impl FnMut() -> Option<super::control::Control>,
     mut viewport: impl FnMut() -> Option<(bool, RECT, POINT)>,
+    mut host: Option<&mut host_actions::Client>,
 ) -> Result<()> {
     let mut results = EndScreen::default();
     let mut previous = None;
@@ -418,6 +427,9 @@ fn display_frames(
         due = Instant::now() + Duration::from_millis(150);
         let before = control;
         control = preferences().unwrap_or(before);
+        if let Some(host) = host.as_mut() {
+            control = host.apply(control, active);
+        }
         if control != before {
             let interactive = control.mouse && control.visible && !control.suspended;
             hud.mouse(interactive);
@@ -442,7 +454,20 @@ fn display_frames(
             eprintln!("HUD {status}");
             last_status = Some(status);
         }
-        let panel = layout_settings.apply(results.panel(snapshot)).filter(|p| {
+        if let Some(host) = host.as_mut() {
+            let (state, detail) = match &snapshot {
+                Snapshot::Fresh(_) => ("ready", "Live game data"),
+                Snapshot::Missing => ("waiting", "Waiting for game data"),
+                Snapshot::Inactive => ("waiting", "Waiting for active run"),
+                Snapshot::Stale | Snapshot::Future | Snapshot::Invalid => {
+                    ("stale", "Waiting for valid game data")
+                }
+            };
+            host.report(state, detail);
+        }
+        let waiting = lifecycle_panel(&snapshot);
+        let data_panel = layout_settings.apply(results.panel(snapshot));
+        let panel = waiting.or(data_panel).filter(|p| {
             active
                 && control.visible
                 && !control.suspended
@@ -503,10 +528,10 @@ fn display_frames(
         // hidden, but the swapchain can still be connected.
         hud.report(if control.suspended || !control.visible {
             Output::Hidden
-        } else if !collector_seen {
-            Output::Waiting
         } else if control.mouse {
             Output::Mouse
+        } else if !collector_seen {
+            Output::Waiting
         } else if !control.vulkan {
             Output::Window
         } else if layer || (previous.is_none() && control.use_layer(true)) {
@@ -710,11 +735,66 @@ mod tests {
             &stop,
             prefs,
             viewport,
+            None,
         )
         .unwrap();
         assert_eq!(step, 7);
     }
 
+    #[test]
+    fn lifecycle_status_is_visible_without_telemetry_and_respects_controls() {
+        use super::super::control::Control;
+        let hud = Window::new().unwrap();
+        let renderer = Renderer::new(1920, None).unwrap();
+        let mut step = 0;
+        let stop = AtomicBool::new(false);
+        let prefs = || {
+            unsafe {
+                assert_eq!(IsWindowVisible(hud.0) != 0, matches!(step, 1 | 3));
+                assert_eq!(
+                    (GetWindowLongW(hud.0, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT) == 0,
+                    step == 3
+                );
+            }
+            step += 1;
+            if step == 5 {
+                stop.store(true, Ordering::Relaxed);
+            }
+            Some(Control {
+                visible: step != 2,
+                mouse: step == 3,
+                suspended: step == 4,
+                ..Control::default()
+            })
+        };
+        let result = display_frames(
+            &hud,
+            &mut bridge::Feed::for_test(&mut || Snapshot::Missing),
+            renderer,
+            &stop,
+            prefs,
+            || {
+                Some((
+                    true,
+                    RECT {
+                        right: 1920,
+                        bottom: 1080,
+                        ..Default::default()
+                    },
+                    POINT {
+                        x: -32000,
+                        y: -32000,
+                    },
+                ))
+            },
+            None,
+        );
+        assert!(result.is_err()); // no fabricated collector readiness
+        assert_eq!(step, 5);
+        let panel = lifecycle_panel(&Snapshot::Missing).unwrap();
+        assert_eq!(panel.title, "Waiting for game data");
+        assert!(panel.chapter.is_none() && panel.damage.is_none() && panel.hero.is_empty());
+    }
     #[test]
     fn layered_window_accepts_a_rendered_panel_without_taking_focus() {
         let snapshot = serde_json::from_str(include_str!("../../tests/piper.json")).unwrap();
