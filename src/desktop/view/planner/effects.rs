@@ -1,6 +1,6 @@
 use super::*;
 
-const MORTAR: &str = "Destroy_Legendary_To_Damage";
+pub(super) const MORTAR: &str = "Destroy_Legendary_To_Damage";
 const MIRROR: &str = "Convert_Vitality_Into_AP";
 const EGG: &str = "AP_For_Dream_Shards_Stack";
 const OGRE: &str = "Damage_Per_Vitality";
@@ -11,6 +11,8 @@ const GRASS: &str = "Temp_Dmg_Per_Health_Globe";
 
 #[derive(Default)]
 pub(super) struct Scenario {
+    pub(super) reveal: bool,
+    pub(super) focus: Option<usize>,
     vitality: Option<u16>,
     orbs: Option<u16>,
     spent_groups: Option<u16>,
@@ -37,7 +39,7 @@ fn copies(goals: &[Goal], id: &str) -> u64 {
     goals.iter().find(|o| o.id == id).map_or(0, |o| o.count)
 }
 
-fn hide_armor(plan: &Plan) -> Option<String> {
+fn hide_armor(plan: &Plan) -> Option<(u64, usize)> {
     let count = copies(&plan.goals.items, HIDE);
     if count == 0 {
         return None;
@@ -57,221 +59,472 @@ fn hide_armor(plan: &Plan) -> Option<String> {
             _ => unknown += 1,
         }
     }
-    let mut text = format!(
-        "Dragon Hide · +{} armor from known talent rarities",
-        count.saturating_mul(armor)
-    );
-    if unknown > 0 {
-        text.push_str(&format!(" · {unknown} unrated excluded"));
-    }
-    Some(text)
+    Some((count.saturating_mul(armor), unknown))
 }
+
+pub(super) fn crossed(ui: &Ui, r: Rect) {
+    let d = r.width() * 0.26;
+    for sign in [-1., 1.] {
+        let v = vec2(d, d * sign);
+        let segment = [r.center() - v, r.center() + v];
+        ui.painter().line_segment(segment, Stroke::new(6_f32, BG));
+        ui.painter().line_segment(segment, Stroke::new(3_f32, RED));
+    }
+}
+
+#[derive(Default)]
+struct Stats(std::collections::BTreeMap<&'static str, Vec<(&'static str, f64, &'static str)>>);
+
+impl Stats {
+    fn add(&mut self, group: &'static str, label: &'static str, value: f64, unit: &'static str) {
+        if value == 0. {
+            return;
+        }
+        let rows = self.0.entry(group).or_default();
+        if let Some(row) = rows.iter_mut().find(|row| row.0 == label && row.2 == unit) {
+            row.1 += value;
+        } else {
+            rows.push((label, value, unit));
+        }
+    }
+}
+
+const GROUPS: [&str; 9] = [
+    "Attack",
+    "Power",
+    "Special",
+    "Defense",
+    "Dash",
+    "Ultimate",
+    "Hero",
+    "Economy",
+    "Conditional",
+];
 
 impl Scenario {
-    fn grail(&self, goals: &[Goal]) -> Option<String> {
-        if copies(goals, GRAIL) == 0 || copies(goals, MORTAR) > 0 {
-            return None;
-        }
-        let bonus = copies(goals, TEARS).saturating_mul(25);
-        let base = self.grail_base?;
-        let amount = f64::from(base) * (1. + bonus as f64 / 100.);
-        Some(format!(
-            "Holy Grail · {base} base × (1 + {bonus}%) = {amount:.2} healing per trigger before rounding. Provider only, no recipient bonuses or healing cap."
-        ))
-    }
-
-    fn effect(&self, o: &Goal, consumed: bool) -> String {
-        if consumed && legendary(o) {
-            return "Destroyed by the Mortar · effect inactive".into();
-        }
-        let name = items::name(&o.id);
-        let mut effect=match o.id.as_str(){
-        MIRROR => match self.vitality {
-            Some(v)=>format!("+{:.1} DMG · +{:.1}% maximum health from Vitality instead of +{v}%",f32::from(v)*0.5,f32::from(v)*0.5),
-            None=>"Each Vitality adds 0.5 DMG and 0.5% maximum health instead of 1%".into()
-        },
-        OGRE => match self.vitality {
-            Some(v) => format!("+{} DMG from {v} Vitality · full groups of 10", o.count.saturating_mul(u64::from(v / 10))),
-            None => format!("+{} DMG per 10 Vitality", o.count),
-        },
-        EGG => match self.spent_groups {
-            Some(n) => format!("+{} DMG from {} qualifying shards spent",o.count.saturating_mul(u64::from(n)),u32::from(n)*150),
-            None => format!("+{} DMG per 150 qualifying shards spent",o.count),
-        },
-        GRASS => match self.orbs{
-            Some(n)=>format!("+{n} DMG · resets at Death’s Door"),
-            None=>"+1 DMG per healing orb since the last Death’s Door".into()
-        },
-        "Defense_Heal"=>"Defense heals nearby heroes in combat every 5s at most. Amount depends on level and healing bonuses.".into(),
-        _=>super::super::build::stack_effect(name,o.count)
-            .or_else(||crate::descriptions::item(name)?.first().cloned())
-            .unwrap_or_else(||"Effect unavailable".into())
-    };
-        if let Some(size) =
-            items::catalog_item(&o.id).and_then(|it| items::set_size(&it.rarity, self.lucky))
-            && let Some(bonus) = items::collection_bonus(&o.id)
-        {
-            if o.count >= size {
-                effect.push_str(&format!("  ·  Collection: {bonus}"));
-            } else {
-                effect.push_str(&format!("  ·  {} more for {bonus}", size - o.count));
+    fn stats(&self, p: &Plan) -> Stats {
+        let goals = &p.goals.items;
+        let consumed = copies(goals, MORTAR) > 0;
+        let n = |id: &str| {
+            goals
+                .iter()
+                .find(|o| o.id == id && !(consumed && legendary(o)))
+                .map_or(0., |o| o.count as f64)
+        };
+        let legendary_count = goals.iter().filter(|o| legendary(o)).count() as f64;
+        let set = |id: &str| -> bool {
+            items::catalog_item(id)
+                .and_then(|it| items::set_size(&it.rarity, self.lucky))
+                .is_some_and(|size| n(id) >= size as f64)
+        };
+        let mut stats = Stats::default();
+        for name in &p.goals.talents {
+            let Some(tier) = p
+                .tiers
+                .get(name)
+                .and_then(|t| editor::TIERS.iter().position(|k| k == t))
+            else {
+                continue;
+            };
+            if let Some((sources, label, value)) =
+                heroes::projection::planned_bonus(&p.goals.hero, name, tier)
+            {
+                for source in sources {
+                    if let Some(&group) = GROUPS.iter().find(|g| *g == source) {
+                        stats.add(group, label, value, "%");
+                    }
+                }
             }
         }
-        effect
+        let joker = n("Copy_Card");
+        let card = |id: &str| if n(id) > 0. { n(id) + joker } else { 0. };
+        let balor = n("Charge_To_Damage") > 0.;
+        for (group, damage, charge, cd, curse) in [
+            ("Attack", "Damage_Attack", "", "", ""),
+            (
+                "Power",
+                "Damage_Power",
+                "Primary_Gain_Charge",
+                "Reduce_Primary_CD",
+                "Curse_Increase_Power_Damage_And_Cooldown",
+            ),
+            (
+                "Special",
+                "Damage_Special",
+                "Secondary_Gain_Charge",
+                "Reduce_Secondary_CD",
+                "Curse_Increase_Special_Damage_And_Cooldown",
+            ),
+            (
+                "Defense",
+                "",
+                "Defensive_Gain_Charge",
+                "Reduce_Defensive_CD",
+                "",
+            ),
+            ("Dash", "", "Dash_Gain_Charge", "Reduce_Dash_CD", ""),
+            (
+                "Ultimate",
+                "",
+                "Ultimate_Gain_Charge",
+                "Reduce_CD_And_Buff_Ultimate",
+                "",
+            ),
+        ] {
+            let offensive = matches!(group, "Power" | "Special");
+            let charges = n(charge)
+                + if offensive {
+                    n("All_Abilities_Gain_Charge")
+                } else {
+                    0.
+                };
+            if balor && offensive {
+                stats.add(group, "Damage", charges * 100., "%");
+            } else {
+                stats.add(group, "Charges", charges, "");
+            }
+            stats.add(group, "Damage", card(damage) * 20. + n(curse) * 100., "%");
+            if set(damage) {
+                if offensive {
+                    stats.add(group, "Crit", 40., "%");
+                } else {
+                    stats.add(group, "Speed", 15., "%");
+                }
+            }
+            if set(cd) && (offensive || group == "Ultimate") {
+                stats.add(group, "Damage", 40., "%");
+            }
+            let hourglass = if offensive || group == "Defense" {
+                n("Reduce_All_Abilities_CD")
+            } else {
+                0.
+            };
+            let factor = 0.75_f64.powf(n(cd)) * (1. - 0.2 * hourglass) * (1. + n(curse) * 0.5);
+            stats.add(group, "Cooldown", (factor - 1.) * 100., "%");
+        }
+        stats.add("Attack", "Lifesteal", 5. * n("Curse_Life_On_Hit"), "%");
+        stats.add("Dash", "Hit damage", 40. * n("Dash_Deal_Damage"), "");
+        stats.add(
+            "Conditional",
+            "Crit · 2s after Dash",
+            10. * n("Dash_Crit_Chance"),
+            "%",
+        );
+        stats.add(
+            "Conditional",
+            "Boss damage",
+            15. * n("Increase_Damage_To_Boss_And_Ignore_Resistance"),
+            "%",
+        );
+        if set("Defense_To_Damage") {
+            stats.add("Defense", "Damage", 50., "%");
+        }
+        if set("Reduce_Defensive_CD") {
+            stats.add("Hero", "Armor", 40., "");
+        }
+        if set("Reduce_Dash_CD") {
+            stats.add("Hero", "Move speed", 15., "%");
+        }
+        if set("Dash_Crit_Chance") {
+            stats.add("Hero", "Crit damage", 50., "%");
+        }
+        if set(OGRE) {
+            stats.add("Hero", "Crit", 20., "%");
+        }
+        if set(TEARS) {
+            stats.add("Hero", "Vitality", 30., "");
+        }
+        if set(EGG) {
+            stats.add("Economy", "Shard gains", 30., "%");
+        }
+        if set("Spawn_Consumables") {
+            stats.add("Hero", "Armor", 20., "");
+            stats.add("Hero", "Vitality", 20., "");
+            stats.add("Hero", "DMG", 10., "");
+        }
+        let rarity_count = |tier: &str| {
+            goals
+                .iter()
+                .filter(|o| items::catalog_item(&o.id).is_some_and(|it| it.rarity == tier))
+                .map(|o| n(&o.id))
+                .sum::<f64>()
+        };
+        let armor_items = rarity_count("Common")
+            + if set("Armor_Per_Object") {
+                rarity_count("Rare")
+            } else {
+                0.
+            };
+        stats.add(
+            "Hero",
+            "Armor",
+            2. * armor_items * n("Armor_Per_Object"),
+            "",
+        );
+        let oni = n("Damage_Per_Cursed_Over_Legendary");
+        stats.add("Hero", "DMG", 15. * oni * rarity_count("Cursed"), "");
+        stats.add("Hero", "Armor", -10. * oni * rarity_count("Legendary"), "");
+        let prophecy = n("Collection_To_Damage");
+        let sets = goals
+            .iter()
+            .filter(|o| {
+                set(&o.id)
+                    && items::catalog_item(&o.id)
+                        .is_some_and(|it| it.rarity != "Epic" || set("Collection_To_Damage"))
+            })
+            .count();
+        stats.add("Hero", "DMG", 6. * prophecy * sets as f64, "");
+        stats.add(
+            "Economy",
+            "Stars of Fate",
+            prophecy + 2. * n("Extra_MO_Choice"),
+            "",
+        );
+        if consumed {
+            stats.add("Hero", "DMG", 50. * legendary_count, "");
+        }
+        stats.add("Hero", "DMG", 70. * n("Curse_Lose_Life_Gain_Damage"), "");
+        stats.add(
+            "Hero",
+            "DMG",
+            10. * n("Damage_Per_Legendary_Skill")
+                * p.tiers.values().filter(|v| *v == "Legendary").count() as f64,
+            "",
+        );
+        stats.add(
+            "Hero",
+            "Vitality",
+            25. * n("Avoid_Death_Once_Per_Chapter")
+                + 60. * n("Increase_Vitality_Reduce_Crit_Chance"),
+            "",
+        );
+        stats.add(
+            "Hero",
+            "Move speed",
+            20. * n("Move_Speed_Reduced_Armor"),
+            "%",
+        );
+        stats.add("Hero", "Armor", -10. * n("Move_Speed_Reduced_Armor"), "");
+        stats.add(
+            "Hero",
+            "Healing",
+            25. * n(TEARS) - 25. * n("Increase_Vitality_Reduce_Crit_Chance"),
+            "%",
+        );
+        stats.add("Hero", "Health per 5s", card("Gain_Passive_Heal"), "%");
+        stats.add(
+            "Economy",
+            "Prices",
+            (0.9_f64.powf(n("Reduce_All_DS_Price")) - 1.) * 100.,
+            "%",
+        );
+        stats.add(
+            "Economy",
+            "Shards per Star spent",
+            25. * n("Reroll_To_Dream_Shards"),
+            "",
+        );
+        stats.add("Economy", "Shard gains", 50. * n("Double_Shard"), "%");
+        if let Some((armor, _)) = hide_armor(p) {
+            stats.add("Hero", "Armor", armor as f64, "");
+        }
+        if let Some(base) = self.grail_base
+            && n(GRAIL) > 0.
+        {
+            stats.add(
+                "Defense",
+                "Heal per trigger¹",
+                f64::from(base) * (1. + n(TEARS) * 0.25),
+                "",
+            );
+        }
+        if let Some(v) = self.vitality {
+            stats.add(
+                "Hero",
+                "DMG",
+                n(OGRE) * f64::from(v / 10) + n(MIRROR) * f64::from(v) * 0.5,
+                "",
+            );
+            if n(MIRROR) > 0. {
+                stats.add("Hero", "HP from Vitality", f64::from(v) * 0.5, "%");
+            }
+        }
+        if let Some(v) = self.orbs {
+            stats.add("Hero", "DMG", n(GRASS) * f64::from(v), "");
+        }
+        if let Some(v) = self.spent_groups {
+            stats.add("Hero", "DMG", n(EGG) * f64::from(v), "");
+        }
+        stats.0.retain(|_, rows| {
+            rows.retain(|row| row.1 != 0.);
+            rows.sort_by_key(|row| match row.0 {
+                "Crit" => 0,
+                "Speed" => 1,
+                "Damage" => 2,
+                _ => 3,
+            });
+            !rows.is_empty()
+        });
+        stats
     }
 }
+impl App {
+    pub(super) fn effect_cards(&mut self, ui: &mut Ui, input: &Input, m: &mut Planner) {
+        let p = &m.draft;
+        let s = &mut m.scenario;
+        gallery::heading(
+            ui,
+            "Effects",
+            if s.focus.is_some() {
+                "Back to edit".into()
+            } else {
+                "Planned bonuses".into()
+            },
+        );
+        ScrollArea::vertical()
+            .id_salt("planned effects")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if input.scroll != 0. {
+                    ui.scroll_with_delta(vec2(0., input.scroll));
+                }
+                self.effect_rows(ui, input, s, p);
+            });
+    }
 
-pub(super) fn show(ui: &mut Ui, input: &Input, m: &mut Planner) {
-    let goals = &m.draft.goals.items;
-    ui.label(small("Object effects only. Assumptions reset on exit. Hero stats, consumables, fountains and other interactions are excluded."));
-    if goals.is_empty() {
-        ui.label("Add magical objects to preview their effects.");
-        return;
-    }
-    let s = &mut m.scenario;
-    let mut fields = Vec::new();
-    if goals.iter().any(|o| o.id == MIRROR || o.id == OGRE) {
-        fields.push(("Total Vitality (include bonuses)", &mut s.vitality));
-    }
-    if goals.iter().any(|o| o.id == GRASS) {
-        fields.push(("Orbs since last Death’s Door", &mut s.orbs));
-    }
-    if goals.iter().any(|o| o.id == EGG) {
-        fields.push(("Shards spent · groups of 150", &mut s.spent_groups));
-    }
-    if copies(goals, GRAIL) > 0 && copies(goals, MORTAR) == 0 {
-        fields.push(("Grail base at your level", &mut s.grail_base));
-    }
-    let lucky = fields.len();
-    m.cursor = (m.cursor as i32 + input.row).rem_euclid(lucky as i32 + 1) as usize;
-    for (i, (label, value)) in fields.into_iter().enumerate() {
-        ui.horizontal(|ui| {
-            ui.add_sized(
-                [260., 34.],
-                Label::new(RichText::new(label).color(if i == m.cursor { GOLD } else { PAPER })),
-            );
-            let less = ui.add_sized([42., 34.], choice("−", false)).clicked();
-            ui.add_sized(
-                [84., 34.],
-                Label::new(value.map_or("Unknown".into(), |v| v.to_string())),
-            );
-            let more = ui.add_sized([42., 34.], choice("+", false)).clicked();
-            let clear = ui.add_sized([100., 34.], choice("Reset", false)).clicked();
-            if less || more || clear {
-                m.cursor = i;
+    fn effect_rows(&mut self, ui: &mut Ui, input: &Input, s: &mut Scenario, p: &Plan) {
+        let goals = &p.goals.items;
+        let stats = s.stats(p);
+        let mut fields = Vec::new();
+        if goals.iter().any(|o| matches!(o.id.as_str(), MIRROR | OGRE)) {
+            fields.push(("Total Vitality", &mut s.vitality));
+        }
+        if copies(goals, GRASS) > 0 {
+            fields.push(("Orbs since last Death’s Door", &mut s.orbs));
+        }
+        if copies(goals, EGG) > 0 {
+            fields.push(("Shards spent · groups of 150", &mut s.spent_groups));
+        }
+        if copies(goals, GRAIL) > 0 && copies(goals, MORTAR) == 0 {
+            fields.push(("Grail base at your level", &mut s.grail_base));
+        }
+        let lucky = fields.len();
+        let count = lucky + 1 + stats.0.len();
+        if let Some(i) = &mut s.focus {
+            *i = (*i as i32 + input.row).rem_euclid(count as i32) as usize;
+        }
+        let focus = s.focus;
+        let entering = std::mem::take(&mut s.reveal);
+        let reveal = |r: Response, i: usize| {
+            if focus == Some(i) && (input.row != 0 || entering) {
+                r.scroll_to_me(None);
             }
-            if i == m.cursor {
-                let step = input.step + i32::from(more) - i32::from(less);
-                if clear || input.accept {
+        };
+        for (i, (label, value)) in fields.into_iter().enumerate() {
+            let active = focus == Some(i);
+            let r = ui.horizontal_wrapped(|ui| {
+                ui.colored_label(if active { GOLD } else { PAPER }, label);
+                let less = ui.add_sized([34., 32.], choice("−", false)).clicked();
+                let reset = ui
+                    .add_sized(
+                        [64., 32.],
+                        choice(&value.map_or("—".into(), |v| v.to_string()), active),
+                    )
+                    .on_hover_text("Reset to unknown")
+                    .clicked();
+                let more = ui.add_sized([34., 32.], choice("+", false)).clicked();
+                let step = if active { input.step } else { 0 } + i32::from(more) - i32::from(less);
+                if reset || active && input.accept {
                     *value = None;
                 } else if step != 0 {
                     *value = Some(value.map_or(0, |v| v.saturating_add_signed(step as i16)));
                 }
-            }
-        });
-    }
-    let toggle = ui
-        .add_sized(
-            [300., 36.],
+            });
+            reveal(r.response, i);
+        }
+        let active = focus == Some(lucky);
+        let toggle = ui.add_sized(
+            [ui.available_width(), 32.],
             choice(
                 if s.lucky {
                     "Lucky Hans · Complete"
                 } else {
                     "Lucky Hans · Off"
                 },
-                m.cursor == lucky,
+                active,
             ),
-        )
-        .clicked();
-    if toggle || m.cursor == lucky && (input.accept || input.step != 0) {
-        m.cursor = lucky;
-        s.lucky = !s.lucky;
+        );
+        if toggle.clicked() || active && (input.accept || input.step != 0) {
+            s.lucky = !s.lucky;
+        }
+        reveal(toggle, lucky);
+        if focus.is_some() {
+            ui.label(small(
+                "Up / Down browse · Left / Right adjust · Select resets or toggles",
+            ));
+        }
+        if stats.0.is_empty() {
+            ui.label("No fixed bonuses to show yet. Inspect a slot for its full effect.");
+        }
+        let mut index = lucky + 1;
+        for group in GROUPS {
+            let Some(entries) = stats.0.get(group) else {
+                continue;
+            };
+            ui.add_space(5.);
+            let active = focus == Some(index);
+            let card = Frame::new()
+                .fill(PANEL)
+                .stroke(Stroke::new(1_f32, if active { GOLD } else { EDGE }))
+                .corner_radius(6)
+                .inner_margin(10);
+            let r = card.show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let icon = match group {
+                        "Attack" | "Power" | "Special" | "Defense" | "Dash" => format!("@{group}"),
+                        "Ultimate" => editor::positions(p)[4].clone(),
+                        "Hero" => "@Portrait".into(),
+                        _ => String::new(),
+                    };
+                    if !icon.is_empty() {
+                        let key = self.texture(ui, &p.goals.hero, &icon);
+                        if let Some(t) = self.textures.get(&key) {
+                            ui.image((t.id(), Vec2::splat(30.)));
+                        }
+                    }
+                    ui.label(title(group, 21.).color(GOLD));
+                });
+                for &(label, value, unit) in entries {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(label).size(16.).color(PAPER));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let good = if matches!(label, "Prices" | "Cooldown") {
+                                value < 0.
+                            } else {
+                                value > 0.
+                            };
+                            let rounded = (value * 100.).round() / 100.;
+                            ui.label(
+                                RichText::new(format!("{rounded:+}{unit}"))
+                                    .size(17.)
+                                    .color(if good { MINT } else { RED }),
+                            );
+                        });
+                    });
+                }
+            });
+            reveal(r.response, index);
+            index += 1;
+        }
+        if s.grail_base.is_some() && copies(goals, GRAIL) > 0 && copies(goals, MORTAR) == 0 {
+            ui.label(small(
+                "¹ Provider healing before rounding and recipient modifiers.",
+            ));
+        }
+        ui.label(small("Estimated changes only. Inspect slots for triggers and unmodeled effects. Assumptions reset on exit."));
     }
-    ui.label(small(
-        "Up / Down to focus · Left / Right to adjust · Select to reset or toggle",
-    ));
-    let summary = mortar(goals);
-    if let Some(text) = &summary {
-        ui.colored_label(GOLD, text);
-    }
-    ui.separator();
-    ScrollArea::vertical()
-        .id_salt("planned effects")
-        .show(ui, |ui| {
-            if input.scroll != 0. {
-                ui.scroll_with_delta(vec2(0., input.scroll));
-            }
-            for estimate in [hide_armor(&m.draft), s.grail(goals)].into_iter().flatten() {
-                ui.label(RichText::new(estimate).color(MINT));
-                ui.add_space(6.);
-            }
-            for o in goals.iter().filter(|o| o.id != MORTAR) {
-                ui.label(title(&format!("{} ×{}", items::name(&o.id), o.count), 19.).color(GOLD));
-                ui.label(s.effect(o, summary.is_some()));
-                ui.add_space(6.);
-            }
-        });
 }
-
-#[test]
-fn assumptions_are_optional_and_consumption_is_order_independent() {
-    let goal = |id: &str, count| Goal {
-        id: id.into(),
-        count,
-    };
-    let mut s = Scenario::default();
-    let grail = goal("Defense_Heal", 1);
-    let mut list = [grail.clone(), goal(MORTAR, 1)];
-    let summary = mortar(&list);
-    list.reverse();
-    assert_eq!(summary, mortar(&list));
-    assert!(summary.unwrap().contains("+50 DMG"));
-    assert!(s.effect(&grail, true).contains("inactive"));
-    assert!(!s.effect(&grail, false).contains("inactive"));
-    assert!(s.effect(&goal(GRASS, 1), false).contains("per healing orb"));
-    s.orbs = Some(0);
-    assert!(s.effect(&goal(OGRE, 2), false).starts_with("+2 DMG per"));
-    assert!(s.effect(&goal(EGG, 2), false).starts_with("+2 DMG per"));
-    s.spent_groups = Some(4);
-    assert!(
-        s.effect(&goal(EGG, 2), false)
-            .starts_with("+8 DMG from 600")
-    );
-    s.vitality = Some(9);
-    assert!(s.effect(&goal(OGRE, 2), false).starts_with("+0 DMG from"));
-    s.vitality = Some(31);
-    assert!(s.effect(&goal(OGRE, 2), false).starts_with("+6 DMG from"));
-    assert!(s.effect(&goal(GRASS, 1), false).starts_with("+0 DMG"));
-    assert!(
-        s.effect(&goal(MIRROR, 1), false)
-            .starts_with("+15.5 DMG · +15.5%")
-    );
-    let tears = goal("Healing_Effect", 4);
-    assert!(s.effect(&tears, false).contains("1 more"));
-    s.lucky = true;
-    let effect = s.effect(&tears, false);
-    assert!(effect.contains("+100%") && effect.contains("+30 Vitality"));
-}
-
-#[test]
-fn grail_uses_only_explicit_base_and_provider_stacks() {
-    let goal = |id: &str, count| Goal {
-        id: id.into(),
-        count,
-    };
-    let mut goals = vec![goal(GRAIL, 1)];
-    let mut s = Scenario::default();
-    assert!(s.grail(&goals).is_none());
-    s.grail_base = Some(11);
-    assert!(s.grail(&goals).unwrap().contains("11.00 healing"));
-    goals.push(goal(TEARS, 1));
-    assert!(s.grail(&goals).unwrap().contains("13.75 healing"));
-    goals[1].count = 5;
-    assert!(s.grail(&goals).unwrap().contains("24.75 healing"));
-    goals.push(goal(MORTAR, 1));
-    assert!(s.grail(&goals).is_none());
-}
-
 #[test]
 fn hide_uses_rated_slots_and_excludes_the_ultimate() {
     let mut p = Plan::default();
@@ -291,6 +544,92 @@ fn hide_uses_rated_slots_and_excludes_the_ultimate() {
             p.tiers.insert(name.into(), "Epic".into());
         }
     }
-    let text = hide_armor(&p).unwrap();
-    assert!(text.contains("+12 armor") && text.contains("1 unrated"));
+    assert_eq!(hide_armor(&p), Some((12, 1)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn build(items: &[(&str, u64)]) -> Plan {
+        let mut p = Plan::default();
+        p.goals.items = items
+            .iter()
+            .map(|&(id, count)| Goal {
+                id: id.into(),
+                count,
+            })
+            .collect();
+        p
+    }
+    fn value(s: &Scenario, p: &Plan, group: &str, label: &str) -> Option<f64> {
+        s.stats(p)
+            .0
+            .get(group)?
+            .iter()
+            .find(|row| row.0 == label)
+            .map(|row| row.1)
+    }
+    #[test]
+    fn mortar_excludes_every_legendary_in_either_order() {
+        let s = Scenario {
+            grail_base: Some(11),
+            ..Default::default()
+        };
+        for item in crate::inventory::CATALOG
+            .values()
+            .filter(|i| i.rarity == "Legendary")
+        {
+            let mut p = build(&[(&item.id, 1), (MORTAR, 1)]);
+            p.tiers.insert("Example".into(), "Legendary".into());
+            for _ in 0..2 {
+                let stats = s.stats(&p);
+                assert_eq!(stats.0.len(), 1, "{}", item.id);
+                assert_eq!(stats.0["Hero"], [("DMG", 50., "")], "{}", item.id);
+                p.goals.items.reverse();
+            }
+        }
+    }
+    #[test]
+    fn only_fixed_and_specified_bonuses_combine() {
+        let p = build(&[
+            (OGRE, 2),
+            (EGG, 2),
+            (GRASS, 1),
+            (MIRROR, 1),
+            (GRAIL, 1),
+            (TEARS, 4),
+        ]);
+        let mut s = Scenario::default();
+        assert_eq!(value(&s, &p, "Hero", "DMG"), None);
+        assert_eq!(value(&s, &p, "Defense", "Heal per trigger¹"), None);
+        s.grail_base = Some(11);
+        assert_eq!(value(&s, &p, "Defense", "Heal per trigger¹"), Some(22.));
+        s.vitality = Some(31);
+        s.spent_groups = Some(4);
+        s.orbs = Some(3);
+        assert_eq!(value(&s, &p, "Hero", "DMG"), Some(32.5));
+        assert_eq!(value(&s, &p, "Hero", "HP from Vitality"), Some(15.5));
+        s.lucky = true;
+        assert_eq!(value(&s, &p, "Hero", "Vitality"), Some(30.));
+    }
+    #[test]
+    fn ability_totals_respect_sets_cooldown_and_conditions() {
+        let mut p = build(&[
+            ("Damage_Attack", 4),
+            ("Damage_Power", 4),
+            ("Reduce_Primary_CD", 2),
+        ]);
+        let s = Scenario::default();
+        assert_eq!(
+            s.stats(&p).0["Attack"],
+            [("Speed", 15., "%"), ("Damage", 80., "%")]
+        );
+        assert_eq!(value(&s, &p, "Power", "Cooldown"), Some(-43.75));
+        assert_eq!(value(&s, &p, "Power", "Crit"), Some(40.));
+        p.goals.hero = "Scarlet".into();
+        p.goals.talents.push("Wide Attacks".into());
+        p.tiers.insert("Wide Attacks".into(), "Epic".into());
+        assert_eq!(value(&s, &p, "Attack", "Damage"), Some(110.));
+        assert!(heroes::projection::planned_bonus("Aladdin", "Air Dash", 0).is_none());
+    }
 }

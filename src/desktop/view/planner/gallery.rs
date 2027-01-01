@@ -2,8 +2,12 @@ use super::*;
 
 // Give the list and the canvas independent clipping and scroll positions.
 pub(super) fn split(ui: &mut Ui, width: f32) -> [Ui; 2] {
+    panes(ui, width.min(ui.available_width() * 0.48))
+}
+
+pub(super) fn panes(ui: &mut Ui, width: f32) -> [Ui; 2] {
     let (area, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
-    let x = area.left() + width.min(area.width() * 0.48);
+    let x = area.left() + width;
     ui.painter()
         .vline(x, area.y_range(), Stroke::new(1_f32, EDGE));
     let mut left = area;

@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc5.
 
 ### Added
 
+- **Desktop** — See estimated bonuses by ability beside the build editor. Baba Yaga’s Mortar crosses out planned Legendaries and counts their damage bonus instead of their original effects.
+
 - **Desktop** — Rename builds with a controller-friendly on-screen keyboard, touch, mouse or physical keyboard. The current name starts selected and Back restores it.
 
 - **Desktop** — Mark recognized camp offers in the Chronicle separately from confirmed transactions. Reopening a conversation creates another choice without implying a purchase.

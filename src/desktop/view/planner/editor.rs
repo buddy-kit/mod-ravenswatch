@@ -1,6 +1,6 @@
 use super::*;
 
-const TIERS: [&str; 4] = ["Common", "Rare", "Epic", "Legendary"];
+pub(super) const TIERS: [&str; 4] = ["Common", "Rare", "Epic", "Legendary"];
 const STAGES: [u8; 10] = [0, 1, 1, 1, 2, 1, 1, 1, 1, 3];
 const HEADINGS: [&str; 4] = ["Starting talent", "Talent", "Ultimate", "Ultimate upgrade"];
 const ACTIONS: [&str; 6] = [
@@ -18,7 +18,7 @@ fn rarity(id: &str) -> &'static str {
     items::catalog_item(id).map_or("", |i| i.rarity.as_str())
 }
 
-fn positions(p: &Plan) -> [String; 10] {
+pub(super) fn positions(p: &Plan) -> [String; 10] {
     let mut slots = std::array::from_fn(|_| String::new());
     let list = catalog(&p.goals.hero);
     for name in &p.goals.talents {
@@ -271,11 +271,13 @@ impl App {
         let p = &m.draft;
         let g = &p.goals;
         let slots = positions(p);
+        let mortar = effects::mortar(&g.items).is_some();
         let end = OBJECT + g.items.len() + 1;
         let mut rows = vec![0..FIRST, FIRST..OBJECT];
         rows.extend((OBJECT..end).step_by(10).map(|i| i..end.min(i + 10)));
         navigate(&mut m.cursor, &rows, input);
         let mut select = input.accept;
+        let focused = m.scenario.focus.is_none();
         let key = self.texture(ui, &g.hero, "@Portrait");
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(102., 106.), Sense::hover());
@@ -289,7 +291,10 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     for (i, label) in ACTIONS.iter().enumerate() {
                         if ui
-                            .add_sized([124., 36.], choice(label, m.cursor == i))
+                            .add_sized(
+                                [[100., 88., 126., 78., 84., 135.][i], 36.],
+                                choice(label, focused && m.cursor == i),
+                            )
                             .clicked()
                         {
                             m.cursor = i;
@@ -353,6 +358,7 @@ impl App {
                             } else {
                                 ("", "", "", 1, "Add magical object".into())
                             };
+                            let destroyed = mortar && i >= OBJECT && tier == "Legendary";
                             let adjustable = !id.is_empty()
                                 && i != FIRST + 4
                                 && (i < OBJECT || !items::unique_object(id));
@@ -400,9 +406,12 @@ impl App {
                                             id,
                                             tier,
                                             count,
-                                            m.cursor == i,
+                                            focused && m.cursor == i,
                                             side,
                                         );
+                                        if destroyed {
+                                            effects::crossed(ui, hit.rect.shrink(5.));
+                                        }
                                         let caption = if i < OBJECT {
                                             let slot = i - FIRST;
                                             match slot {
@@ -446,10 +455,14 @@ impl App {
                             if !id.is_empty()
                                 && ui.is_rect_visible(hit.rect)
                                 && (hit.hovered()
-                                    || m.cursor == i
+                                    || focused
+                                        && m.cursor == i
                                         && ui.input(|s| s.pointer.hover_pos().is_none()))
                             {
                                 Tooltip::for_widget(&hit).show(|ui| {
+                                    if destroyed {
+                                        ui.colored_label(RED, "Destroyed by the Mortar · inactive");
+                                    }
                                     super::super::build::planned_tooltip(ui, hero, id, tier, count);
                                     if adjustable {
                                         ui.separator();
@@ -467,6 +480,9 @@ impl App {
                 }
                 ui.label(detail);
             });
+        if select || delta != 0 {
+            m.scenario.focus = None;
+        }
         if delta != 0 && m.cursor >= FIRST {
             remove = delta < 0
                 && m.cursor >= OBJECT
@@ -490,8 +506,8 @@ impl App {
                     m.back();
                 }
                 4 => {
-                    m.scenario = Default::default();
-                    m.go(Page::Effects);
+                    m.scenario.focus = Some(0);
+                    m.scenario.reveal = true;
                 }
                 5 => {
                     if self.src.peer.is_some() {
@@ -720,6 +736,13 @@ impl App {
                 }
             });
         let slots = positions(draft);
+        let mortar = picker.options[i] == effects::MORTAR
+            || draft
+                .goals
+                .items
+                .iter()
+                .enumerate()
+                .any(|(j, o)| j + 10 != picker.slot && o.id == effects::MORTAR);
         ui.horizontal(|ui| {
             let first = if hero.is_empty() {
                 10 + ((picker.slot - 10) / 10) * 10
@@ -746,7 +769,10 @@ impl App {
                 } else {
                     break;
                 };
-                self.plan_icon(ui, hero, id, tier, count, slot == picker.slot, side);
+                let hit = self.plan_icon(ui, hero, id, tier, count, slot == picker.slot, side);
+                if slot >= 10 && mortar && tier == "Legendary" {
+                    effects::crossed(ui, hit.rect.shrink(5.));
+                }
             }
         });
         let mut cancel = false;
