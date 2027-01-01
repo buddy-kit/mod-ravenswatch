@@ -74,15 +74,15 @@ fn objective(row: &Row) -> Option<&'static str> {
     {
         return None;
     }
-    let hp = num(row, "hp")?;
-    let max = num(row, "max_hp")?;
-    if hp == 0 || hp > max {
+    let hp = row.get("hp")?.as_f64()?;
+    let max = row.get("max_hp")?.as_f64()?;
+    if hp <= 0. || hp > max {
         return None;
     }
-    if hp <= max / 2 {
+    if hp <= max / 2. {
         return Some("Healing Fountain");
     }
-    if num(row, "shards") == Some(0) {
+    if row.get("shards")?.as_f64()? == 0. {
         return Some("Dream Crystal");
     }
     (row.get("inventory_status")? == "reconciled"
@@ -603,6 +603,25 @@ mod tests {
         sample.gap = false;
         sample.route = None;
         assert!(!has_map(&[sample]));
+    }
+
+    #[test]
+    fn native_map_samples_keep_fractional_health_and_decimal_balances() {
+        let mut row = json!({"combat_run":1,"chapter":0,"marker_generation":1,
+            "marker_hero_xyz":[0,0,0],"current_hourglass_time":120.0,
+            "hero_name":"Beowulf","hp":50.25,"max_hp":100.5,"shards":0.0,
+            "inventory_status":"reconciled","item_stacks":{"Damage_Attack":1},
+            "dream_shard_costs_modifier":1,"reduce_all_dream_shard_prices":1.0});
+        let need = |r: &Value| Position::read(r.as_object().unwrap()).unwrap().need;
+        assert_eq!(need(&row), Some("Healing Fountain"));
+        row["hp"] = json!(50.3);
+        assert_eq!(need(&row), Some("Dream Crystal"));
+        row["shards"] = json!(200.0);
+        assert_eq!(need(&row), Some("Mirror Room"));
+        for hp in [json!(-0.1), json!(0.0), json!(100.6), Value::Null] {
+            row["hp"] = hp;
+            assert_eq!(need(&row), None);
+        }
     }
 
     #[test]
