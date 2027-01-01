@@ -79,6 +79,10 @@ impl App {
         }
     }
     pub(super) fn note_editor(&mut self, ctx: &Context, input: &Input) {
+        if let Some(report) = self.diagnostic.take() {
+            self.report_dialog(ctx, input, report);
+            return;
+        }
         let Some(mut n) = self.note.take() else {
             return;
         };
@@ -108,6 +112,16 @@ impl App {
                 ui.horizontal(|ui| {
                     save |= ui.button("Save").clicked();
                     cancel |= ui.button("Cancel").clicked();
+                    let button = format!("{}  Report", self.controls.device.labels()[3]);
+                    if ui.button(button).clicked() || input.star {
+                        self.diagnostic = self.records.iter().find(|r| self.matches(r))
+                            .and_then(|r| {
+                                let mark = r.marks.iter().find(|m| m.note.as_ref().is_some_and(|note|
+                                    note.part == n.part && note.elapsed == n.elapsed))?;
+                                diagnostic::Report::at(r.frames.get(mark.sample?)?)
+                            });
+                        if self.diagnostic.is_none() { self.tell("Bookmark sample unavailable"); }
+                    }
                     if ui.button("Delete").clicked() {
                         n.deleted = true;
                         n.text.clear();
@@ -136,6 +150,9 @@ fn marks_follow_samples_without_becoming_telemetry() {
     attach(&mut runs, &[Note::new(part.into(), 1490, "Private note")]);
     let mark = runs[0].marks.iter().find(|m| m.note.is_some()).unwrap();
     assert_eq!(mark.ms, expected);
+    let report = diagnostic::Report::at(&runs[0].frames[mark.sample.unwrap()]).unwrap();
+    assert!(report.facts.contains(&format!("({expected} ms)")));
+    assert!(!report.facts.contains("Private note"));
     assert!(
         !runs[0]
             .portable()
