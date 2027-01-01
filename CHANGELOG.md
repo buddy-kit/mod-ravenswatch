@@ -75,6 +75,8 @@ The current release candidate is 0.8.0-rc7.
 
 ### Fixed
 
+- **Desktop + In-game** — Budget for the same lowest-cost target copy on the map and at the Magic Mirror. Skip disputed stacks after trades and recalculate after each purchase.
+
 - **Desktop + In-game** — Show Elaine’s estimated HP cost. Match payments to rewards for Elaine, Victor and the King’s Man in run history, and identify the talents Finn upgraded for shards.
 
 - **Desktop** — Preserve uncertain inventory after trades and removals when sharing runs. Keep stale pickup totals out of builds extracted from downloaded replays.

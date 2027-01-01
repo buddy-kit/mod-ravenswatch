@@ -1,5 +1,5 @@
 //! Compare this moment with the selected device's current target. Keep plans out of recordings.
-use super::{Route, Row, Source, Stop, Ui, items};
+use super::{Route, Row, Source, Stop, Ui};
 use crate::{
     peers::targets::{self, Request, State},
     plans::{self, Goals, Plan},
@@ -82,7 +82,9 @@ pub(super) fn suggest(
 }
 
 fn choose(row: &Row, goals: &Goals, mirror: Stop, crystal: Option<Stop>) -> Option<(Stop, String)> {
-    let (name, cost, shards) = budget(row, goals)?;
+    let plans::MirrorTarget {
+        name, cost, shards, ..
+    } = plans::mirror_target(row, goals)?;
     if shards < cost {
         let crystal = crystal?;
         Some((
@@ -98,33 +100,6 @@ fn choose(row: &Row, goals: &Goals, mirror: Stop, crystal: Option<Stop>) -> Opti
             format!("Current target · {name} · ~{cost} shards if offered"),
         ))
     }
-}
-
-fn budget<'a>(row: &Row, goals: &'a Goals) -> Option<(&'a str, u32, u32)> {
-    if goals.hero != crate::heroes::identify(row)?.name
-        || items::prioritize_survival(row)
-        || crate::modifiers::Modifiers::read(row).no_feathers
-        || row
-            .get("revives")
-            .and_then(|v| v.as_u64())
-            .is_some_and(|n| n <= 1)
-    {
-        return None;
-    }
-    let shards = items::balance(row)?;
-    let held = row.get("item_stacks")?.as_object()?;
-    goals
-        .items
-        .iter()
-        .filter_map(|goal| {
-            let n = held.get(&goal.id)?.as_u64()?;
-            if n == 0 || n >= goal.count {
-                return None;
-            }
-            let cost = u32::from(items::mirror_cost(row, &goal.id)?);
-            Some((items::name(&goal.id), cost, shards))
-        })
-        .min_by_key(|(_, cost, _)| *cost)
 }
 
 #[cfg(test)]
@@ -157,11 +132,11 @@ mod tests {
         assert_eq!(select(plans.clone(), "Beowulf", None).unwrap(), local.goals);
         let goals = select(plans, "Beowulf", Some(&targets::digest(&remote))).unwrap();
         assert_eq!(goals, remote.goals);
-        let mut row = json!({"hero_name":"Beowulf","hp":90,"max_hp":100,"shards":100,
+        let mut row = json!({"hero_name":"Beowulf","hp":90,"max_hp":100,"shards":100,"inventory_status":"reconciled",
             "item_stacks":{"Damage_Attack":2},"reduce_all_dream_shard_prices":0.81,
             "reduce_sandman_dream_shard_prices":0.5,"dream_shard_costs_modifier":1});
         let price = |r: &serde_json::Value| {
-            budget(r.as_object().unwrap(), &goals).map(|(_, cost, shards)| (cost, shards))
+            plans::mirror_target(r.as_object().unwrap(), &goals).map(|t| (t.cost, t.shards))
         };
         assert_eq!(price(&row), Some((122, 100)));
         let mirror = Stop {
@@ -182,6 +157,17 @@ mod tests {
         row["shards"] = json!(150);
         assert_eq!(next(&row, Some(crystal)), Some("Mirror Room"));
         assert_eq!(price(&row), Some((122, 150)));
+        for (key, value) in [
+            ("inventory_status", json!("partial")),
+            ("review_inventory_unknown", json!(true)),
+            ("coverage", json!("layout_only")),
+            ("review_stacks", json!({})),
+            ("review_stacks", json!({"Damage_Attack":1})),
+        ] {
+            let mut disputed = row.clone();
+            disputed[key] = value;
+            assert!(next(&disputed, Some(crystal)).is_none(), "{key}");
+        }
         row["hero_name"] = json!("Scarlet");
         assert_eq!(price(&row), None);
         row["hero_name"] = json!("Beowulf");
