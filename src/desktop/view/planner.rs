@@ -51,7 +51,7 @@ pub(in crate::desktop) struct Planner {
     loading: Option<std::thread::JoinHandle<(Vec<(String, Plan)>, usize)>>,
     message: String,
     original: String,
-    shift: bool,
+    keyboard: buddy_widgets::keyboard::Keyboard,
     ready: bool,
     reveal: bool,
 }
@@ -154,7 +154,8 @@ impl Planner {
             self.parents.push((self.page, self.cursor));
         }
         if page == Page::Rename {
-            self.shift = false;
+            self.original = self.draft.name.clone();
+            self.keyboard = Default::default();
         }
         if page == Page::Edit {
             self.scenario = Default::default();

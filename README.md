@@ -136,7 +136,7 @@ Use the bumpers or Tab to open **Builds**. Create a plan, extract the final buil
 
 Select a portrait to start a new build. Selecting a saved build opens the editor directly. Back cancels the draft and returns to the same entry. To start from a recording, choose **Extract final build** in Run History or move to an earlier moment and choose **Extract at** with its timestamp. Previously saved plans remain available offline. Targets use talent names and object counts.
 
-In **Rename**, use the on-screen keyboard or type directly. The first key replaces the selected name. The left face button erases and the top face button toggles Shift. Choose **Done** to keep the draft name or **Back** to cancel.
+In **Rename**, the caret starts at the end of the current name. Use the QWERTY keyboard or type directly. Choose **←** or **→** to fix a typo, **·** for the separator in automatic names, or **Clear** to start over. The left face button erases one character and the top face button toggles Shift. **Done** keeps the draft name. **Back** cancels just this edit.
 
 Use the D-pad or left stick to browse. Press Right on a saved build to inspect talents and objects, then Back to return to the list. Hover an icon with the mouse for the same tooltip. Green **Active** means the planned copies complete the set. Gold shows incomplete sets and bonuses that require Lucky Hans.
 

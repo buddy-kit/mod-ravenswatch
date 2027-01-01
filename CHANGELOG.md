@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Desktop** — Rename builds with Buddy’s shared QWERTY keyboard. Append to the existing name, move the caret with arrow keys and insert the middle dot used in automatic names. Back cancels only the current rename.
+
 ### Fixed
 
 - **Installer** — Check that an unverified game layout pauses live features while the game still launches and history and builds remain available.

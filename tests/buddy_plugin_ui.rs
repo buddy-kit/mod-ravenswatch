@@ -687,7 +687,10 @@ fn build_editor_saves_targets_only_a_gaming_device_and_cancels_delete_on_handhel
     let mut recv = child.stdout.take().unwrap();
     let mut frame = 0;
     for key in [
-        Tab, Enter, Enter, ArrowDown, Enter, Enter, F,
+        Tab, Enter, Enter,
+        // Append to the generated name. Cancel a second rename without losing the first.
+        ArrowRight, Enter, Space, I, I, Enter, Enter, I, Escape, ArrowLeft,
+        ArrowDown, Enter, Enter, F,
         ArrowDown, Enter, Enter, Enter, R, Escape,
         ArrowUp, ArrowUp, Enter,
         Y, ArrowDown, Enter, Enter,
@@ -711,6 +714,10 @@ fn build_editor_saves_targets_only_a_gaming_device_and_cancels_delete_on_handhel
                 repeat: false,
                 modifiers: Default::default(),
             });
+            if pressed && matches!(key, Space | I) {
+                let suffix = if key == Space { " " } else { "i" };
+                input.events.push(egui::Event::Text(suffix.into()));
+            }
             api::request(
                 &mut send,
                 &Request::Window {
@@ -727,6 +734,8 @@ fn build_editor_saves_targets_only_a_gaming_device_and_cancels_delete_on_handhel
     assert!(child.wait()?.success());
     let saved: serde_json::Value =
         serde_json::from_slice(&std::fs::read(home.path().join("config/builds-v1.json"))?)?;
+    let hero = saved[0]["goals"]["hero"].as_str().unwrap();
+    assert_eq!(saved[0]["name"], format!("{hero} 1 ii"));
     // The Mac opens All Devices. It must never silently set a local target.
     assert_eq!(saved[0]["active"], !cfg!(target_os = "macos"));
     assert_eq!(saved[0]["goals"]["items"][0]["count"], 1);
