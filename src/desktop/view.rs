@@ -269,9 +269,10 @@ fn host_owns_social(ctx: &Context) -> bool {
 }
 
 const PAGES: &[(Tab,&str)] = &[
-    (Tab::Runs, "Run History"), (Tab::Saves, "Saved Games"),
+    (Tab::Runs, "Run History"),
     #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
     (Tab::Builds,"Builds"),
+    (Tab::Saves, "Saved Games"),
     (Tab::Options,"Settings"),
 ];
 impl App {

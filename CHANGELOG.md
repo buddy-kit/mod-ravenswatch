@@ -15,6 +15,7 @@ The current release candidate is 0.8.0-rc2.
 - **In-game** — Sample moving heroes twice a second and keep stationary positions fresh during long stops.
 
 ### Changed
+- **Desktop** — Open Builds one tab after Run History. Saved Games follows Builds in the header and keyboard and controller navigation.
 
 - **Desktop + In-game** — Keep recording and HUD stats when only executable resources or build metadata change. Pause advice and automatic backups until verified. A changed native layout still pauses live features.
 

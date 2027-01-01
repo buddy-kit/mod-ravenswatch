@@ -687,7 +687,7 @@ fn build_editor_saves_activates_and_cancels_delete_on_handheld() -> anyhow::Resu
     let mut recv = child.stdout.take().unwrap();
     let mut frame = 0;
     for key in [
-        Tab, Tab, Enter, Enter, ArrowDown, Enter, ArrowDown, Enter, Escape, ArrowDown,
+        Tab, Enter, Enter, ArrowDown, Enter, ArrowDown, Enter, Escape, ArrowDown,
         Enter, ArrowDown, ArrowRight, ArrowRight, ArrowLeft, Escape, ArrowUp, ArrowUp, Enter, Enter, Enter, Enter,
         ArrowUp, Enter, Escape,
     ] {
