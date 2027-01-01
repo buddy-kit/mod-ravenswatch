@@ -135,4 +135,30 @@ fn menu_preserves_playhead_and_confirms_only_the_clicked_record() {
     let rows = &app.actions.as_ref().unwrap().rows;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].0, Favorite);
+
+    let peer = "a".repeat(64);
+    app.src.all_devices = true;
+    app.src.peer = Some(peer.clone());
+    for backup in [false, true] {
+        let mut row = (*app.records[0]).clone();
+        let file = if backup {
+            row.save = Some("summary".into());
+            row.archived = false;
+            "catalog.bin"
+        } else {
+            "run-20260101-120000-000000.jsonl.zst"
+        };
+        row.file = tmp
+            .0
+            .join("paired")
+            .join(&peer)
+            .join("recordings")
+            .join(file);
+        row.id = format!("remote/{peer}/recordings/{}", row.id);
+        row.parts = vec![row.id.clone()];
+        app.open_record_menu(&Arc::new(row), Rect::ZERO);
+        let rows = &app.actions.as_ref().unwrap().rows;
+        assert_eq!(rows.last().unwrap().0, Delete);
+        assert!(rows.iter().all(|(c, _)| *c != Restore));
+    }
 }

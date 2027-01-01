@@ -2,13 +2,13 @@
 
 ## [Unreleased]
 
-The current release candidate is 0.8.0-rc8.
+The current release candidate is 0.8.0-rc9.
 
 ### Added
 
 - **Desktop** — Open a context menu on runs, builds and saves with the top face button, Y, Shift+F10 or right-click. Help shows the shortcut. Share, favorite or target from the list. Selecting a saved build opens the editor directly.
 - **Desktop** — Extract a build from the final recorded loadout or at the selected timeline event. Review it in the editor before saving.
-- **Desktop** — Delete a finalized local run with its chapters or a verified local backup. Delete and whole-profile restore ask for confirmation with Cancel selected first. Paired copies stay intact.
+- **Desktop** — Delete a finished run or a verified backup from its original device, including from a trusted personal viewer or All Devices. Confirm the destination with Cancel selected first. Deleting a remote run also removes the matching copy on the requesting viewer. Other copies stay intact. Whole-profile restore remains local and asks for confirmation.
 
 - **CLI** — Compare fresh level-one hero stats with `regression --summary`. Keep observed and maximum health separate alongside recorded modifiers, difficulty and game build.
 

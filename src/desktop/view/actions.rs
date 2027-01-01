@@ -1,5 +1,6 @@
 //! Row actions shared by the three libraries.
 use super::*;
+use crate::desktop::delete::{Owner, owner};
 use Command::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -168,7 +169,7 @@ impl App {
                 }
             }
         }
-        if self.src.local && (r.archived || r.save.is_some()) {
+        if owner(&self.src, r).is_some() {
             m.rows.push((Delete, "Delete".into()));
         }
         self.actions = Some(m);
@@ -197,8 +198,24 @@ impl App {
                 let (name, detail) = match &m.record {
                     Some(r) => {
                         let name = format!("{} · {}", outcome(r), r.when.format("%d %b  %H:%M"));
+                        let source = owner(&self.src, r);
+                        if self.src.all_devices {
+                            let device = match source {
+                                Some(Owner::Paired(id)) => self
+                                    .device_names
+                                    .get(id)
+                                    .map_or("paired device", String::as_str),
+                                _ => "this device",
+                            };
+                            ui.add(
+                                Label::new(title(format!("On {device}"), 18.).color(GOLD))
+                                    .truncate(),
+                            );
+                        }
                         let detail = if r.save.is_some() {
                             "Only this backup will be deleted. Your current profile stays intact."
+                        } else if matches!(source, Some(Owner::Paired(_))) {
+                            "Delete all chapters there and on this viewer. Other copies, saves and builds stay intact."
                         } else {
                             "All chapters of this local recording will be deleted. Saves, builds and paired copies stay intact."
                         };

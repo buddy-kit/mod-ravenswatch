@@ -1,6 +1,8 @@
 #[cfg(feature = "desktop")]
 pub(super) mod analysis;
 mod chapters;
+#[cfg(all(test, feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(super) use chapters::tests::segment;
 mod legacy;
 mod pages;
 mod party;
@@ -714,8 +716,8 @@ fn read_recording_line(
     Ok(read != 0)
 }
 
-#[cfg(test)]
-fn load(path: &Path, modified: SystemTime) -> Result<Vec<Arc<Run>>> {
+#[cfg(any(test, all(feature = "buddy-plugin-ui", not(target_arch = "wasm32"))))]
+pub(super) fn load(path: &Path, modified: SystemTime) -> Result<Vec<Arc<Run>>> {
     load_file(path, modified, &mut None, &mut None, false)
 }
 enum Notice {
