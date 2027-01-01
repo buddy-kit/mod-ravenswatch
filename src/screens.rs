@@ -108,13 +108,15 @@ pub fn classify(row: &Row) -> Screen {
             Screen::Blocked
         };
     }
-    if let Some(warning) = crate::grants::catalog_warning(row)
-        && (matches!(class, Some("SandmanMenu" | "MagicMirrorMenu"))
-            || flag("shop")
-            || (crate::item_coach::item_menu(row)
-                && text("stock_probe_status") != Some("awaiting_reroll")))
+    if (matches!(class, Some("SandmanMenu" | "MagicMirrorMenu"))
+        || flag("skill_menu")
+        || flag("shop")
+        || (crate::item_coach::item_menu(row)
+            && text("stock_probe_status") != Some("awaiting_reroll")))
+        && let Some(warning) = crate::grants::catalog_warning(row)
+            .or_else(|| crate::heroes::catalog_warning(row))
     {
-        return hint(warning, "Buddy could not identify an item");
+        return hint(warning, "Advice paused for this choice");
     }
     let low = match (
         row.get("hp").and_then(Value::as_f64),

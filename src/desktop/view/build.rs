@@ -202,6 +202,9 @@ impl App {
                         },
                         Some(entries.iter().map(|e| e.count as usize).sum()),
                     );
+                    if group == 0 && let Some(warning) = crate::heroes::catalog_warning(row) {
+                        ui.label(small(warning));
+                    }
                     if group == 1
                         && let Some(warning) = crate::grants::catalog_warning(row).or_else(|| {
                             (text(row, "game_build") == "unverified")

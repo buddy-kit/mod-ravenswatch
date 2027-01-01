@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 const UNKNOWN_CATALOG_ITEM: &str = "unknown_catalog_item";
 
 pub fn catalog_warning(row: &Row) -> Option<&'static str> {
-    (row.get("inventory_status").and_then(Value::as_str) == Some(UNKNOWN_CATALOG_ITEM))
+    (row.get("inventory_status").and_then(Value::as_str) == Some(UNKNOWN_CATALOG_ITEM)
+        || row.contains_key("unknown_offer_item"))
         .then_some("Item catalog may be out of date")
 }
 

@@ -230,7 +230,10 @@ fn ranked_pick(row: &Row, ids: &[String]) -> Option<Advice> {
 }
 
 pub fn recommend(row: &Row) -> Option<Advice> {
-    if crate::coach::limited(row) {
+    if crate::coach::limited(row)
+        || crate::grants::catalog_warning(row).is_some()
+        || crate::heroes::catalog_warning(row).is_some()
+    {
         return None;
     }
     let n = |key: &str| row.get(key).and_then(Value::as_u64);

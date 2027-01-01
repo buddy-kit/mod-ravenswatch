@@ -154,6 +154,7 @@ impl Hero {
         }
         let normalized = key(raw);
         let k = match (self.name.as_str(), normalized.as_str()) {
+            ("Aladdin", "specialquest") => "traitspecialquest",
             ("Beowulf", "passiveigniteexplosion") => "crimsonfire",
             ("Kintaro", "passiveapperinternaldamage") => "passivedamageperinternaldamage",
             ("Scarlet", "powerbleed") => "evisceration",
@@ -408,6 +409,19 @@ pub fn restriction(row: &Row, id: &str) -> Option<String> {
         return Some(format!("requires {partner} in co-op"));
     }
     None
+}
+
+pub(crate) fn catalog_warning(row: &Row) -> Option<&'static str> {
+    if row.contains_key("unknown_offer_talent") {
+        return Some("Talent catalog may be out of date");
+    }
+    if row.get("bridge_provider")?.as_str()? != "native" || row.contains_key("transformed_hero") {
+        return None;
+    }
+    let hero = identify(row)?;
+    words(row, "held_talents")
+        .any(|id| id.starts_with("Skill Controller ") && hero.lookup(id).is_none())
+        .then_some("Talent catalog may be out of date")
 }
 
 pub fn display(row: &Row, id: &str) -> Option<&'static str> {
@@ -1637,4 +1651,16 @@ pub(crate) fn target_talent(row: &Row, goals: &[String]) -> Option<String> {
                 && !hero.held(row).any(|h| h.name == t.name)
         })
         .map(|t| t.name.clone())
+}
+
+
+#[test]
+fn same_controller_uses_each_heros_catalog() {
+    for (hero, expected) in [("Aladdin", "Aerial Catch"), ("Carmilla", "Life Essence")] {
+        let v = serde_json::json!({"hero_name":hero, "bridge_provider":"native",
+            "held_talents":"Skill Controller Special Quest"});
+        let row = v.as_object().unwrap();
+        assert_eq!(display(row, "Skill Controller Special Quest"), Some(expected));
+        assert_eq!(catalog_warning(row), None);
+    }
 }

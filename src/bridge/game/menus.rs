@@ -155,13 +155,18 @@ fn object(g: &impl Image, p: u64) -> Option<String> {
     if crate::items::reward_name(&id).is_some() {
         return Some(id);
     }
-    crate::items::catalog_item(&id)
-        .or_else(|| {
-            crate::inventory::CATALOG
-                .values()
-                .find(|it| it.id.eq_ignore_ascii_case(&id))
-        })
-        .map(|it| it.id.clone())
+    if id.is_empty() {
+        return None;
+    }
+    Some(super::loadout::lookup(&id).map_or(id, |it| it.id.clone()))
+}
+
+fn unknown_item(id: &str) -> bool {
+    crate::items::catalog_item(id).is_none() && crate::items::reward_name(id).is_none()
+}
+
+fn catalog_gap(field: &str, id: &str) -> Row {
+    Row::from_iter([(field.into(), id.into())])
 }
 
 fn shop(g: &impl Image, m: u64) -> Option<Row> {
@@ -190,6 +195,7 @@ fn shop(g: &impl Image, m: u64) -> Option<Row> {
         }
     }
     let mut slots = vec![];
+    let mut unknown = None;
     for i in 0..6 {
         let slot = m + 0x170 + i * 0x20;
         let sold = g.bytes::<1>(slot)?[0];
@@ -206,7 +212,13 @@ fn shop(g: &impl Image, m: u64) -> Option<Row> {
         if object(g, item)?.as_str() != id {
             return None;
         }
+        if unknown_item(id) {
+            unknown.get_or_insert(id);
+        }
         slots.push(format!("{id}={sold}"));
+    }
+    if let Some(id) = unknown {
+        return Some(catalog_gap("unknown_offer_item", id));
     }
     let mut r = Row::new();
     r.insert("shop_slots".into(), slots.join("|").into());
@@ -273,6 +285,9 @@ fn chest(g: &impl Image, m: u64) -> Option<Row> {
         .map(|j| object(g, g.ptr(defs + 8 * j)?))
         .collect::<Option<Vec<_>>>()?;
     let mut r = Row::new();
+    if let Some(id) = ids.iter().find(|id| unknown_item(id)) {
+        return Some(catalog_gap("unknown_offer_item", id));
+    }
     r.insert("stock_probe".into(), ids.join("|").into());
     r.insert(
         "stock_sources".into(),
@@ -291,6 +306,7 @@ fn talents(g: &impl Image, m: u64, hero: u64, row: &Row) -> Option<Row> {
     }
     let list = g.ptr(hero + 0x1380)?;
     let mut cards = Vec::new();
+    let mut unknown = None;
     let mut seen = BTreeSet::new();
     for i in 0..u64::from(count) {
         let c = g.ptr(list + 8 * i)?;
@@ -301,7 +317,7 @@ fn talents(g: &impl Image, m: u64, hero: u64, row: &Row) -> Option<Row> {
         let tier = g.word(g.ptr(c + 0x68)?)?;
         if tier > 4
             || !name.starts_with("Skill Controller ")
-            || !seen.insert(crate::heroes::display(row, &name)?)
+            || !name.bytes().all(|c| c.is_ascii_alphanumeric() || b" _-".contains(&c))
             || row
                 .get("held_talents")?
                 .as_str()?
@@ -309,6 +325,14 @@ fn talents(g: &impl Image, m: u64, hero: u64, row: &Row) -> Option<Row> {
                 .any(|v| v == name)
         {
             return None;
+        }
+        match crate::heroes::display(row, &name) {
+            Some(label) if !seen.insert(label) => return None,
+            Some(_) => (),
+            None if crate::heroes::identify(row).is_some() => {
+                unknown.get_or_insert(name.clone());
+            }
+            None => return None,
         }
         cards.push((name, tier));
     }
@@ -319,6 +343,9 @@ fn talents(g: &impl Image, m: u64, hero: u64, row: &Row) -> Option<Row> {
         || super::owner(g, hero)? != entity
     {
         return None;
+    }
+    if let Some(name) = unknown {
+        return Some(catalog_gap("unknown_offer_talent", &name));
     }
     let starting = row.get("talent_count")?.as_u64()? == 0;
     let stage = if starting {
@@ -740,6 +767,12 @@ impl Menus {
                 row.insert("recording_dialogue_probe".into(), probe.into());
             }
             self.pending = Some((sample, stars, menu));
+            return;
+        }
+        // Confirm unknown IDs twice like any other hand. A catalog miss
+        // cannot establish a replacement, Star cost or card order.
+        if sample.contains_key("unknown_offer_item") || sample.contains_key("unknown_offer_talent") {
+            row.extend(sample);
             return;
         }
         let dialogue = kind == Kind::Dialogue

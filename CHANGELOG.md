@@ -55,6 +55,8 @@ The current release candidate is 0.8.0-rc4.
 
 ### Fixed
 
+- **Desktop + In-game** — Warn when an unfamiliar talent or object makes a menu unsafe to rank. Keep health and combat recording active, recover automatically on recognized choices and resolve Aladdin’s Aerial Catch separately from Carmilla’s Life Essence.
+
 - **In-game** — Keep unidentified camp trades neutral, distinguish Cowherd’s one-Star option and show the cost alongside low-health advice for Hua and Elaine.
 
 - **Desktop** — Keep co-op analysis tied to the same player when teammates change display order. Include the fourth slot, ignore duplicate bindings and reset player focus across recording boundaries.
