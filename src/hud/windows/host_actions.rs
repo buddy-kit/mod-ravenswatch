@@ -3,6 +3,7 @@
 use crate::hud::control::Control;
 use serde::Deserialize;
 use std::{
+    collections::BTreeMap,
     io::Read,
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -37,6 +38,37 @@ struct Settings {
     version: u8,
     #[serde(default = "default_enabled")]
     enabled: bool,
+    #[serde(default)]
+    appearance: BTreeMap<String, Appearance>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(default)]
+pub(super) struct Appearance {
+    pub opacity: f32,
+    pub scale_percent: u16,
+    pub position: Option<[f32; 2]>,
+}
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            opacity: 1.,
+            scale_percent: 100,
+            position: None,
+        }
+    }
+}
+impl Appearance {
+    fn validated(mut self) -> Self {
+        self.opacity = if self.opacity.is_finite() {
+            self.opacity.clamp(0.35, 1.)
+        } else {
+            1.
+        };
+        self.scale_percent = self.scale_percent.clamp(60, 250);
+        self.position = self.position.filter(|v| v.iter().all(|n| n.is_finite()));
+        self
+    }
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
@@ -131,6 +163,7 @@ pub(super) struct Client {
     cursor: Cursor,
     status: Option<PathBuf>,
     reported: Option<(Instant, &'static str)>,
+    pub(super) appearance: Appearance,
 }
 
 impl Client {
@@ -156,6 +189,7 @@ impl Client {
                         && p.file_name().is_some_and(|n| n == "status.json")
                 }),
             reported: None,
+            appearance: Appearance::default(),
         })
     }
 
@@ -194,8 +228,15 @@ impl Client {
             .settings
             .as_deref()
             .and_then(read_json::<Settings>)
-            .filter(|s| s.version == 1)
-            .map(|s| s.enabled);
+            .filter(|s| s.version == 1);
+        self.appearance = settings
+            .as_ref()
+            .and_then(|s| s.appearance.get("ravenswatch"))
+            .copied()
+            .unwrap_or_default()
+            .validated();
+        base.opacity = (self.appearance.opacity * 100.).round() as u8;
+        let settings = settings.map(|s| s.enabled);
         let fresh = read_json::<Frame>(&self.actions).is_some_and(|frame| {
             // Disabled global settings cannot be overridden by an in-flight action.
             self.cursor.consume(
@@ -286,6 +327,7 @@ mod tests {
             cursor: Cursor::default(),
             status: Some(dir.0.join("status.json")),
             reported: None,
+            appearance: Appearance::default(),
         };
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -320,7 +362,11 @@ mod tests {
         frame(2, 1, 1, now + 5000);
         let control = client.apply(base, true);
         assert!(control.visible && control.mouse && !control.vulkan);
-        assert_eq!(control.opacity, 61);
+        assert_eq!(control.opacity, 100);
+        std::fs::write(&settings, br#"{"version":1,"appearance":{"ravenswatch":{"opacity":0.55,"scale_percent":180,"position":[80,90]}}}"#).unwrap();
+        assert_eq!(client.apply(base, true).opacity, 55);
+        assert_eq!(client.appearance.scale_percent, 180);
+        assert_eq!(client.appearance.position, Some([80., 90.]));
         std::fs::write(&settings, b"{\"version\":1,\"enabled\":false}").unwrap();
         assert!(!client.apply(base, true).visible);
         std::fs::write(&settings, b"{\"version\":1,\"enabled\":true}").unwrap();

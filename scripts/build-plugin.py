@@ -58,7 +58,7 @@ def build(target: str, stage: Path) -> None:
                        env={**os.environ, "BUDDY_HOST_MANIFEST": manifest})
     if target == "x86_64-pc-windows-msvc":
         (stage / "buddy-overlay-v1.json").write_text(
-            json.dumps({"version": 1, "renderers": ["native"], "default": "native"}), encoding="utf-8"
+            json.dumps({"version": 1, "renderers": ["native"], "default": "native", "appearance": ["opacity", "scale", "position"]}), encoding="utf-8"
         )
     stage_visuals(target, stage)
     check_offline_imports(stage)

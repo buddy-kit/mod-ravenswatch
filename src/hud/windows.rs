@@ -28,6 +28,10 @@ use windows_sys::{
 };
 
 // Titles can include a build or mod suffix. Require the selected executable.
+pub(crate) fn platform_managed() -> bool {
+    host_actions::Client::from_env().is_some()
+}
+
 pub(crate) fn find_game(exe: &Path) -> Option<HWND> {
     let mut window = null_mut();
     loop {
@@ -347,6 +351,7 @@ fn display_frames(
     let mut collector_seen = false;
     let mut control = super::control::Control::default();
     let mut last_layer = false;
+    let mut appearance = None;
     let mut marked = false;
     let mut anchor = None;
     let mut drag = None;
@@ -358,7 +363,7 @@ fn display_frames(
         let mut msg = MSG::default();
         unsafe {
             while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
-                if msg.hwnd == hud.0 && control.mouse && previous.is_some() {
+                if msg.hwnd == hud.0 && control.mouse && previous.is_some() && host.is_none() {
                     if msg.message == WM_LBUTTONDOWN {
                         if let Some((x, y)) = anchor {
                             SetCapture(hud.0);
@@ -430,6 +435,11 @@ fn display_frames(
         if let Some(host) = host.as_mut() {
             control = host.apply(control, active);
         }
+        let current_appearance = host.as_ref().map(|h| h.appearance);
+        let appearance_changed = current_appearance != appearance;
+        if appearance_changed {
+            appearance = current_appearance;
+        }
         if control != before {
             let interactive = control.mouse && control.visible && !control.suspended;
             hud.mouse(interactive);
@@ -481,17 +491,35 @@ fn display_frames(
         let next = panel.map(|p| (p, w, h, origin.x, origin.y));
         let mut layer = control.use_layer(next.is_some());
         let notice_changed = std::mem::replace(&mut marked, crate::bookmarks::recent()) != marked;
-        if notice_changed || next != previous || control != before || layer != last_layer || save {
+        if notice_changed
+            || next != previous
+            || control != before
+            || appearance_changed
+            || layer != last_layer
+            || save
+        {
             let resized = previous.as_ref().map(|(_, w, h, _, _)| (*w, *h)) != Some((w, h));
             if let Some((panel, ..)) = &next {
                 renderer.scale = (f32::from(w) / 1920.).clamp(0.85, 2.5)
-                    * f32::from(crate::bridge::preferences::Overlay::active().scale)
+                    * appearance.map_or_else(
+                        || f32::from(crate::bridge::preferences::Overlay::active().scale),
+                        |a| f32::from(a.scale_percent),
+                    )
                     / 100.;
                 let mut layout = renderer.layout(w, h);
-                if resized || anchor.is_none() {
+                if let Some(appearance) = appearance {
+                    layout.unlock(h);
+                    // Hosted common position is never loaded from or saved into the plugin's own files.
+                    anchor = Some(appearance.position.map_or(layout.default, |[x, y]| {
+                        layout.clamp((x.round() as i32, y.round() as i32))
+                    }));
+                } else if resized || anchor.is_none() {
                     anchor = Some(layout.load());
                 }
-                if save && let Err(e) = layout.save(anchor.unwrap()) {
+                if host.is_none()
+                    && save
+                    && let Err(e) = layout.save(anchor.unwrap())
+                {
                     eprintln!("HUD position: {e}");
                 }
                 let (mut image, lift) = renderer.draw_with_lift(panel);
@@ -500,6 +528,17 @@ fn display_frames(
                 control.tint(&mut image);
                 let (x, y) = layout.visible(anchor.unwrap(), image.height() as u16);
                 let dx = (renderer.dimensions().0.saturating_sub(image.width()) / 2) as i32;
+                let (x, y, dx) = if let Some([x, y]) = appearance.and_then(|a| a.position) {
+                    (
+                        (x.round() as i32)
+                            .clamp(0, i32::from(w).saturating_sub(image.width() as i32).max(0)),
+                        (y.round() as i32)
+                            .clamp(0, i32::from(h).saturating_sub(image.height() as i32).max(0)),
+                        0,
+                    )
+                } else {
+                    (x, y, dx)
+                };
                 surface = Some((origin.x, origin.y, dx, image.height() as u16));
                 origin.x += x + dx;
                 origin.y += y;
