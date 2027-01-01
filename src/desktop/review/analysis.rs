@@ -64,8 +64,11 @@ fn landmark(probe: &Value) -> Option<(Point, &'static str)> {
 fn objective(row: &Row) -> Option<&'static str> {
     let seconds = row.get("current_hourglass_time")?.as_f64()?;
     if !(60.0..=86400.).contains(&seconds)
-        || num(row, "chapter_boss") == Some(1)
-        || num(row, "is_in_overtime") == Some(1)
+        || crate::coach::limited(row)
+        || row.contains_key("hero_binding_lost")
+        || ["chapter_boss", "is_in_overtime"].iter().any(|key| {
+            row.get(*key).is_some_and(|v| v != false && v != 0)
+        })
     {
         return None;
     }
@@ -77,7 +80,15 @@ fn objective(row: &Row) -> Option<&'static str> {
     if hp <= max / 2 {
         return Some("Healing Fountain");
     }
-    (num(row, "shards") == Some(0)).then_some("Dream Crystal")
+    if num(row, "shards") == Some(0) {
+        return Some("Dream Crystal");
+    }
+    (row.get("inventory_status")? == "reconciled"
+        && !row.contains_key("review_inventory_unknown")
+        && row.get("item_stacks")?.is_object()
+        && crate::items::balance(row).is_some()
+        && crate::items::global_price_factor(row).is_some())
+        .then_some("Mirror Room")
 }
 
 impl Position {
@@ -152,6 +163,13 @@ pub struct Sighting {
     pub nearby: Option<u64>,
     pub activation: Option<bool>,
     pub stale: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct Stop {
+    pub name: &'static str,
+    pub point: Point,
+    pub distance: f64,
 }
 
 #[derive(Default)]
@@ -345,11 +363,9 @@ impl Route {
         self.sightings.retain(|p, _| visible(*p));
     }
 
-    pub fn opportunity(&self) -> Option<(&'static str, f64)> {
-        let need = self.need?;
+    pub fn candidate(&self, need: &'static str) -> Option<Stop> {
         let [x, z] = self.latest[0]?;
-        let distance = self
-            .landmarks
+        self.landmarks
             .iter()
             .filter_map(|(pt, &label)| {
                 let s = self.sightings.get(pt)?;
@@ -357,10 +373,13 @@ impl Route {
                     return None;
                 }
                 let d = ((pt[0] - x) as f64).hypot((pt[1] - z) as f64);
-                (d <= 40.).then_some(d)
+                (d <= 40.).then_some(Stop { name: need, point: *pt, distance: d })
             })
-            .min_by(f64::total_cmp)?;
-        Some((need, distance))
+            .min_by(|a, b| a.distance.total_cmp(&b.distance))
+    }
+
+    pub fn opportunity(&self) -> Option<Stop> {
+        self.candidate(self.need?)
     }
 
     pub fn nearest(&self) -> Option<(&'static str, f64, u64)> {
@@ -600,6 +619,40 @@ mod tests {
             row["current_hourglass_time"] = time;
             assert_eq!(objective(row.as_object().unwrap()), None);
         }
+    }
+
+    #[test]
+    fn target_stop_needs_verified_prices_and_a_visible_pin_in_this_chapter() {
+        let mut row = json!({"current_hourglass_time":120,"hp":70,"max_hp":100,"shards":200,
+            "hero_name":"Beowulf","inventory_status":"reconciled","item_stacks":{"Damage_Attack":1},
+            "dream_shard_costs_modifier":1,"reduce_all_dream_shard_prices":1});
+        let mut frames = [frame(0, 0), frame(500, 0)];
+        let p = Arc::get_mut(frames[0].route.as_mut().unwrap()).unwrap();
+        p.need = objective(row.as_object().unwrap());
+        p.landmark = Some(([12, 0], "Mirror Room", 9));
+        let next = |f: &[Frame]| Route::through(f, Some(0)).opportunity();
+        assert_eq!(next(&frames[..1]).unwrap().point, [12, 0]);
+        let p = Arc::get_mut(frames[1].route.as_mut().unwrap()).unwrap();
+        p.need = Some("Mirror Room");
+        p.landmark = None;
+        p.hidden = Some(([12, 0], 9));
+        assert!(next(&frames).is_none());
+        let p = Arc::get_mut(frames[1].route.as_mut().unwrap()).unwrap();
+        p.scope[1] = 1;
+        p.hidden = None;
+        assert!(Route::through(&frames, Some(1)).opportunity().is_none());
+        for key in ["inventory_status", "dream_shard_costs_modifier", "shards", "item_stacks"] {
+            let mut missing = row.clone();
+            missing.as_object_mut().unwrap().remove(key);
+            assert!(objective(missing.as_object().unwrap()).is_none());
+        }
+        for flag in ["is_in_overtime", "chapter_boss"] {
+            row[flag] = json!(true);
+            assert!(objective(row.as_object().unwrap()).is_none());
+            row[flag] = json!(false);
+        }
+        row["coverage"] = json!("layout_only");
+        assert!(objective(row.as_object().unwrap()).is_none());
     }
 
     #[test]
