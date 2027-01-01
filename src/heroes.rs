@@ -1584,6 +1584,16 @@ fn all_hero_descriptions_resolve_including_runtime_aliases() {
 }
 
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+pub(crate) fn upgrade_for(hero: &str, ultimate: &str, upgrade: &str) -> bool {
+    let Some(h) = HEROES.iter().find(|h| h.name == hero) else { return false };
+    let Some(branch) = h.talents.iter()
+        .find(|t| t.stage == 2 && t.name == ultimate)
+        .and_then(|t| t.key.strip_prefix("ultimatepower")) else { return false };
+    let prefix = format!("ultimate{branch}");
+    h.talents.iter().any(|t| t.stage == 3 && t.name == upgrade && t.key.starts_with(&prefix))
+}
+
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub(crate) fn plan_catalog()
 -> impl Iterator<Item = (&'static str, impl Iterator<Item = (&'static str, u8, u64)>)> {
     HEROES.iter().map(|h| {

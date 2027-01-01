@@ -1,5 +1,6 @@
 use super::*;
 mod preview;
+mod editor;
 const LIBRARY_ACTIONS: &[&str] = &[
     "+ Create build",
     "Extract from run",
@@ -23,14 +24,14 @@ enum Page {
     Runs,
     Imports,
     Edit,
-    Talents,
-    Objects,
+    Picker,
     Rename,
     Delete,
 }
 #[derive(Default)]
 pub(in crate::desktop) struct Planner {
     page: Page,
+    picker: editor::Picker,
     parents: Vec<(Page, usize)>,
     cursor: usize,
     saved: Vec<Plan>,
@@ -290,8 +291,6 @@ impl App {
             .filter(|r| page == Runs && r.save.is_none() && !r.frames.is_empty())
             .cloned()
             .collect();
-        let talents = catalog(&m.draft.goals.hero);
-        let objects = if page == Objects { objects() } else { vec![] };
         let mut labels = vec![];
         let mut exit = false;
         ui.horizontal(|ui| {
@@ -307,8 +306,7 @@ impl App {
                         Runs => "Extract from a run",
                         Imports => "Imported builds & replays",
                         Edit => "Edit build",
-                        Talents => "Talents",
-                        Objects => "Magical objects",
+                        Picker => m.picker.heading(),
                         Rename => "Name your build",
                         Delete => "Delete this build?",
                     },
@@ -327,8 +325,15 @@ impl App {
         if !m.ready {
             return Ok(());
         }
-        let g = &m.draft.goals;
+        if page == Edit {
+            return self.edit_slots(ui, input, m);
+        }
+        if page == Picker {
+            self.pick_slot(ui, input, m);
+            return Ok(());
+        }
         let hint = match page {
+            Heroes if matches!(m.parents.last(), Some((Edit, _))) => "Changing hero clears talents and targeting. Magical objects stay.",
             Library => "Targets guide the overlay on this device. Choose one per hero.",
             Imports if m.loading.is_some() => "Reading chat and Downloads…",
             Imports if m.imports.is_empty() => {
@@ -336,9 +341,6 @@ impl App {
             }
             Imports => "Choose a build or a downloaded replay to save a local copy.",
             Runs => "Uses the final recorded build from the selected library.",
-            Edit => "Save to keep changes. Back discards this edit.",
-            Objects => "Select to add a copy. Left removes one. Right adds one.",
-            Talents => "Select to toggle a goal. Unlock ranks still apply.",
             Delete => {
                 "Only this local plan will be removed. Your runs and original files stay intact."
             }
@@ -391,14 +393,7 @@ impl App {
                 "Share build",
                 "Delete build",
             ],
-            Edit => &[
-                "Save build",
-                "Choose talents",
-                "Choose magical objects",
-                "Rename",
-            ],
             Delete => &["Cancel", "Delete permanently"],
-            Talents | Objects => &["Done"],
             _ => &[],
         };
         labels.extend(fixed.iter().map(|s| s.to_string()));
@@ -427,28 +422,6 @@ impl App {
                     .iter()
                     .map(|(src, p)| format!("{src} · {}", p.name)),
             ),
-            Talents => labels.extend(talents.iter().map(|&(n, _, rank)| {
-                format!(
-                    "{}{} · Rank {rank}",
-                    if g.talents.iter().any(|t| t == n) {
-                        "✓  "
-                    } else {
-                        ""
-                    },
-                    n
-                )
-            })),
-            Objects => labels.extend(objects.iter().map(|id| {
-                format!(
-                    "{}  {}",
-                    items::name(id),
-                    g.items
-                        .iter()
-                        .find(|i| i.id == *id)
-                        .map(|v| format!("×{}", v.count))
-                        .unwrap_or_default()
-                )
-            })),
             _ => {}
         }
         if labels.is_empty() {
@@ -459,7 +432,6 @@ impl App {
         let reveal = std::mem::take(&mut m.reveal);
         m.cursor = (m.cursor as i32 + input.row).rem_euclid(labels.len() as i32) as usize;
         let mut select = input.accept;
-        let mut delta = input.step;
         let mut preview = None;
         ui.columns(2, |cols| {
             ScrollArea::vertical()
@@ -471,12 +443,9 @@ impl App {
                         let hit = ui
                             .add_sized([ui.available_width(), 40.], button)
                             .on_hover_text(label);
-                        if hit.clicked() || (page == Objects && i > 0 && hit.secondary_clicked()) {
+                        if hit.clicked() {
                             m.cursor = i;
                             select = true;
-                            if hit.secondary_clicked() {
-                                delta = -1
-                            }
                         }
                         if focus && (reveal || input.row != 0) {
                             hit.scroll_to_me(None)
@@ -530,9 +499,6 @@ impl App {
             });
         });
         let i = m.cursor;
-        if page == Objects && i > 0 && delta != 0 {
-            select = true
-        }
         if !select {
             return Ok(());
         }
@@ -555,6 +521,20 @@ impl App {
             },
             Heroes => {
                 let hero = heroes::plan_catalog().nth(i).unwrap().0;
+                if matches!(m.parents.last(), Some((Edit, _))) {
+                    m.back();
+                    if m.draft.goals.hero != hero {
+                        if m.draft.name == format!("{} {}", m.draft.goals.hero, m.saved.len() + 1) {
+                            m.draft.name = format!("{hero} {}", m.saved.len() + 1);
+                        }
+                        m.draft.goals.hero = hero.into();
+                        m.draft.goals.talents.clear();
+                        m.draft.slots.clear();
+                        m.draft.tiers.clear();
+                        m.draft.active = false;
+                    }
+                    return Ok(());
+                }
                 m.edit(Plan {
                     name: format!("{hero} {}", m.saved.len() + 1),
                     goals: plans::Goals {
@@ -586,15 +566,6 @@ impl App {
                 }
                 _ => m.go(Delete),
             },
-            Edit => match i {
-                0 => m.commit(false)?,
-                1 => m.go(Talents),
-                2 => m.go(Objects),
-                _ => {
-                    m.original = m.draft.name.clone();
-                    m.go(Rename)
-                }
-            },
             Delete => {
                 if i == 1 {
                     m.commit(true)?
@@ -602,38 +573,7 @@ impl App {
                     m.back();
                 }
             }
-            Talents | Objects if i == 0 => {
-                m.back();
-            }
-            Talents => {
-                let name = talents[i - 1].0;
-                let list = &mut m.draft.goals.talents;
-                if let Some(pos) = list.iter().position(|s| s == name) {
-                    list.remove(pos);
-                    m.draft.tiers.remove(name);
-                } else {
-                    list.push(name.into())
-                }
-            }
-            Objects => {
-                let id = objects[i - 1];
-                let list = &mut m.draft.goals.items;
-                if let Some(pos) = list.iter().position(|o| o.id == id) {
-                    if delta < 0 {
-                        list[pos].count -= 1;
-                        if list[pos].count == 0 {
-                            list.remove(pos);
-                        }
-                    } else {
-                        list[pos].count = (list[pos].count + 1).min(99)
-                    }
-                } else if delta >= 0 {
-                    list.push(Goal {
-                        id: id.into(),
-                        count: 1,
-                    })
-                }
-            }
+            Edit | Picker => unreachable!(),
             Rename => {}
         }
         Ok(())

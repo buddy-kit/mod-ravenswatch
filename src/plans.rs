@@ -24,6 +24,8 @@ pub struct Plan {
     pub name: String,
     pub goals: Goals,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub slots: std::collections::BTreeMap<String, u8>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub tiers: std::collections::BTreeMap<String, String>,
     pub favorite: bool,
     pub active: bool,
@@ -264,6 +266,7 @@ mod tests {
     #[test]
     fn targets_do_not_travel_with_a_build() {
         let mut p = Plan {
+            slots: Default::default(),
             tiers: Default::default(),
             name: "Night".into(),
             active: true,
