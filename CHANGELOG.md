@@ -2,12 +2,18 @@
 
 ## [Unreleased]
 
+## [0.8.1-rc1] - 2027-01-01
+
+Preview release for Buddy 0.4.2 release candidates. The stable channel remains on 0.8.0.
+
 ### Changed
 
 - **Desktop** — Rename builds with Buddy’s shared QWERTY keyboard. Append to the existing name, move the caret with arrow keys and insert the middle dot used in automatic names. Back cancels only the current rename.
 
 ### Fixed
 
+- **Windows** - Reattach the native HUD to a verified game when Buddy restarts. Show an honest waiting state while telemetry reconnects. Hosted overlay visibility and appearance are controlled centrally by Buddy.
+- **Run History** - Show verified interrupted parts of the same run as one entry, preserving original recordings and identifying unrecorded intervals without duplicating cumulative statistics.
 - **Installer** — Check that an unverified game layout pauses live features while the game still launches and history and builds remain available.
 
 ## [0.8.0] - 2027-01-01
