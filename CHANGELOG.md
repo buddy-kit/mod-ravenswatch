@@ -2,14 +2,20 @@
 
 ## [Unreleased]
 
-### Added
+## [0.8.1-rc2] - 2027-01-02
 
-- **Desktop** — Saved builds synchronize privately between paired devices. Concurrent edits retain both copies. Each device keeps its own active targets.
-- **Desktop** — Browse private server recordings using the desktop Run History list, timeline and analysis in a browser. The viewer can load artwork from paired devices.
+This preview syncs saved builds across personal devices and lets friends follow co-op runs. Update both ends to this preview and Buddy 0.4.2-rc3.
 
 ### Changed
 
-- **Desktop** — All confirmed Buddy friends automatically exchange live co-op stats and the latest co-op summary, including existing friendships. Check feed status in Settings and remove a friend in Social to end sharing. Full replays, builds and private device access remain separate.
+- **Desktop** — **Existing and new confirmed friends automatically exchange live co-op stats and the latest co-op summary.** Check the feed in Settings. Remove a friend in Social to end sharing. This grants no access to full replays, saved builds or device controls. [#211](https://github.com/buddy-kit/mod-ravenswatch/pull/211)
+
+### Added
+
+- **Desktop** — Paired devices sync saved builds on reconnect. Concurrent edits retain both copies and each device keeps its own active targets. [#212](https://github.com/buddy-kit/mod-ravenswatch/pull/212)
+- **Desktop** — Review recordings in a private browser session with the desktop Run History list, timeline and analysis. [Buddy Server for FreeBSD](https://buddy-kit.github.io/freebsd/) can load artwork privately from a paired device. [#213](https://github.com/buddy-kit/mod-ravenswatch/pull/213)
+
+[Full comparison](https://github.com/buddy-kit/mod-ravenswatch/compare/v0.8.1-rc1...v0.8.1-rc2)
 
 ## [0.8.1-rc1] - 2027-01-01
 
