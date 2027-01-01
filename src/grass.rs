@@ -9,6 +9,7 @@ pub(crate) struct Sample {
     chapter: u64,
     hero: String,
     size: u64,
+    epoch: Option<u64>,
     doors: u64,
     up: bool,
 }
@@ -50,6 +51,7 @@ impl Sample {
             chapter: row.get("chapter")?.as_u64()?,
             hero: row.get("hero_name")?.as_str()?.to_owned(),
             size,
+            epoch: row.get("party_epoch").and_then(|v| v.as_u64()),
             doors,
             up: hp > 0.,
         })
@@ -60,6 +62,7 @@ impl Sample {
             && self.chapter == before.chapter
             && self.hero == before.hero
             && self.size == before.size
+            && self.epoch == before.epoch
     }
 
     pub(crate) fn reset_from(&self, before: &Self) -> bool {
@@ -77,22 +80,23 @@ pub(crate) struct Tracker {
 #[cfg(any(windows, target_os = "linux", test))]
 impl Tracker {
     // Defer the notice until standing again. Never carry it through a gap.
-    pub(crate) fn revived(&mut self, row: &Row, now: std::time::Instant) -> bool {
+    pub(crate) fn observe(&mut self, row: &Row, now: std::time::Instant) -> Option<bool> {
         let Some(next) = Sample::read(row) else {
             *self = Self::default();
-            return false;
+            return None;
         };
         let prior = self.last.as_ref().filter(|(at, old)| {
-            now.duration_since(*at) <= std::time::Duration::from_millis(1500)
+            now.checked_duration_since(*at)
+                .is_some_and(|dt| dt <= std::time::Duration::from_millis(1500))
                 && next.same_owner(old)
         });
         let notify =
             self.pending && next.up && prior.is_some_and(|(_, old)| old.doors == next.doors + 1);
         self.pending = !next.up
-            && prior.is_some_and(|(_, old)| {
-                next.reset_from(old) || (self.pending && next.doors == old.doors)
-            });
+            && prior
+                .is_some_and(|(_, old)| next.reset_from(old) || (self.pending && next.doors > 0));
+        let result = prior.map(|_| notify);
         self.last = Some((now, next));
-        notify
+        result
     }
 }
