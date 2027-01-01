@@ -211,10 +211,14 @@ impl Planner {
         if self.page == Page::Rename {
             self.draft.name = self.original.clone();
         }
-        if self.page == Page::Edit
-            && let Some(i) = self.index
-        {
-            self.draft = self.saved[i].clone();
+        if self.page == Page::Edit {
+            self.draft = self.index.and_then(|i| self.saved.get(i)).cloned().unwrap_or_default();
+            self.cursor = self.parents.first().map_or(cursor, |p| p.1);
+            self.parents.clear();
+            self.page = Page::Library;
+            self.message.clear();
+            self.reveal = true;
+            return false;
         }
         self.page = parent;
         self.cursor = cursor;
