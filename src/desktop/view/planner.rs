@@ -35,6 +35,7 @@ enum Page {
 #[derive(Default)]
 pub(in crate::desktop) struct Planner {
     destination: destination::Destination,
+    targets: destination::TargetList,
     page: Page,
     picker: editor::Picker,
     inspect: Option<usize>,
@@ -368,6 +369,13 @@ impl App {
         let local = self.src.local && !cfg!(target_os = "macos");
         let peer = self.src.peer.clone();
         let remote = peer.as_deref();
+        if page == Library
+            && let Some(id) = remote
+        {
+            m.targets.poll(ui, id, &m.saved);
+        } else {
+            m.targets = Default::default();
+        }
         if matches!(page, Detail | Edit) {
             if let Some(id) = remote {
                 let name = self
@@ -454,16 +462,7 @@ impl App {
         };
         labels.extend(fixed.iter().map(|s| s.to_string()));
         match page {
-            Library => labels.extend(order.iter().map(|&i| {
-                let p = &m.saved[i];
-                format!(
-                    "{}{}{} · {}",
-                    if p.favorite { "★ " } else { "" },
-                    if local && p.active { "Target · " } else { "" },
-                    p.goals.hero,
-                    p.name
-                )
-            })),
+            Library => labels.extend(order.iter().map(|&i| m.saved[i].name.clone())),
             Heroes => labels.extend(heroes::plan_catalog().map(|(h, _)| h.into())),
             Runs => labels.extend(runs.iter().map(|r| {
                 format!(
@@ -510,11 +509,12 @@ impl App {
                                     ui.add_space(6.);
                                     gallery::heading(ui, "Saved builds", order.len().to_string());
                                 }
+                                let plan = &m.saved[order[i - LIBRARY_ACTIONS.len()]];
                                 self.plan_card(
                                     ui,
-                                    &m.saved[order[i - LIBRARY_ACTIONS.len()]],
+                                    plan,
                                     focus,
-                                    local,
+                                    m.targets.active(plan, local, remote),
                                 )
                             } else {
                                 let button = choice(label, focus);
@@ -583,7 +583,9 @@ impl App {
                         return;
                     };
                     let mut shown = p.clone();
-                    if !local {
+                    if page == Library {
+                        shown.active = m.targets.active(p, local, remote);
+                    } else if !local {
                         shown.active =
                             page == Detail && remote.is_some() && m.destination.active(p);
                     }

@@ -43,21 +43,34 @@ impl App {
         ui: &mut Ui,
         plan: &Plan,
         focus: bool,
-        local: bool,
+        active: bool,
     ) -> Response {
         let hero = &plan.goals.hero;
         let (r, hit) = ui.allocate_exact_size(
             vec2(ui.available_width(), 76.),
             Sense::click() - Sense::focusable_noninteractive(),
         );
-        hit.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, focus, &plan.name));
+        hit.widget_info(|| {
+            WidgetInfo::selected(
+                WidgetType::Button,
+                true,
+                focus,
+                if active {
+                    format!("{} · Active target", plan.name)
+                } else {
+                    plan.name.clone()
+                },
+            )
+        });
         if ui.is_rect_visible(r) {
             let paint = ui.painter();
-            if focus || hit.hovered() {
+            if active || focus || hit.hovered() {
                 paint.rect_filled(
                     r,
                     5.,
-                    if focus {
+                    if active {
+                        Color32::from_rgb(26, 52, 48)
+                    } else if focus {
                         Color32::from_rgb(63, 47, 37)
                     } else {
                         PANEL
@@ -66,7 +79,13 @@ impl App {
                 paint.rect_filled(
                     Rect::from_min_size(r.min, vec2(3., r.height())),
                     0.,
-                    if focus { GOLD } else { EDGE },
+                    if active {
+                        MINT
+                    } else if focus {
+                        GOLD
+                    } else {
+                        EDGE
+                    },
                 );
             }
             let key = self.texture(ui, hero, "@Portrait");
@@ -89,15 +108,29 @@ impl App {
                 face(19.),
                 if focus { GOLD } else { PAPER },
             );
-            let active = local && plan.active;
-            text.text(
+            if active {
+                let badge = Rect::from_min_size(r.right_top() + vec2(-74., 28.), vec2(67., 20.));
+                paint.rect_filled(badge, 4., MINT);
+                paint.text(
+                    badge.center(),
+                    Align2::CENTER_CENTER,
+                    "TARGET",
+                    FontId::proportional(13.),
+                    BG,
+                );
+                if focus || hit.hovered() {
+                    paint.rect_stroke(r, 5., Stroke::new(2_f32, GOLD), StrokeKind::Inside);
+                }
+            }
+            let hero_text = if active {
+                text.with_clip_rect(Rect::from_min_max(r.min, r.max - vec2(78., 0.)))
+            } else {
+                text.clone()
+            };
+            hero_text.text(
                 origin + vec2(0., 24.),
                 Align2::LEFT_TOP,
-                if active {
-                    format!("{hero} · Target")
-                } else {
-                    hero.clone()
-                },
+                hero,
                 FontId::proportional(15.),
                 if active { MINT } else { PAPER },
             );
