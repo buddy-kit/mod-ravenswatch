@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Desktop** — All confirmed Buddy friends automatically exchange live co-op stats and the latest co-op summary, including existing friendships. Check feed status in Settings and remove a friend in Social to end sharing. Full replays, builds and private device access remain separate.
+
 ## [0.8.1-rc1] - 2027-01-01
 
 Preview release for Buddy 0.4.2 release candidates. The stable channel remains on 0.8.0.

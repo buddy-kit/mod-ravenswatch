@@ -154,6 +154,8 @@ enum Reply {
         bool,
         std::result::Result<(Preferences, Option<&'static str>), String>,
     ),
+    #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+    Feeds(Vec<(view::Feed, view::Perspective)>),
     Library(Vec<Arc<Run>>, Favorites, bool, Option<String>),
     Message(String),
     Done,
@@ -165,6 +167,8 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
     let (reply, receive) = mpsc::channel();
     std::thread::spawn(move || {
         let mut index = Index::for_source(&src);
+        #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+        let mut local_index = Index::default();
         let Ok(paths) = crate::paths::current() else {
             return;
         };
@@ -293,6 +297,17 @@ fn worker(src: Source) -> (mpsc::Sender<Request>, mpsc::Receiver<Reply>) {
                     let _ = reply.send(Reply::Names(crate::peers::local_name(), names, sources));
                 }
                 let mut records = index.scan(&src.root)?;
+                #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+                if crate::peers::host::managed() && (src.local || src.all_devices) {
+                    let root = paths.library();
+                    let feeds = if src.local {
+                        view::latest(&records, &root.join("recordings"))
+                    } else {
+                        // Never export a grouped recording from another device.
+                        local_index.scan(&root).map(|local| view::latest(&local, &root.join("recordings"))).unwrap_or_default()
+                    };
+                    let _ = reply.send(Reply::Feeds(feeds));
+                }
                 #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
                 let notes=crate::peers::notes::read(&paths.library());
                 #[cfg(not(all(feature="buddy-plugin-ui",not(target_arch="wasm32"))))]
@@ -597,6 +612,11 @@ impl App {
                     }
                     self.local_device_name=local;
                     self.device_names=names;
+                }
+                #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
+                Reply::Feeds(feeds) => {
+                    self.friends.scanned = Some(Instant::now());
+                    self.friends.local_feeds = feeds;
                 }
                 Reply::Library(records, settings, ready, warning) => {
                     self.records = records;

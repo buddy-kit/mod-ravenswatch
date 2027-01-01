@@ -74,12 +74,11 @@ Open **Social** from the Buddy footer, F7 or the controller menu button (Options
 
 Open a conversation with the D-pad and confirm. Use the west button to reply or the north button for quick phrases. Select **Send** to confirm. When a replay is selected, left and right move through the preview.
 
-1. Select the co-op run in Run History. In Settings, choose your teammate under co-op sharing. Verify their nickname and the selected run before confirming. Buddy can establish that a run was multiplayer but cannot verify that a particular friend was there.
-2. **Share live stats** offers the current hero, build, chapter, level, HP and available damage for this run. **Share summary at finish** independently offers the final build and up to 121 samples when this recording closes. A completed recording can also be offered directly for 30 minutes. Keep both desktops open on the same library while sharing. Switching libraries or closing Buddy can end an offer.
-3. On the receiving side, enable live stats or **Keep latest replay summary** per friend. Both default off. The latest summary replaces the previous one, separately from your history. Compare elapsed times manually. Different clocks, recording gaps and resumes can shift them.
-4. Stop sharing to withdraw access. Removing a friend clears their local summary. A copy already received by another player stays with them.
+**Confirmed friends automatically exchange co-op stats.** With networking enabled and Ravenswatch open in Buddy, all confirmed friends can see your current co-op hero, build, chapter, level, HP and available damage, plus your latest local co-op summary (up to 121 samples). This includes existing friendships and friends who did not play in that run. Solo runs, raw archives, other devices’ recordings and saves stay private.
 
-Only the selected perspective is offered. Friends cannot browse other runs, access saves, change settings or download raw recordings.
+Open Settings → Ravenswatch co-op sharing to check the feed and its last live update. Online friends using an older plugin may need to enable sending. The latest summary is kept separately from Run History. Compare elapsed times manually across recording gaps or resumes.
+
+Remove a friend in Social to end both directions. Revocation stops new transfers and clears their local summary once observed. It cannot retract copies already received. Turning networking off pauses all transfers. Sharing a complete recording or build in chat remains an explicit action.
 
 ## Install on Windows x64
 

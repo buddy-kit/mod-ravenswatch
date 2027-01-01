@@ -13,7 +13,7 @@ use std::{
 const PROTOCOL: &[u8] = b"buddy/ravenswatch/friends/1";
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Sample {
+pub(in crate::desktop) struct Sample {
     pub ms: u64,
     pub level: Option<u64>,
     pub chapter: Option<u64>,
@@ -22,7 +22,7 @@ pub(super) struct Sample {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Perspective {
+pub(in crate::desktop) struct Perspective {
     pub hero: String,
     pub samples: Vec<Sample>,
     pub talents: Vec<String>,
@@ -118,14 +118,14 @@ pub(super) struct Contact {
     pub platform_friend: bool,
     #[serde(default)]
     pub platform_profile: Option<String>,
-    pub receive_live: bool,
-    pub receive_replay: bool,
+    #[serde(skip)]
+    pub last_live: Option<Instant>,
     pub replay: Option<Perspective>,
     #[serde(skip)]
     pub live: Option<(Instant, Perspective)>,
 }
 #[derive(Copy, Clone, Serialize, Deserialize, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Feed {
+pub(in crate::desktop) enum Feed {
     Live,
     Replay,
 }
@@ -271,22 +271,29 @@ impl Worker {
         Self { tx, rx, shares }
     }
 }
-// Derived start time drifts as a live file grows. Archive finalization only adds .zst.
-#[derive(Clone, PartialEq, Debug)]
-pub(super) struct RunKey(String, u64, PathBuf);
-impl RunKey {
-    fn of(r: &Run) -> Self {
-        Self(
-            r.id.clone(),
-            r.offset,
-            if r.file.extension().is_some_and(|e| e == "zst") {
-                r.file.with_extension("")
-            } else {
-                r.file.clone()
-            },
-        )
+// Only publish local recordings. A selected remote library or chat replay
+// must never be treated as the player's own live session.
+pub(in crate::desktop) fn latest(runs: &[Arc<Run>], recordings: &std::path::Path) -> Vec<(Feed, Perspective)> {
+    let mut feeds = Vec::new();
+    for (feed, archive) in [(Feed::Live, false), (Feed::Replay, true)] {
+        let candidate = runs.iter()
+            .filter(|r| r.file.parent() == Some(recordings) && r.archived == archive
+                && r.save.is_none() && !r.frames.is_empty())
+            .filter(|r| !archive || Perspective::coop(r))
+            .max_by_key(|r| r.when);
+        if let Some(run) = candidate {
+            if !archive && !run.file.metadata().ok().and_then(|m| m.modified().ok())
+                .and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 30) {
+                continue;
+            }
+            if let Some(p) = Perspective::from_run(run, archive) {
+                feeds.push((feed,p));
+            }
+        }
     }
+    feeds
 }
+
 #[derive(Default)]
 pub(in crate::desktop) struct Friends {
     worker: Option<Worker>,
@@ -305,9 +312,8 @@ pub(in crate::desktop) struct Friends {
     pub(super) message: String,
     pub(super) pending: bool,
     pub(super) selected: Option<String>,
-    pub(super) publishing: BTreeMap<String, RunKey>,
-    pub(super) at_finish: BTreeMap<String, RunKey>,
-    pub(super) offers: BTreeMap<String, Instant>,
+    pub(in crate::desktop) scanned: Option<Instant>,
+    pub(in crate::desktop) local_feeds: Vec<(Feed, Perspective)>,
     pub(super) kinds: BTreeMap<String, buddy_widgets::connections::Device>,
     pub(super) profiles: BTreeMap<String, Profile>,
     presence: BTreeMap<(bool, String), (Instant, bool)>,
@@ -315,6 +321,7 @@ pub(in crate::desktop) struct Friends {
     friends_checked: Option<Instant>,
     epoch: u64,
     next: Option<Instant>,
+    next_summary: Option<Instant>,
     busy: BTreeMap<(String, Feed), Instant>,
 }
 impl Friends {
@@ -446,6 +453,10 @@ impl Friends {
         self.epoch += 1;
         self.busy.clear();
         self.next = None;
+        self.next_summary = None;
+        self.persist();
+    }
+    fn persist(&mut self) {
         let ok = self.root.as_ref().is_some_and(|root| {
             std::fs::create_dir_all(root).is_ok()
                 && serde_json::to_vec(&self.contacts).is_ok_and(|bytes| {
@@ -483,64 +494,37 @@ impl Friends {
         }
         .into();
     }
-    pub(super) fn stop(&mut self, id: &str, feed: Feed) {
-        if let Some(worker) = &self.worker {
-            worker.shares.lock().unwrap().remove(&(id.into(), feed));
-        }
-        match feed {
-            Feed::Live => {
-                self.publishing.remove(id);
-            }
-            Feed::Replay => {
-                self.offers.remove(id);
-                self.at_finish.remove(id);
-            }
-        }
-    }
-    pub(super) fn share(&mut self, id: &str, feed: Feed, r: &Run) {
-        if !self.contacts.contains_key(id) || (self.hosted && !self.platform_verified(id)) {
-            return;
-        }
-        if feed == Feed::Replay && !r.archived && Perspective::from_run(r, false).is_some() {
-            self.at_finish.insert(id.into(), RunKey::of(r));
-            self.message = "Keep Buddy open until the recording finishes.".into();
-            return;
-        }
-        let Some(p) = Perspective::from_run(r, feed == Feed::Replay) else {
-            self.message = "Select a co-op run in Run History.".into();
-            return;
-        };
-        let Some(w) = self.ensure_worker() else {
-            return;
-        };
-        w.shares
-            .lock()
-            .unwrap()
-            .insert((id.into(), feed), (Instant::now(), p));
-        match feed {
-            Feed::Live => {
-                self.publishing.insert(id.into(), RunKey::of(r));
-            }
-            Feed::Replay => {
-                self.offers.insert(id.into(), Instant::now());
+    fn publish(&self) {
+        let Some(worker) = &self.worker else { return };
+        let mut shares = Shares::new();
+        let now = Instant::now();
+        for (id, _) in self.platform_profiles.values() {
+            for (feed, p) in &self.local_feeds {
+                if *feed == Feed::Live && self.scanned.is_none_or(|t| t.elapsed().as_secs() > 15) {
+                    continue;
+                }
+                shares.insert((id.clone(), *feed), (now, p.clone()));
             }
         }
-        self.message.clear();
-    }
-    // Merge confirmed host friendships by their explicitly advertised
-    // Ravenswatch endpoints. A new mapping has no recording or feed grants.
-    pub(super) fn platform_verified(&self, endpoint: &str) -> bool {
-        self.platform_profiles.values().any(|(id, _)| id == endpoint)
+        *worker.shares.lock().unwrap() = shares;
     }
 
-    fn stop_unverified_feeds(&mut self) {
-        let stale: Vec<_> = self.contacts.keys()
-            .filter(|id| !self.platform_verified(id)).cloned().collect();
-        for id in stale {
-            self.stop(&id, Feed::Live);
-            self.stop(&id, Feed::Replay);
-            if let Some(contact) = self.contacts.get_mut(&id) { contact.live = None; }
+    fn invalidate(&mut self) {
+        self.epoch += 1;
+        self.busy.clear();
+        self.next = None;
+        self.next_summary = None;
+        if let Some(worker) = &self.worker {
+            worker.shares.lock().unwrap().clear();
         }
+        for contact in self.contacts.values_mut() {
+            contact.live = None;
+            contact.last_live = None;
+        }
+    }
+
+    pub(super) fn platform_verified(&self, endpoint: &str) -> bool {
+        self.platform_profiles.values().any(|(id, _)| id == endpoint)
     }
 
     fn apply_platform_friends(&mut self, roster: BTreeMap<String, buddy_net::social::Friend>) {
@@ -556,6 +540,9 @@ impl Friends {
             let endpoint = friend.game_peers.get("ravenswatch")?;
             (claims.get(endpoint) == Some(&1)).then(|| (profile_id, (endpoint.clone(), friend.name)))
         }).collect();
+        if profiles != self.platform_profiles {
+            self.invalidate();
+        }
         let endpoints: BTreeMap<_, _> = profiles.iter()
             .map(|(profile, (route, name))| (route.clone(), (profile.clone(), name.clone()))).collect();
         let removed: Vec<_> = self.contacts.iter().filter(|(id, c)| {
@@ -565,8 +552,6 @@ impl Friends {
         }).map(|(id, _)| id.clone()).collect();
         let mut changed = !removed.is_empty();
         for id in removed {
-            self.stop(&id, Feed::Live);
-            self.stop(&id, Feed::Replay);
             self.contacts.remove(&id);
         }
         for (id, (profile, name)) in endpoints {
@@ -578,12 +563,18 @@ impl Friends {
             contact.name = name;
         }
         self.platform_profiles = profiles;
-        self.stop_unverified_feeds();
         if changed { self.save(); }
     }
 
-    pub(in crate::desktop) fn tick(&mut self, ctx: &Context, runs: &[Arc<Run>]) {
-        self.hosted = host_owns_social(ctx);
+    pub(in crate::desktop) fn tick(&mut self, ctx: &Context) {
+        let hosted = host_owns_social(ctx);
+        if self.hosted != hosted {
+            self.invalidate();
+            self.worker = None;
+            self.platform_profiles.clear();
+            self.platform_checked = None;
+            self.hosted = hosted;
+        }
         let disabled =
             buddy_plugin_api::network_mode(ctx) == Some(buddy_plugin_api::NetworkMode::Disabled);
         if disabled && !self.disabled {
@@ -599,12 +590,7 @@ impl Friends {
             self.busy.clear();
             self.code = None;
             self.pending = false;
-            self.publishing.clear();
-            self.at_finish.clear();
-            self.offers.clear();
-            for c in self.contacts.values_mut() {
-                c.live = None;
-            }
+            self.invalidate();
         }
         self.disabled = disabled;
         self.load();
@@ -622,7 +608,7 @@ impl Friends {
                         // Fail closed on an unreadable snapshot, keeping
                         // saved preferences for a later valid refresh.
                         self.platform_profiles.clear();
-                        self.stop_unverified_feeds();
+                        self.invalidate();
                     }
                 }
                 self.ensure_worker();
@@ -631,28 +617,13 @@ impl Friends {
         }
         if self.next.is_none_or(|t| Instant::now() >= t) {
             self.next = Some(Instant::now() + Duration::from_secs(3));
-            for (id, key) in self.publishing.clone() {
-                if let Some(run) = runs.iter().find(|r| RunKey::of(r) == key && !r.archived) {
-                    self.share(&id, Feed::Live, run);
-                } else {
-                    self.stop(&id, Feed::Live);
-                }
-            }
-            for (id, key) in self.at_finish.clone() {
-                let run = runs.iter().find(|r| RunKey::of(r) == key);
-                if run.is_none_or(|r| r.archived) {
-                    self.at_finish.remove(&id);
-                    if let Some(run) = run {
-                        self.share(&id, Feed::Replay, run);
-                    }
-                }
-            }
-            self.offers
-                .retain(|_, t| t.elapsed() < Duration::from_secs(1800));
+            self.publish();
             let mut reads = vec![];
+            let summary_due = self.next_summary.is_none_or(|t| Instant::now() >= t);
+            if summary_due { self.next_summary = Some(Instant::now() + Duration::from_secs(30)); }
             let approved: BTreeSet<_> = self.platform_profiles.values().map(|(id, _)| id.clone()).collect();
             for (id, c) in &mut self.contacts {
-                if self.hosted && !approved.contains(id) {
+                if !approved.contains(id) {
                     c.live = None;
                     continue;
                 }
@@ -662,12 +633,8 @@ impl Friends {
                 {
                     c.live = None;
                 }
-                if c.receive_live {
-                    reads.push((id.clone(), Feed::Live));
-                }
-                if c.receive_replay {
-                    reads.push((id.clone(), Feed::Replay));
-                }
+                reads.push((id.clone(), Feed::Live));
+                if summary_due { reads.push((id.clone(), Feed::Replay)); }
             }
             for key in reads {
                 if self
@@ -686,7 +653,7 @@ impl Friends {
                 }
             }
         }
-        if self.worker.is_none() && self.at_finish.is_empty() {
+        if self.worker.is_none() {
             return;
         }
         ctx.request_repaint_after(Duration::from_millis(if self.pending { 200 } else { 1000 }));
@@ -709,8 +676,7 @@ impl Friends {
                 }
                 Event::Failed => {
                     self.worker = None;
-                    self.publishing.clear();
-                    self.offers.clear();
+                    self.invalidate();
                     self.pending = false;
                     self.message = "Friend connection unavailable.".into();
                 }
@@ -747,7 +713,7 @@ impl Friends {
                     }
                 }
                 Event::Received(id, feed, epoch, p) => {
-                    if epoch != self.epoch || (self.hosted && !self.platform_verified(&id)) {
+                    if epoch != self.epoch || !self.platform_verified(&id) {
                         continue;
                     }
                     self.busy.remove(&(id.clone(), feed));
@@ -756,10 +722,14 @@ impl Friends {
                     };
                     if let Some(p) = p {
                         match feed {
-                            Feed::Live if c.receive_live => c.live = Some((Instant::now(), p)),
-                            Feed::Replay if c.receive_replay && c.replay.as_ref() != Some(&p) => {
+                            Feed::Live => {
+                                let now = Instant::now();
+                                c.last_live = Some(now);
+                                c.live = Some((now, p));
+                            }
+                            Feed::Replay if c.replay.as_ref() != Some(&p) => {
                                 c.replay = Some(p);
-                                self.save();
+                                self.persist();
                             }
                             _ => {}
                         }
@@ -810,7 +780,7 @@ mod tests {
             events
                 .try_send(Event::Checked("deck".into(), true, 0, profile))
                 .unwrap();
-            f.tick(&ctx, &[]);
+            f.tick(&ctx);
             assert_eq!(network.presence(&f, "deck"), expected);
         }
         f.disabled = true;
@@ -895,25 +865,61 @@ mod tests {
                 ..Default::default()
             },
         );
-        f.publishing.insert("friend".into(), RunKey::of(&r));
+
         f.save();
         let data = std::fs::read_to_string(dir.0.join("contacts.json")).unwrap();
         assert!(!data.contains("private") && !data.contains("Scarlet"));
         let c: BTreeMap<String, Contact> = serde_json::from_str(&data).unwrap();
-        assert!(!c["friend"].receive_live && !c["friend"].receive_replay);
+        assert!(c["friend"].live.is_none());
+        assert!(!data.contains("receive_live"));
     }
+
     #[test]
-    fn completion_follows_only_the_authorized_recording() {
+    fn legacy_flags_do_not_block_verified_friends_and_revocation_clears_feeds() {
+        let mut f = Friends { hosted:true, ..Default::default() };
+        let (tx, _) = mpsc::sync_channel(4);
+        let (_, rx) = mpsc::sync_channel(4);
+        f.worker = Some(Worker {tx,rx,shares:Default::default()});
+        f.contacts.insert("friend".into(), serde_json::from_str(
+            r#"{"name":"Fox","receive_live":false,"receive_replay":false,"replay":null}"#
+        ).unwrap());
         let mut r = run(2);
-        let key = RunKey::of(&r);
-        r.when += chrono::Duration::seconds(2);
-        r.file = r.file.with_extension("jsonl.zst");
-        assert_eq!(key, RunKey::of(&r));
-        r.offset += 1;
-        assert_ne!(key, RunKey::of(&r));
-        r.offset -= 1;
-        r.file = PathBuf::from("other/clock.jsonl");
-        assert_ne!(key, RunKey::of(&r));
+        r.archived = false;
+        let p = Perspective::from_run(&r,false).unwrap();
+        f.scanned=Some(Instant::now());
+        f.local_feeds.push((Feed::Live,p.clone()));
+        f.publish();
+        assert!(f.worker.as_ref().unwrap().shares.lock().unwrap().is_empty());
+        let friend = buddy_net::social::Friend { name:"Fox".into(),
+            game_peers:[("ravenswatch".into(),"friend".into())].into(),..Default::default() };
+        f.apply_platform_friends([("profile".into(),friend)].into());
+        f.publish();
+        assert_eq!(f.worker.as_ref().unwrap().shares.lock().unwrap().len(),1);
+        let epoch=f.epoch;
+        f.scanned=None;
+        f.publish();
+        assert!(f.worker.as_ref().unwrap().shares.lock().unwrap().is_empty());
+        f.scanned=Some(Instant::now());
+        f.publish();
+        f.contacts.get_mut("friend").unwrap().live=Some((Instant::now(),p));
+        f.apply_platform_friends(Default::default());
+        assert!(f.epoch>epoch && !f.contacts.contains_key("friend"));
+        assert!(f.worker.as_ref().unwrap().shares.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn automatic_feeds_follow_local_coop_and_finish_without_remote_reexport() {
+        let home = crate::library::tests::Temp::new();
+        let dir = home.recordings();
+        let mut r = run(2);
+        r.archived=false;
+        r.file=dir.join("session.jsonl");
+        std::fs::write(&r.file, b"").unwrap();
+        let mut runs=vec![Arc::new(r)];
+        assert_eq!(latest(&runs,&dir)[0].0,Feed::Live);
+        Arc::make_mut(&mut runs[0]).archived=true;
+        assert_eq!(latest(&runs,&dir)[0].0,Feed::Replay);
+        assert!(latest(&runs,&dir.join("other")).is_empty());
     }
     #[tokio::test]
     #[ignore = "requires local peer discovery"]
@@ -951,9 +957,9 @@ mod tests {
 }
 
 #[test]
-fn confirmed_platform_contacts_are_live_and_never_inherit_grants() {
+fn confirmed_platform_contacts_follow_only_unique_routes() {
     let mut f = Friends { hosted: true, ..Default::default() };
-    f.contacts.insert("legacy-endpoint".into(), Contact { name: "Legacy nickname".into(), receive_live: true, ..Default::default() });
+    f.contacts.insert("legacy-endpoint".into(), Contact { name: "Legacy nickname".into(), ..Default::default() });
     let friend = buddy_net::social::Friend {
         name: "Fox".into(),
         game_peers: [("ravenswatch".into(), "game-endpoint".into())].into(),
@@ -962,19 +968,19 @@ fn confirmed_platform_contacts_are_live_and_never_inherit_grants() {
     f.apply_platform_friends([("host-id".into(), friend.clone())].into());
     assert!(!f.contacts.contains_key("host-id"));
     let c = &f.contacts["game-endpoint"];
-    assert!(c.platform_friend && !c.receive_live && !c.receive_replay);
+    assert!(c.platform_friend);
     assert_eq!(c.platform_profile.as_deref(), Some("host-id"));
     assert!(f.platform_verified("game-endpoint"));
     assert!(!f.platform_verified("legacy-endpoint"));
-    f.contacts.get_mut("game-endpoint").unwrap().receive_live = true;
+
     f.apply_platform_friends([("host-id".into(), friend.clone())].into());
-    assert!(f.contacts["game-endpoint"].receive_live);
+    assert!(f.platform_verified("game-endpoint"));
     // Handoff: same person, new route. No previous route grants transfer.
     let mut moved = friend.clone();
     moved.game_peers.insert("ravenswatch".into(), "new-route".into());
     f.apply_platform_friends([("host-id".into(), moved)].into());
     assert!(!f.contacts.contains_key("game-endpoint"));
-    assert!(!f.contacts["new-route"].receive_live);
+    assert!(f.platform_verified("new-route"));
     // Refuse ambiguous game endpoint ownership, rather than picking a profile.
     f.apply_platform_friends([("host-id".into(), friend.clone()), ("other-id".into(), friend)].into());
     assert!(f.platform_profiles.is_empty());
