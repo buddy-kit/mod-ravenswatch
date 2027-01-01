@@ -1,6 +1,6 @@
 pub(super) mod actions;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
-pub(super) use network::friends::Friends as NetworkFriends;
+pub(super) use network::friends::{Friends as NetworkFriends, Feed, Perspective, latest};
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod network;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
@@ -1322,7 +1322,7 @@ impl App {
         #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
         if host_owns_social(ctx) && !self.friends.platform_profiles.is_empty()
             && buddy_plugin_api::network_mode(ctx)!=Some(buddy_plugin_api::NetworkMode::Disabled){
-            return 5;
+            return 1;
         }
         let _=ctx;
         0
@@ -1476,7 +1476,7 @@ impl App {
         self.poll_backup(ctx);
         #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
         {
-            self.friends.tick(ctx, &self.records);
+            self.friends.tick(ctx);
             self.network.refresh_presence(&mut self.friends, ctx);
         }
         let context_open = self.actions.is_some();

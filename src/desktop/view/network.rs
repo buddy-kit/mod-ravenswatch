@@ -82,7 +82,7 @@ impl Network {
             Entry::Device(id)=>if self.paired.contains(id)&&cfg!(target_os="macos"){2}else{3},
             Entry::AddDevice=>return if self.sending.is_some(){1}else{4},
             Entry::AddFriend=>return 4,
-            Entry::Friend(_)=>return 5,
+            Entry::Friend(_)=>return 1,
         };
         actions+usize::from(self.has_backup())+if self.editing {3}else{0}
     }
@@ -651,7 +651,7 @@ mod tests {
         app.network.trusted.insert("test".into());
         app.device_names.insert("test".into(), "very long device name ".repeat(20));
         app.friends.contacts.insert("friend".into(), friends::Contact {
-            name: "Player".into(), receive_live: false, receive_replay: false,
+            name: "Player".into(), last_live: None,
             replay: None, live: None, platform_friend: false, platform_profile: None,
         });
         let render = |app: &mut App, row, accept| {

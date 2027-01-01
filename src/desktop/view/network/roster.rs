@@ -1,6 +1,6 @@
 use super::*;
 use buddy_widgets::connections::{Device, Icon};
-use friends::{Feed, Perspective};
+use friends::Perspective;
 
 #[derive(Default, Clone, PartialEq)]
 pub(super) enum Entry {
@@ -314,111 +314,21 @@ impl App {
                     "Friend · {} · No device access",
                     Presence::remote(true, true, f.online(false, &id)).label()
                 )));
-                if let Some(r) = &run {
-                    ui.label(
-                        title(
-                            format!(
-                                "{} · {} · {}",
-                                hero(r.last()),
-                                r.when.format("%d %b %H:%M"),
-                                clock(r.end())
-                            ),
-                            18.,
-                        )
-                        .color(GOLD),
-                    );
+                if host_owns_social(ui.ctx()) {
+                    let state = match (c.live.is_some(), c.last_live) {
+                        (true, Some(t)) => format!("Live · updated {}s ago", t.elapsed().as_secs()),
+                        (_, Some(t)) => format!("No live feed · last update {}s ago", t.elapsed().as_secs()),
+                        _ => "No live feed received".into(),
+                    };
+                    ui.label(small(state).color(if c.live.is_some() { MINT } else { DUST }));
                 } else {
-                    ui.label(small("Select a co-op run in Run History."));
-                }
-                section(ui, "Share this run", None);
-                ui.label(small("Only share with a teammate who played this run."));
-                let live = f.publishing.contains_key(&id);
-                let replay = f.offers.contains_key(&id) || f.at_finish.contains_key(&id);
-                if input.row != 0 || input.step != 0 {
-                    self.network.confirm = None;
-                }
-                for (i, (feed, on, yes, no)) in [
-                    (Feed::Live, live, "Stop live sharing", "Share live stats"),
-                    (
-                        Feed::Replay,
-                        replay,
-                        "Stop replay sharing",
-                        if run.as_ref().is_some_and(|r| !r.archived) {
-                            "Share summary at finish"
-                        } else {
-                            "Share replay summary · 30 min"
-                        },
-                    ),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let key = run
-                        .as_ref()
-                        .map(|r| format!("{id}-{feed:?}-{}-{}-{:?}", r.id, r.offset, r.file));
-                    let confirm = key.is_some() && self.network.confirm == key;
-                    if action(
-                        ui,
-                        input,
-                        pick == start + i,
-                        if on {
-                            yes
-                        } else if confirm {
-                            "Confirm sharing"
-                        } else {
-                            no
-                        },
-                    ) {
-                        if on {
-                            f.stop(&id, feed);
-                            self.network.confirm = None;
-                        } else if let Some(r) = &run {
-                            if feed == Feed::Live && r.archived {
-                                f.message = "Select an active co-op run.".into();
-                            } else if confirm {
-                                f.share(&id, feed, r);
-                                self.network.confirm = None;
-                            } else {
-                                self.network.confirm = key;
-                            }
-                        } else {
-                            f.message = "Select a co-op run first.".into();
-                        }
-                    }
-                }
-                section(ui, "Receive from friend", None);
-                for (i, (label, on)) in [
-                    ("Receive live stats", c.receive_live),
-                    ("Keep latest replay summary", c.receive_replay),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    if action(
-                        ui,
-                        input,
-                        pick == start + 2 + i,
-                        &format!("{label}  ·  {}", if on { "On" } else { "Off" }),
-                    ) {
-                        self.network.confirm = None;
-                        let contact = f.contacts.get_mut(&id).unwrap();
-                        if i == 0 {
-                            contact.receive_live = !on;
-                            contact.live = None;
-                        } else {
-                            contact.receive_replay = !on;
-                            if on {
-                                contact.replay = None;
-                            }
-                        }
-                        f.save();
-                    }
+                    ui.label(small("Confirm friendship in Buddy Social for automatic co-op stats."));
                 }
                 let confirm = self.network.confirm.as_deref() == Some(&id);
                 if !host_owns_social(ui.ctx()) && action(
                     ui,
                     input,
-                    pick == start + 4,
+                    pick == start,
                     if confirm {
                         "Confirm removal"
                     } else {
@@ -426,9 +336,6 @@ impl App {
                     },
                 ) {
                     if confirm {
-                        for feed in [Feed::Live, Feed::Replay] {
-                            f.stop(&id, feed);
-                        }
                         f.contacts.remove(&id);
                         f.save();
                         self.network.confirm = None;
@@ -436,12 +343,6 @@ impl App {
                     } else {
                         self.network.confirm = Some(id.clone());
                     }
-                }
-                if f.at_finish.contains_key(&id) {
-                    ui.label(small("Summary queued · Keep Buddy open."));
-                }
-                if c.receive_live && c.live.is_none() {
-                    ui.label(small("Waiting for live stats…"));
                 }
                 if let Some((_, p)) = &c.live {
                     compare(ui, "Live stats", p, run.as_deref());
@@ -452,7 +353,7 @@ impl App {
             } else {
                 section(ui, "Add friend", None);
                 ui.label(small(
-                    "Exchange friend codes on both sides. Sharing starts off.",
+                    "Use Buddy Social for automatic co-op sharing.",
                 ));
                 let code = f
                     .code
@@ -677,12 +578,7 @@ mod tests {
             assert_eq!(app.setting, 4);
             assert!(app.roster_back());
             assert_eq!(app.setting, 2);
-            assert!(!app.friends.contacts["friend"].receive_live);
-            assert!(
-                app.network.publishing.is_none()
-                    && app.friends.publishing.is_empty()
-                    && app.friends.offers.is_empty()
-            );
+            assert!(app.network.publishing.is_none());
         }
     }
 }
@@ -702,7 +598,7 @@ impl App {
         ui.add_space(6.);
         paper(ui.ctx()).show(ui, |ui| {
             section(ui, "Ravenswatch co-op sharing", None);
-            ui.label(small("Optional game feeds. Buddy manages friendship; these permissions are separate."));
+            ui.label(small("All confirmed friends automatically receive live co-op stats and your latest co-op summary. Remove a friend in Social to stop sharing."));
             let pos=options.iter().position(|(id,_)|id==&current).unwrap_or_default();
             let (response,click)=super::super::bridge::value_row(ui,"Teammate",options[pos].1.clone(),self.setting==start,options.len()>1);
             if response.clicked(){self.setting=start;}
@@ -750,7 +646,7 @@ fn hosted_coop_sharing_shows_profiles_not_legacy_invites_or_routes() {
     let rendered = |text: &str| output.shapes.iter().any(|s| matches!(&s.shape,
         Shape::Text(t) if t.galley.text().contains(text)));
     assert!(rendered("Profile Fox"));
-    for forbidden in ["Add friend", "Add device", "Friend code", "Pairing code", "Nickname",
+    for forbidden in ["Share live stats", "Receive live stats", "Keep latest replay summary", "Add friend", "Add device", "Friend code", "Pairing code", "Nickname",
         "Legacy alias", "legacy-route", "game-route-private", "profile-identifier", "Private gaming device"] {
         assert!(!rendered(forbidden), "{forbidden} leaked in the game-specific panel");
     }
