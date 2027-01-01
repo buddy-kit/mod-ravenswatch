@@ -55,6 +55,8 @@ The current release candidate is 0.8.0-rc4.
 
 ### Fixed
 
+- **Desktop** — Keep map trails and revivals attached to the same teammate when party rows reorder. Skip ambiguous or replaced seats and include the fourth seat.
+
 - **Desktop** — Keep removed items out of recovered builds when cumulative grants reappear after an inventory snapshot or a co-op recording loses the current item list.
 
 - **Desktop + In-game** — Warn when an unfamiliar talent or object makes a menu unsafe to rank. Keep health and combat recording active, recover automatically on recognized choices and resolve Aladdin’s Aerial Catch separately from Carmilla’s Life Essence.

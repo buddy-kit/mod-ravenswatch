@@ -24,12 +24,39 @@ impl Frame {
             chapter: num(&self.party[0], "chapter"),
             epoch: num(p, "epoch"),
             slot,
-            identity: if slot.is_some() {
+            identity: if slot.is_some() && num(p, "epoch").is_some() {
                 String::new()
             } else {
                 hero(p).to_owned()
             },
         })
+    }
+
+    // A row index is presentation order. Compare only uniquely bound seats.
+    pub(super) fn previous_row<'a>(&self, prev: &'a Frame, index: usize) -> Option<&'a Row> {
+        let row = self.row(index)?;
+        let prior = if index == 0 {
+            prev.row(0)?
+        } else {
+            let slot = num(row, "slot").filter(|s| (1..=4).contains(s))?;
+            let epoch = num(row, "epoch")?;
+            if self.anchor.as_ref().map(|a| &a.0) != prev.anchor.as_ref().map(|a| &a.0)
+                || self.party[1..].iter().filter(|r| num(r, "slot") == Some(slot)).count() != 1
+            {
+                return None;
+            }
+            let mut candidates = prev.party[1..].iter().filter(|r| num(r, "slot") == Some(slot));
+            let old = candidates.next()?;
+            if candidates.next().is_some() || num(old, "epoch") != Some(epoch) {
+                return None;
+            }
+            old
+        };
+        (hero(row) == hero(prior) && [row, prior].iter().all(|r| {
+            !r.contains_key("hero_binding_lost")
+                && !r.contains_key("transformed_hero")
+                && !r.contains_key("hero_unresolved")
+        })).then_some(prior)
     }
 
     pub(crate) fn selected(&self, selected: Option<&Member>) -> usize {
@@ -316,16 +343,10 @@ pub(super) fn health_transition<'a>(prev: &Frame, current: &'a Frame) -> Option<
         return None;
     }
     let mut changed = None;
-    for (i, (old, new)) in prev.party.iter().zip(current.party.iter()).enumerate() {
-        if hero(old) != hero(new) || hero(new) == "Unknown hero" {
-            return None;
-        }
-        if i > 0
-            && (num(old, "epoch")? != num(new, "epoch")?
-                || [old, new].iter().any(|r| {
-                    num(r, "slot") != Some(i as u64)
-                        || r.get("observed_health") != Some(&Value::Bool(true))
-                }))
+    for (i, new) in current.party.iter().enumerate() {
+        let old = current.previous_row(prev, i)?;
+        if hero(new) == "Unknown hero"
+            || (i > 0 && [old, new].iter().any(|r| r.get("observed_health") != Some(&Value::Bool(true))))
         {
             return None;
         }

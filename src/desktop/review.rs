@@ -2201,6 +2201,26 @@ mod tests {
     }
 
     #[test]
+    fn reordered_seats_preserve_revivals_only_for_unambiguous_bindings() {
+        let sample = |hp,slot,epoch| {
+            let a = json!({"hero_name":"Beowulf","slot":slot,"epoch":epoch,"hp":hp,"observed_health":true});
+            let b = json!({"hero_name":"Juliet","slot":2,"epoch":1,"hp":80,"observed_health":true});
+            let rows = if hp == 0 {json!([{},b,a])} else {json!([{},a,b])};
+            json!({"hero_name":"Scarlet","combat_run":1,"hero_count":3,"game_session_size":3,
+                "bridge_provider":"native","game_build":"verified","local_confirmed":true,
+                "deathdoor_hero_count":u32::from(hp == 0),"revives":2,"hp":80,"party_rows":rows})
+        };
+        let losses = |slot,epoch| {
+            let run = timed(&[(0,sample(80,4,1)),(500,sample(0,slot,epoch)),(1500,sample(90,4,1))]);
+            run.marks.iter().filter(|m| m.kind == Kind::Loss).map(|m| m.label.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(losses(4,1), ["Beowulf revived in 1s"]);
+        for ambiguous in [losses(2,1), losses(4,2)] {
+            assert!(ambiguous.iter().all(|label| !label.contains("Beowulf")));
+        }
+    }
+
+    #[test]
     fn explicit_altar_revival_keeps_its_source() {
         let sample = |deaths, revivals| json!({"hero_count":1,"hero_deaths":deaths,"hero_revives":revivals,"altar_revives":revivals});
         let run = timed(&[

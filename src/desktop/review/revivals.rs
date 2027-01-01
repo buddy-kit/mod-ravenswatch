@@ -27,11 +27,7 @@ fn continuous(a: &Frame, b: &Frame) -> bool {
     let clock = |f: &Frame| f.anchor.as_ref().map_or(f.ms, |(_, ms)| *ms);
     clock(b).checked_sub(clock(a)).is_some_and(|dt| dt <= 2500)
         && a.party.len() == b.party.len()
-        && a.party.iter().zip(b.party.iter()).all(|(x, y)| {
-            hero(x) == hero(y)
-                && num(x, "epoch") == num(y, "epoch")
-                && num(x, "slot") == num(y, "slot")
-        })
+        && (0..b.party.len()).all(|i| b.previous_row(a, i).is_some())
         && [
             "hero_count",
             "game_session_size",
