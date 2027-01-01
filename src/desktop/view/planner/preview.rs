@@ -122,6 +122,9 @@ impl App {
                 ui.add_space(5.);
             }
         }
+        if let Some(summary) = effects::mortar(&g.items) {
+            ui.colored_label(GOLD, summary);
+        }
     }
 }
 

@@ -3,7 +3,7 @@ use super::*;
 const TIERS: [&str; 4] = ["Common", "Rare", "Epic", "Legendary"];
 const STAGES: [u8; 10] = [0, 1, 1, 1, 2, 1, 1, 1, 1, 3];
 const HEADINGS: [&str; 4] = ["Starting talent", "Talent", "Ultimate", "Ultimate upgrade"];
-const ACTIONS: [&str; 4] = ["Save build", "Rename", "Change hero", "Cancel"];
+const ACTIONS: [&str; 5] = ["Save build", "Rename", "Change hero", "Cancel", "Effects"];
 const FIRST: usize = ACTIONS.len();
 const OBJECT: usize = FIRST + 10;
 
@@ -273,22 +273,8 @@ impl App {
                 for row in &rows[1..] {
                     if row.start == OBJECT {
                         ui.label(title("Magical objects", 22.).color(GOLD));
-                        if g.items
-                            .iter()
-                            .any(|o| o.id == "Destroy_Legendary_To_Damage")
-                        {
-                            let n = g
-                                .items
-                                .iter()
-                                .filter(|o| rarity(&o.id) == "Legendary")
-                                .count();
-                            ui.colored_label(
-                                GOLD,
-                                format!(
-                                    "Mortar · {n} planned Legendaries destroyed · +{} DMG",
-                                    50 * n
-                                ),
-                            );
+                        if let Some(summary) = effects::mortar(&g.items) {
+                            ui.colored_label(GOLD, summary);
                         }
                     }
                     ui.horizontal(|ui| {
@@ -352,6 +338,10 @@ impl App {
                 2 => m.go(Page::Heroes),
                 3 => {
                     m.back();
+                }
+                4 => {
+                    m.scenario = Default::default();
+                    m.go(Page::Effects);
                 }
                 i => {
                     if i < OBJECT
