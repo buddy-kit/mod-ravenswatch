@@ -1,5 +1,37 @@
 use super::*;
 impl App {
+    pub(super) fn object_tile(&mut self, ui: &Ui, r: Rect, name: &str, tint: Color32, count: u64) {
+        let key = self.texture(ui, "", name);
+        let painter = ui.painter();
+        diamond(painter, r.center(), r.width() * 0.5, BG, tint);
+        if let Some(tex) = self.textures.get(&key) {
+            painter.image(
+                tex.id(),
+                r.shrink(2.),
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                Color32::WHITE,
+            );
+        } else {
+            badge(ui, r.center(), name, PAPER);
+        }
+        if count > 1 {
+            let compact = r.width() <= 48.;
+            let tag = if compact {
+                Rect::from_center_size(r.right_bottom() - vec2(7., 4.), vec2(23., 17.))
+            } else {
+                Rect::from_min_size(r.right_bottom() - vec2(30., 18.), vec2(30., 18.))
+            };
+            painter.rect_filled(tag, 3., BG);
+            painter.text(
+                tag.center(),
+                Align2::CENTER_CENTER,
+                format!("×{count}"),
+                face(14.),
+                PAPER,
+            );
+        }
+    }
+
     pub(super) fn damage(&mut self, ui: &mut Ui, row: &Row) {
         let totals = combat::damage_totals(row);
         let saved = row
@@ -205,36 +237,27 @@ impl App {
                             let r = Rect::from_center_size(center, Vec2::splat(side));
                             let response = ui.interact(r, id.with((group, index)), Sense::hover());
                             let selected = focus == Some((group, index));
-                            let key = self.texture(ui, hero(row), &e.name);
                             let p = ui.painter();
-                            if let Some(t) = self.textures.get(&key) {
-                                p.image(
-                                    t.id(),
-                                    r,
-                                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                                    Color32::WHITE,
-                                );
+                            let tint = color(&e.tier);
+                            if group == 1 {
+                                self.object_tile(ui, r, &e.name, tint, e.count);
                             } else {
-                                badge(ui, center, &e.name, color(&e.tier));
-                            }
-                            p.rect_stroke(
-                                r,
-                                2.,
-                                Stroke::new(1.5_f32, color(&e.tier)),
-                                StrokeKind::Inside,
-                            );
-                            if e.count > 1 {
-                                let tag = Rect::from_center_size(
-                                    r.right_bottom() - vec2(7., 4.),
-                                    vec2(23., 17.),
-                                );
-                                p.rect_filled(tag, 2., BG);
-                                p.text(
-                                    tag.center(),
-                                    Align2::CENTER_CENTER,
-                                    format!("×{}", e.count),
-                                    face(14.),
-                                    PAPER,
+                                let key = self.texture(ui, hero(row), &e.name);
+                                if let Some(t) = self.textures.get(&key) {
+                                    p.image(
+                                        t.id(),
+                                        r,
+                                        Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                                        Color32::WHITE,
+                                    );
+                                } else {
+                                    badge(ui, center, &e.name, tint);
+                                }
+                                p.rect_stroke(
+                                    r,
+                                    2.,
+                                    Stroke::new(1.5_f32, tint),
+                                    StrokeKind::Inside,
                                 );
                             }
                             if selected && input.inspect != [0, 0] {
@@ -243,12 +266,24 @@ impl App {
                             if (selected || (!self.controls.device.pad() && response.hovered()))
                                 && ui.is_rect_visible(r)
                             {
-                                p.rect_stroke(
-                                    r.expand(3.),
-                                    3.,
-                                    Stroke::new(2_f32, GOLD),
-                                    StrokeKind::Outside,
-                                );
+                                if group == 1 {
+                                    for extra in [3., 4.] {
+                                        diamond(
+                                            p,
+                                            center,
+                                            side * 0.5 + extra,
+                                            Color32::TRANSPARENT,
+                                            GOLD,
+                                        );
+                                    }
+                                } else {
+                                    p.rect_stroke(
+                                        r.expand(3.),
+                                        3.,
+                                        Stroke::new(2_f32, GOLD),
+                                        StrokeKind::Outside,
+                                    );
+                                }
                                 Tooltip::for_widget(&response).show(|ui| e.tooltip(ui, row));
                             }
                         }
@@ -370,11 +405,8 @@ impl Entry {
                     format!("Active · {bonus}")
                 } else {
                     format!("{} / {n} · {} more for {bonus}", self.count, n - self.count)
-                }).color(if self.count >= n {
-                    MINT
-                } else {
-                    GOLD
-                }),
+                })
+                .color(if self.count >= n { MINT } else { GOLD }),
             );
         }
     }
