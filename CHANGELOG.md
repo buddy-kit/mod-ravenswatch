@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc3.
 
 ### Added
 
+- **Desktop** — Replay maps distinguish discovery, proximity and observed teleporter activation. Exclude stale markers and unverified teleporters from nearest-pin guidance after gaps.
+
 - **Desktop + In-game** — Set or clear a hero’s overlay target on the selected paired gaming device. Confirm the saved target, detect conflicts and keep the build editor open when switching devices.
 
 - **Desktop** — Preview and save a local diagnostic report from a Run History bookmark. Include selected stats and advice categories without attaching recordings, device identities or private notes.
