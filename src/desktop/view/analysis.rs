@@ -1,18 +1,30 @@
+#[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+mod target;
 use super::build::number;
 use super::*;
-use review::analysis::{Point, Route, chapters, rolling_dps};
+use review::analysis::{Point, Route, Stop, chapters, rolling_dps};
 
 type Art<'a> = dyn FnMut(&Ui, &str) -> Option<TextureId> + 'a;
 
-pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f32, art: &mut Art) {
+pub(super) fn show(ui: &mut Ui, run: &Run, index: usize, cursor: u64, scroll: f32, _source: &crate::desktop::source::Source, art: &mut Art) {
     let frames = &run.frames[..=index];
     let chapter = frames[index].trend().chapter;
     let mut route = Route::through(frames, chapter);
     route.focus();
+    let suggestion = route.opportunity().and_then(|stop| match stop.name {
+        "Healing Fountain" => Some((stop, "Low HP".to_owned())),
+        "Dream Crystal" => Some((stop, "No shards".to_owned())),
+        #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        "Mirror Room" => {
+            let frame = frames[index].expanded();
+            target::suggest(ui, _source, &route, stop, frame.party.first()?)
+        }
+        _ => None,
+    });
     ScrollArea::vertical()
         .id_salt(("analysis", &run.id, run.offset))
         .show(ui, |ui| {
-            content(ui, run, index, cursor, scroll, &route, art);
+            content(ui, run, index, cursor, scroll, &route, suggestion.as_ref(), art);
         });
 }
 fn content(
@@ -22,6 +34,7 @@ fn content(
     cursor: u64,
     scroll: f32,
     route: &Route,
+    suggestion: Option<&(Stop, String)>,
     art: &mut Art,
 ) {
     if scroll != 0. {
@@ -42,12 +55,12 @@ fn content(
     }
     if has_route && ui.available_width() >= 715. {
         ui.columns(2, |cols| {
-            map(&mut cols[0], route, chapter, cursor, art);
+            map(&mut cols[0], route, chapter, cursor, suggestion, art);
             charts(&mut cols[1], &run.frames, index, cursor);
         });
     } else {
         if has_route {
-            map(ui, route, chapter, cursor, art);
+            map(ui, route, chapter, cursor, suggestion, art);
         }
         charts(ui, &run.frames, index, cursor);
     }
@@ -351,7 +364,7 @@ fn landmark_pin(p: &Painter, at: Pos2, id: Option<TextureId>, n: usize) {
     }
 }
 
-fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut Art) {
+fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, suggestion: Option<&(Stop, String)>, art: &mut Art) {
     paper(ui.ctx()).show(ui, |ui| {
         section(
             ui,
@@ -439,6 +452,9 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
             placed.push(at);
             let n = labels.binary_search(label).unwrap() + 1;
             landmark_pin(&p, at, pins[n - 1], n);
+            if suggestion.is_some_and(|(stop, _)| stop.point == pt) {
+                p.circle_stroke(at, 12., Stroke::new(2_f32, MINT));
+            }
             let sighting = route.sightings.get(&pt);
             if sighting.is_some_and(|s|s.hidden.is_some() || s.stale) {
                 p.circle_filled(at, 10., Color32::from_black_alpha(155));
@@ -498,8 +514,7 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
             }
         });
         if !labels.is_empty() {
-            if let Some((name, distance)) = route.opportunity() {
-                let reason = if name == "Healing Fountain" { "Low HP" } else { "No shards" };
+            if let Some((Stop { name, distance, .. }, reason)) = suggestion {
                 ui.label(small(format!("{reason} · Check {name} · {distance:.0} units straight line · Availability unknown")).color(MINT));
             } else if let Some((name, distance, first)) = route.nearest() {
                 ui.label(small(format!("Nearest pin · {name} · {distance:.0} units straight line · Seen {}", clock(first))).color(GOLD));
@@ -588,7 +603,7 @@ fn playback_uses_only_visible_evidence_and_fits_narrow_panels() {
                 },
                 |ctx| {
                     CentralPanel::default().show(ctx, |ui| {
-                        show(ui, &run, index, run.frames[index].ms, 0., &mut |_, _| None)
+                        show(ui, &run, index, run.frames[index].ms, 0., &Source {root: tmp.0.clone(), local:false, all_devices:false, peer:None}, &mut |_, _| None)
                     });
                 },
             );

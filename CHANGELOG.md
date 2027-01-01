@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc4.
 
 ### Added
 
+- **Desktop** — Highlight a nearby stop on the replay map. Compare the selected device’s current build target with recorded stacks and prices to suggest checking a Mirror Room or collecting shards first.
+
 - **Desktop + In-game** — Track a confirmed local Hungry Grass reset separately from revival in Run History. Optional Collection alerts remind you to collect healing orbs after getting back up. The current bonus stays unknown when pickup counts are unavailable.
 
 - **Desktop** — Browse saved builds by portrait, choose a hero from a grid and edit numbered talent slots. Compare choices beside the draft and confirm pending rarity or quantity changes with mouse, keyboard or controller.

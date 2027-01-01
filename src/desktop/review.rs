@@ -591,6 +591,8 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
                 | "game_build"
                 | "game_build_sha256"
                 | "inventory_status"
+                | "dream_shard_costs_modifier"
+                | "reduce_all_dream_shard_prices"
                 | "active_items"
                 | "grant_totals"
                 | "grant_history"

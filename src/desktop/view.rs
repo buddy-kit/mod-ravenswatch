@@ -766,7 +766,7 @@ impl App {
                 .inner;
         let index = r.sample_at(self.cursor, self.cursor_event);
         if self.analysis && !saved {
-            analysis::show(ui, r, index, self.cursor, input.scroll, &mut |ui, name| {
+            analysis::show(ui, r, index, self.cursor, input.scroll, &self.src.clone(), &mut |ui, name| {
                 let key = self.texture(ui, "@Map", name);
                 self.textures.get(&key).map(TextureHandle::id)
             });
