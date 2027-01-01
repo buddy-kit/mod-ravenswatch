@@ -277,7 +277,7 @@ const PAGES: &[(Tab,&str)] = &[
     (Tab::Options,"Settings"),
 ];
 impl App {
-    fn planning(&self)->bool {
+    pub(super) fn planning(&self)->bool {
         #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
         if self.tab==Tab::Builds { return true; }
         false

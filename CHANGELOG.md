@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc3.
 
 ### Added
 
+- **Desktop + In-game** — Set or clear a hero’s overlay target on the selected paired gaming device. Confirm the saved target, detect conflicts and keep the build editor open when switching devices.
+
 - **Desktop** — Preview and save a local diagnostic report from a Run History bookmark. Include selected stats and advice categories without attaching recordings, device identities or private notes.
 
 - **Desktop + In-game** — Record offer advice with new runs. Click the advice line, press C or move the right stick sideways to compare with current scoring at the same moment. Current scoring ignores active local targets.

@@ -35,7 +35,9 @@ fn path() -> Result<PathBuf> {
     Ok(crate::paths::current()?.config.join("builds-v1.json"))
 }
 pub fn load() -> Result<Vec<Plan>> {
-    let p = path()?;
+    load_at(&path()?)
+}
+pub(crate) fn load_at(p: &std::path::Path) -> Result<Vec<Plan>> {
     if !p.try_exists()? {
         return Ok(vec![]);
     }
@@ -44,14 +46,19 @@ pub fn load() -> Result<Vec<Plan>> {
     }
     Ok(serde_json::from_slice(&fs::read(p)?)?)
 }
-pub fn save(plans: &[Plan]) -> Result<()> {
-    let path = path()?;
+pub(crate) fn replace(expected: &[Plan], plans: &[Plan]) -> Result<()> {
+    replace_at(&path()?, expected, plans)
+}
+pub(crate) fn replace_at(path: &std::path::Path, expected: &[Plan], plans: &[Plan]) -> Result<()> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
+    lock.try_lock().map_err(|_| "Build library busy. Retry.")?;
+    if load_at(path)? != expected { return Err("Builds changed. Refresh and retry.".into()); }
     let bytes = serde_json::to_vec(plans)?;
     if bytes.len() > 4 * 1024 * 1024 {
         return Err("Build library full".into());
     }
-    fs::create_dir_all(path.parent().unwrap())?;
-    crate::library::atomic(&path, &bytes)
+    crate::library::atomic(path, &bytes)
 }
 impl Plan {
     pub fn import(b: Build) -> Result<Self> {

@@ -6,6 +6,7 @@ pub use host::run as network_worker;
 pub(crate) mod catalog;
 pub(crate) mod notes;
 pub(crate) mod settings;
+pub(crate) mod targets;
 use crate::plugin;
 use anyhow::{Result, anyhow, bail, ensure};
 use buddy_net::{
