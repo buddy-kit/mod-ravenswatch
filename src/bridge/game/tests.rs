@@ -496,7 +496,7 @@ fn paid_chest_reroll_hides_old_cards_even_if_the_debit_appears_only_once() {
     let mut menus = menus::Menus::default();
     let mut read = |g: &Fixture, stars: Option<u64>| {
         let mut row = json!({"hero_name":"Pied Piper","hero_count":1,"game_session_size":1,
-            "level":2,"talent_count":1,"rerolls":stars,"skill_menu":0,"item_menu":1,"shop":0});
+            "level":2,"talent_count":stars.map(|_| 1),"rerolls":stars,"skill_menu":0,"item_menu":1,"shop":0});
         menus.observe(g, LOCAL, row.as_object_mut().unwrap());
         row
     };
@@ -506,6 +506,13 @@ fn paid_chest_reroll_hides_old_cards_even_if_the_debit_appears_only_once() {
         assert!(read(&g, balance).get("stock_probe").is_none());
     }
     g.q(0x22000, 0x25000);
+    g.q(MENU + 0x88, 1);
+    g.q(0x21238, 1);
+    for _ in 0..2 {
+        assert!(read(&g, Some(1)).get("stock_probe").is_none());
+    }
+    g.q(MENU + 0x88, 2);
+    g.q(0x21238, 2);
     assert!(read(&g, Some(1)).get("stock_probe").is_none());
     let replacement = read(&g, Some(1));
     assert_eq!(replacement["roll_index"], 2);

@@ -77,6 +77,8 @@ The current release candidate is 0.8.0-rc7.
 
 - **In-game** — Keep the Hungry Grass revival reminder when a teammate also falls. Clear stale reminders after a recording gap or party change.
 
+- **Desktop + In-game** — Keep stale and partial rewards hidden during a paid reroll, even when the Star balance or talent count briefly disappears.
+
 - **Desktop** — Restore the compact difficulty tooltip when a run has no recorded modifiers.
 - **Desktop** — Keep picker shortcuts readable, preview pending choices in their slots and open Builds on the first saved plan or the hero gallery.
 

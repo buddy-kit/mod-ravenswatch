@@ -307,6 +307,7 @@ impl RecordedRoll {
         }
         let pending =
             row.get("stock_probe_status").and_then(Value::as_str) == Some("awaiting_reroll");
+        self.waiting |= pending && !self.cards.is_empty();
         if !pending
             && let Some(cards) = crate::item_coach::verified_ids(row)
             && (!self.waiting || (cards.len() == self.cards.len() && cards != self.cards))
@@ -427,6 +428,25 @@ mod tests {
         assert_eq!(sample(2, "g|h", pair, 5)["stock_probe"], "g|h");
         assert!(sample(1, "g|h", pair, 5).get("stock_probe").is_none());
         assert_eq!(sample(1, "g|h", pair, 6)["stock_probe"], "g|h");
+    }
+
+    #[test]
+    fn recorded_pending_roll_survives_a_missing_balance() {
+        let mut roll = RecordedRoll::default();
+        let hand = json!({"selection_kind":"item_or_reward","selection_serial":4,
+            "selection_screen":"SelectionMenu","item_menu":1,"stock_sources":"owner_resource",
+            "stock_probe":"a"});
+        roll.observe(hand.clone().as_object_mut().unwrap());
+        let mut pending = hand.clone();
+        pending["stock_probe_status"] = json!("awaiting_reroll");
+        roll.observe(pending.as_object_mut().unwrap());
+        let mut stale = hand.clone();
+        roll.observe(stale.as_object_mut().unwrap());
+        assert!(stale.get("stock_probe").is_none());
+        let mut replacement = hand;
+        replacement["stock_probe"] = json!("b");
+        roll.observe(replacement.as_object_mut().unwrap());
+        assert_eq!(replacement["stock_probe"], "b");
     }
 
     #[test]
