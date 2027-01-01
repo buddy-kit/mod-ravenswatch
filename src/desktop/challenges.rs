@@ -35,7 +35,7 @@ static MODIFIERS: &[Modifier] = &[
     modifier("DashLowCooldown", "FastWalker", true, "Light Feet", "Dash recharges much faster."),
     modifier("DreamShardsAtStart", "LivingDream", true, "Living the Dream", "Start with 500 Dream Shards."),
     modifier("MoreExperience", "QuickLearner", true, "Quick Learner", "Earn 50% more XP."),
-    modifier("MoreStartingHp", "Beefy Heroes", true, "Solid Heroes", "Start with increased maximum health."),
+    modifier("MoreStartingHp", "Beefy Heroes", true, "Solid Heroes", "Double starting maximum health. Recorded HP already includes this bonus."),
     modifier("NoBossTimer", "Explorer", true, "Explorer", "The Master Nightmare has no wake-up timer."),
     modifier("OneLegendaryMOAtStart", "Legacy", true, "Legacy", "Choose a Legendary object at the start."),
     modifier("OneMoreAbilityCharge", "Hyperactive", true, "Hyperactive", "Gain a charge of Power, Special and Defense."),
@@ -74,6 +74,7 @@ pub fn add_icons(art: &mut HashMap<String, String>) {
 
 #[derive(Default, Clone)]
 pub struct Challenges {
+    pub complete: bool,
     pub difficulty: Option<&'static str>,
     pub modifiers: Vec<&'static Modifier>,
 }
@@ -87,6 +88,12 @@ impl Challenges {
             && n.fract() == 0.
         {
             self.difficulty = DIFFICULTIES.get(n as usize).copied();
+        }
+        if row.get("modifier_coverage").is_some_and(|v| v == "complete")
+            && row.get("run_modifiers").and_then(|v| v.as_str()).is_some()
+            && crate::modifiers::ids(row).all(|id| MODIFIERS.iter().any(|m| m.id == id))
+        {
+            self.complete = true;
         }
         for id in crate::modifiers::ids(row) {
             if !self.modifiers.iter().any(|m| m.id == id)
@@ -119,4 +126,22 @@ fn game_definitions_have_distinct_art_and_collector_ids() {
         );
         assert!(source.contains(&format!("\"{}\",", m.id)), "{}", m.id);
     }
+}
+
+#[test]
+fn starting_health_requires_direct_evidence_even_in_coop() {
+    let mut run = Challenges::default();
+    let mut observe = |sample: serde_json::Value| {
+        run.observe(sample.as_object().unwrap());
+        run.clone()
+    };
+    let old = observe(serde_json::json!({"hero_count":2,"max_hp":200}));
+    assert!(!old.complete && old.modifiers.is_empty());
+    let partial = observe(serde_json::json!({"modifier_coverage":"partial","run_modifiers":"MoreStartingHp"}));
+    assert!(!partial.complete);
+    assert_eq!(partial.modifiers[0].id, "MoreStartingHp");
+    observe(serde_json::json!({"modifier_coverage":"complete","run_modifiers":"MoreStartingHp"}));
+    let later = observe(serde_json::json!({}));
+    assert!(later.complete);
+    assert_eq!(later.modifiers.len(), 1);
 }

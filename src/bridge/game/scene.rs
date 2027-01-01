@@ -205,13 +205,7 @@ impl Scene {
         {
             row.insert("play_ms".into(), ((t * 1000.).round() as u64).into());
         }
-        let active = MODIFIERS
-            .iter()
-            .filter_map(|&(key, name, n)| (read(key) == Some(n)).then_some(name))
-            .collect::<Vec<_>>();
-        if !active.is_empty() {
-            row.insert("run_modifiers".into(), active.join("|").into());
-        }
+        let active = modifiers(row, read);
         if read(0x189512bc) == Some(1.)
             && !active.contains(&"NoBossTimer")
             && let Some(n) = read(0x18ab6b3b)
@@ -221,4 +215,43 @@ impl Scene {
         }
         true
     }
+}
+
+// A missing field is not evidence that a modifier is off.
+fn modifiers(row: &mut Row, read: impl Fn(u32) -> Option<f32>) -> Vec<&'static str> {
+    let mut active = Vec::new();
+    let mut known = 0;
+    for &(key, name, on) in MODIFIERS {
+        let off = if name == "HigherPrices" { 1. } else { 0. };
+        match read(key) {
+            Some(n) if n == on => active.push(name),
+            Some(n) if n == off => {}
+            _ => continue,
+        }
+        known += 1;
+    }
+    let complete = known == MODIFIERS.len();
+    row.insert("modifier_coverage".into(), if complete { "complete" } else { "partial" }.into());
+    if complete || !active.is_empty() {
+        row.insert("run_modifiers".into(), active.join("|").into());
+    }
+    active
+}
+
+#[test]
+fn partial_modifiers_never_claim_a_plain_run() {
+    let mut row = Row::new();
+    let off = |key| Some(if key == 0x187310ec { 1. } else { 0. });
+    modifiers(&mut row, |key| if key == 0xcd8ac2af { None } else { off(key) });
+    assert_eq!(row["modifier_coverage"], "partial");
+    assert!(!row.contains_key("run_modifiers"));
+    modifiers(&mut row, off);
+    assert_eq!(row["modifier_coverage"], "complete");
+    assert_eq!(row["run_modifiers"], "");
+    modifiers(&mut row, |key| match key {
+        0xcd8ac2af | 0x0c1d13d8 => Some(1.),
+        0x187310ec => Some(2.),
+        _ => off(key),
+    });
+    assert_eq!(row["run_modifiers"], "MoreStartingHp|OneFreeReroll|HigherPrices");
 }

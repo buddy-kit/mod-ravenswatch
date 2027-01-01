@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc2.
 
 ### Added
 
+- **Desktop + In-game** — Distinguish known modifiers, incomplete data and confirmed unmodified runs in Run History. Explain doubled starting health without scaling recorded HP again.
+
 - **Desktop** — Review builds with hero portraits, talent icons and magical object stacks.
 - **Desktop** — Create, edit, favorite and share plans in Builds. Extract goals from local, paired and downloaded runs or import a compatible Ravenswatch build from Social or Downloads.
 - **Desktop + In-game** — Set a local target for each hero to guide verified talent and magical object offers. Completed stacks stop receiving priority.
