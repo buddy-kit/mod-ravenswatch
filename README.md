@@ -137,7 +137,7 @@ Use the D-pad or left stick to browse. Press Right on a saved build to inspect t
 
 Confirm a talent slot or the diamond **+** to open its picker. Select an icon to preview it in the bottom row. Object descriptions include set bonuses and the copy thresholds with and without Lucky Hans. Confirm applies the choice. Back closes the picker without changing the draft.
 
-In the build editor, use **− / +** above a slot or the left and top face buttons (**X / Y** on Xbox, **Square / Triangle** on PlayStation, **R / F** on keyboard) to adjust rarity or quantity. Decreasing a stack of one opens a removal preview. Confirm removes it and Back keeps it. Changing the Ultimate in slot 5 clears its upgrade in slot 10.
+In the build editor, hover briefly or focus a slot to see its effects below the grid. Move to the shared **Lower / Raise** or **Less / More** controls, or use the left and top face buttons (**X / Y** on Xbox, **Square / Triangle** on PlayStation, **R / F** on keyboard) to adjust rarity or quantity. Decreasing a stack of one opens a removal preview. Confirm removes it and Back keeps it. Changing the Ultimate in slot 5 clears its upgrade in slot 10.
 
 The right-hand **Effects** panel groups estimated stat changes by ability. Select **Effects** to browse the panel, adjust temporary assumptions with Left and Right, and press Back to resume editing. A dash means unknown. Bonuses that need a trigger are separate from fixed totals or explained in tooltips. The Mortar crosses out planned Legendaries and replaces their effects with 50 DMG each. Removing it restores them. Dragon Hide counts only rated talents. For Holy Grail, enter the base heal observed at your chosen level to estimate healing with provider-side Mermaid Tears before rounding.
 

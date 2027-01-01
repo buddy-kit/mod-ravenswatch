@@ -401,7 +401,6 @@ pub(super) fn planned_set(ui: &mut Ui, id: &str, count: u64) {
 
 impl Entry {
     fn description(&self, ui: &mut Ui, hero_name: &str) {
-        ui.set_max_width(320.);
         ui.label(title(&self.name, 21.));
         ui.label(
             small(if self.count > 1 {
@@ -445,6 +444,7 @@ impl Entry {
         }
     }
     fn tooltip(&self, ui: &mut Ui, row: &Row) {
+        ui.set_max_width(320.);
         self.description(ui, hero(row));
         if let Some(id) = &self.id
             && let Some(n) = items::set_size(
@@ -548,7 +548,8 @@ mod tests {
             (5, "Active ·"),
         ] {
             let frame = ctx.run(Default::default(), |ctx| {
-                CentralPanel::default().show(ctx, |ui| planned_set(ui, "Reduce_All_DS_Price", copies));
+                CentralPanel::default()
+                    .show(ctx, |ui| planned_set(ui, "Reduce_All_DS_Price", copies));
             });
             assert!(
                 frame

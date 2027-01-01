@@ -181,6 +181,7 @@ impl App {
                                     || selected && ui.input(|s| s.pointer.hover_pos().is_none()))
                             {
                                 Tooltip::for_widget(&hit).show(|ui| {
+                                    ui.set_max_width(320.);
                                     if hero.is_empty()
                                         && mortar.is_some()
                                         && tile.tier == "Legendary"
