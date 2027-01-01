@@ -31,7 +31,7 @@ const fn modifier(
 
 // IDs and texture suffixes follow the game's GameModifierDefinition files.
 #[rustfmt::skip]
-static MODIFIERS: &[Modifier] = &[
+pub(super) static MODIFIERS: &[Modifier] = &[
     modifier("DashLowCooldown", "FastWalker", true, "Light Feet", "Dash recharges much faster."),
     modifier("DreamShardsAtStart", "LivingDream", true, "Living the Dream", "Start with 500 Dream Shards."),
     modifier("MoreExperience", "QuickLearner", true, "Quick Learner", "Earn 50% more XP."),
