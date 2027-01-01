@@ -47,7 +47,7 @@ jobs:
     needs: sdk
     name: Publish RC preview
     if: github.ref_type == 'tag' && contains(github.ref_name, '-rc')
-    uses: buddy-kit/buddy/.github/workflows/plugin-release.yml@1f5586e3fc1090dff3b3565d66b27f1ee81bbf13
+    uses: buddy-kit/buddy/.github/workflows/plugin-release.yml@bec1cb02aff7bf9cf4b4f43927972ac3c724b753
     with:
       buddy_ref: ${{ needs.sdk.outputs.ref }}
       plugin_id: ravenswatch
