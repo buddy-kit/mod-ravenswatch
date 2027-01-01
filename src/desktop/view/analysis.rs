@@ -380,7 +380,7 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, suggestion
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 4., BG);
         let project = projection(ui, rect, route, chapter, art);
-        let colors = [MINT, ICE, VIOLET, RED];
+        let colors = [MINT, ICE, VIOLET, RED, GOLD];
         for (track, color) in route.tracks.iter().zip(colors) {
             for line in track {
                 // Group adjacent segments by age to avoid a draw call per sample.

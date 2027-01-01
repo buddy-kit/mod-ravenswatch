@@ -4,12 +4,14 @@ use crate::bridge::poi::coordinates;
 
 pub type Point = [i64; 2];
 type Scope = [u64; 3];
+// Local history is index zero. Remote seat IDs can be sparse, including seat four.
+const TRACKS: usize = 5;
 
 pub struct Position {
     scope: Scope,
     play_ms: Option<u64>,
-    players: [Option<(u64, Point)>; 4],
-    standing: [Option<bool>; 4],
+    players: [Option<(u64, Point)>; TRACKS],
+    standing: [Option<bool>; TRACKS],
     doors: Option<u64>,
     deaths: Option<u64>,
     landmark: Option<(Point, &'static str, u64)>,
@@ -99,16 +101,21 @@ impl Position {
             num(row, "combat_run")?,
         ];
         let hp = |r: &Row| r.get("hp")?.as_f64().filter(|v| *v >= 0.).map(|v| v > 0.);
-        let mut standing = [None; 4];
+        let mut standing = [None; TRACKS];
         standing[0] = hp(row);
-        let mut players = [None; 4];
+        let mut players = [None; TRACKS];
         players[0] = Some((0, point(row.get("marker_hero_xyz")?)?));
         if let Some(party) = row.get("party_rows").and_then(Value::as_array) {
-            for (slot, peer) in party.iter().enumerate().skip(1).take(3) {
-                if peer["slot"] == slot
+            for peer in party.iter().skip(1).take(3) {
+                if let Some(slot @ 1..=4) = peer["slot"].as_u64()
+                    && party.iter().skip(1).filter(|p| p["slot"] == slot).count() == 1
+                    && peer.get("hero_binding_lost").is_none()
+                    && peer.get("transformed_hero").is_none()
+                    && peer.get("hero_unresolved").is_none()
                     && let Some(epoch) = peer["epoch"].as_u64()
                     && let Some(pos) = point(&peer["marker_hero_xyz"])
                 {
+                    let slot = slot as usize;
                     players[slot] = Some((epoch, pos));
                     if peer["observed_health"] == true {
                         standing[slot] = peer.as_object().and_then(hp);
@@ -174,11 +181,11 @@ pub struct Stop {
 
 #[derive(Default)]
 pub struct Route {
-    pub tracks: [Vec<Vec<Step>>; 4],
+    pub tracks: [Vec<Vec<Step>>; TRACKS],
     pub downs: Vec<(usize, Step)>,
     pub sightings: BTreeMap<Point, Sighting>,
     pub landmarks: BTreeMap<Point, &'static str>,
-    pub latest: [Option<Point>; 4],
+    pub latest: [Option<Point>; TRACKS],
     need: Option<&'static str>,
 }
 
@@ -195,7 +202,7 @@ impl Route {
         for frame in frames {
             route.need = None;
             if frame.gap {
-                route.latest = [None; 4];
+                route.latest = [None; TRACKS];
                 previous = None;
                 for s in route.sightings.values_mut() {
                     s.stale = true;
@@ -566,7 +573,7 @@ mod tests {
             at.standing[0] = Some(true);
             at.play_ms = Some(400);
         }
-        assert_eq!(segments(&frames), [1, 2, 0, 0]);
+        assert_eq!(segments(&frames), [1, 2, 0, 0, 0]);
         for time in [None, Some(399), Some(2901)] {
             Arc::get_mut(frames[1].route.as_mut().unwrap())
                 .unwrap()
@@ -727,6 +734,22 @@ mod tests {
             }]]
         );
     }
+    #[test]
+    fn map_follows_unique_seats_through_reordering() {
+        let sample = |ms, seats: [u64; 2]| {
+            let peer = |slot| json!({"slot":slot,"epoch":1,"marker_hero_xyz":[slot,0,ms]});
+            let row = json!({"chapter":0,"combat_run":1,"marker_generation":1,
+                "marker_hero_xyz":[0,0,0],"party_rows":[{},peer(seats[0]),peer(seats[1])]});
+            snapshot(row.as_object().unwrap().clone(), ms, &mut Default::default())
+        };
+        let frames = [sample(0,[4,2]),sample(1,[2,4]),sample(2,[4,4])];
+        let r = Route::through(&frames[..2], Some(0));
+        assert_eq!(r.distance(4), 1.);
+        assert_eq!(r.distance(2), 1.);
+        assert!(r.tracks[1].is_empty());
+        assert!(Route::through(&frames,Some(0)).latest[4].is_none());
+    }
+
     #[test]
     fn pin_only_observed_downs_and_split_after_revival() {
         let mut frames = [frame(0, 0), frame(1000, 1), frame(2000, 1), frame(3000, 3)];
