@@ -90,16 +90,41 @@ impl Stats {
 }
 
 const GROUPS: [&str; 9] = [
+    "Hero",
     "Attack",
     "Power",
     "Special",
     "Defense",
     "Dash",
     "Ultimate",
-    "Hero",
     "Economy",
     "Conditional",
 ];
+
+// Standard starts and replay scaling are documented under Builds in the README.
+fn level_ten_hp(plan: &Plan, stats: &Stats, total_vitality: Option<u16>) -> Option<u32> {
+    let base = match plan.goals.hero.as_str() {
+        "Pied Piper" | "Geppetto" => 80.,
+        "Juliet" | "The Snow Queen" | "Merlin" | "Melusine" => 90.,
+        "Scarlet" | "Aladdin" | "Carmilla" => 100.,
+        "Sun Wukong" => 110.,
+        "Beowulf" | "Kintaro" => 120.,
+        _ => return None,
+    };
+    let vitality = total_vitality.map(f64::from).unwrap_or_else(|| {
+        stats
+            .0
+            .get("Hero")
+            .and_then(|rows| rows.iter().find(|r| r.0 == "Vitality"))
+            .map_or(0., |r| r.1)
+    });
+    let rate = if copies(&plan.goals.items, MIRROR) > 0 {
+        0.005
+    } else {
+        0.01
+    };
+    Some((base * 1.1_f64.powi(9) * (1. + rate * vitality)).round() as u32)
+}
 
 impl Scenario {
     fn stats(&self, p: &Plan) -> Stats {
@@ -394,7 +419,9 @@ impl App {
 
     fn effect_rows(&mut self, ui: &mut Ui, input: &Input, s: &mut Scenario, p: &Plan) {
         let goals = &p.goals.items;
-        let stats = s.stats(p);
+        let mut stats = s.stats(p);
+        let hp = level_ten_hp(p, &stats, s.vitality);
+        stats.0.entry("Hero").or_default();
         let mut fields = Vec::new();
         if goals.iter().any(|o| matches!(o.id.as_str(), MIRROR | OGRE)) {
             fields.push(("Total Vitality", &mut s.vitality));
@@ -408,8 +435,8 @@ impl App {
         if copies(goals, GRAIL) > 0 && copies(goals, MORTAR) == 0 {
             fields.push(("Grail base at your level", &mut s.grail_base));
         }
-        let lucky = fields.len();
-        let count = lucky + 1 + stats.0.len();
+        let lucky = fields.len() + 1;
+        let count = lucky + stats.0.len();
         if let Some(i) = &mut s.focus {
             *i = (*i as i32 + input.row).rem_euclid(count as i32) as usize;
         }
@@ -420,7 +447,77 @@ impl App {
                 r.scroll_to_me(None);
             }
         };
+        let mut draw_card = |ui: &mut Ui, group: &'static str, index: usize| {
+            let entries = &stats.0[group];
+            ui.add_space(5.);
+            let active = focus == Some(index);
+            let card = Frame::new()
+                .fill(PANEL)
+                .stroke(Stroke::new(1_f32, if active { GOLD } else { EDGE }))
+                .corner_radius(6)
+                .inner_margin(10);
+            let r = card.show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let icon = match group {
+                        "Attack" | "Power" | "Special" | "Defense" | "Dash" => format!("@{group}"),
+                        "Ultimate" => editor::positions(p)[4].clone(),
+                        "Hero" => "@Portrait".into(),
+                        _ => String::new(),
+                    };
+                    if !icon.is_empty() {
+                        let key = self.texture(ui, &p.goals.hero, &icon);
+                        if let Some(t) = self.textures.get(&key) {
+                            ui.image((t.id(), Vec2::splat(30.)));
+                        }
+                    }
+                    ui.label(title(group, 21.).color(GOLD));
+                });
+                if group == "Hero" {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Max HP · Level 10").size(16.).color(PAPER));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(
+                                RichText::new(
+                                    hp.map_or_else(|| "Unknown".into(), |v| format!("≈ {v}")),
+                                )
+                                .size(17.)
+                                .color(PAPER),
+                            );
+                        });
+                    });
+                    ui.label(small(
+                        "+10% max HP per level after 10 · observed in replays",
+                    ));
+                    if p.goals.hero == "Carmilla" {
+                        ui.label(small("Based on historical starting HP"));
+                    }
+                }
+                for &(label, value, unit) in entries {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(label).size(16.).color(PAPER));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let good = if matches!(label, "Prices" | "Cooldown") {
+                                value < 0.
+                            } else {
+                                value > 0.
+                            };
+                            let rounded = (value * 100.).round() / 100.;
+                            ui.label(
+                                RichText::new(format!("{rounded:+}{unit}"))
+                                    .size(17.)
+                                    .color(if good { MINT } else { RED }),
+                            );
+                        });
+                    });
+                }
+            });
+            reveal(r.response, index);
+        };
+        draw_card(ui, GROUPS[0], 0);
+        ui.add_space(5.);
         for (i, (label, value)) in fields.into_iter().enumerate() {
+            let i = i + 1;
             let active = focus == Some(i);
             let r = ui.horizontal_wrapped(|ui| {
                 ui.colored_label(if active { GOLD } else { PAPER }, label);
@@ -463,59 +560,12 @@ impl App {
                 "Up / Down browse · Left / Right adjust · Select resets or toggles",
             ));
         }
-        if stats.0.is_empty() {
-            ui.label("No fixed bonuses to show yet. Inspect a slot for its full effect.");
-        }
         let mut index = lucky + 1;
-        for group in GROUPS {
-            let Some(entries) = stats.0.get(group) else {
-                continue;
-            };
-            ui.add_space(5.);
-            let active = focus == Some(index);
-            let card = Frame::new()
-                .fill(PANEL)
-                .stroke(Stroke::new(1_f32, if active { GOLD } else { EDGE }))
-                .corner_radius(6)
-                .inner_margin(10);
-            let r = card.show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let icon = match group {
-                        "Attack" | "Power" | "Special" | "Defense" | "Dash" => format!("@{group}"),
-                        "Ultimate" => editor::positions(p)[4].clone(),
-                        "Hero" => "@Portrait".into(),
-                        _ => String::new(),
-                    };
-                    if !icon.is_empty() {
-                        let key = self.texture(ui, &p.goals.hero, &icon);
-                        if let Some(t) = self.textures.get(&key) {
-                            ui.image((t.id(), Vec2::splat(30.)));
-                        }
-                    }
-                    ui.label(title(group, 21.).color(GOLD));
-                });
-                for &(label, value, unit) in entries {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(label).size(16.).color(PAPER));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let good = if matches!(label, "Prices" | "Cooldown") {
-                                value < 0.
-                            } else {
-                                value > 0.
-                            };
-                            let rounded = (value * 100.).round() / 100.;
-                            ui.label(
-                                RichText::new(format!("{rounded:+}{unit}"))
-                                    .size(17.)
-                                    .color(if good { MINT } else { RED }),
-                            );
-                        });
-                    });
-                }
-            });
-            reveal(r.response, index);
-            index += 1;
+        for group in GROUPS.into_iter().skip(1) {
+            if stats.0.contains_key(group) {
+                draw_card(ui, group, index);
+                index += 1;
+            }
         }
         if s.grail_base.is_some() && copies(goals, GRAIL) > 0 && copies(goals, MORTAR) == 0 {
             ui.label(small(
@@ -560,6 +610,25 @@ mod tests {
             })
             .collect();
         p
+    }
+    #[test]
+    fn hp_compounds_nine_times_and_uses_total_vitality_once() {
+        let mut p = Plan::default();
+        let s = Scenario::default();
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), None), None);
+        p.goals.hero = "Beowulf".into();
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), None), Some(283));
+        p.goals.items.push(Goal {
+            id: TEARS.into(),
+            count: 5,
+        });
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), None), Some(368));
+        p.goals.items.push(Goal {
+            id: MIRROR.into(),
+            count: 1,
+        });
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), None), Some(325));
+        assert_eq!(level_ten_hp(&p, &s.stats(&p), Some(40)), Some(340));
     }
     fn value(s: &Scenario, p: &Plan, group: &str, label: &str) -> Option<f64> {
         s.stats(p)

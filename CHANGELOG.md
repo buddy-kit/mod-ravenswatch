@@ -6,6 +6,7 @@ The current release candidate is 0.8.0-rc6.
 
 ### Added
 
+- **Desktop** — Show the Hero card first in Effects with estimated level 10 maximum HP, Vitality adjustments and observed growth beyond level 10.
 - **Desktop** — Review and apply a hero’s build across paired gaming devices from any viewer, with per-device confirmations and manual retry for failed updates.
 - **Desktop** — Identify active builds with a green Target badge for the selected device. Controller focus stays gold.
 
