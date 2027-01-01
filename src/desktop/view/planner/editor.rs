@@ -40,6 +40,68 @@ pub(super) fn positions(p: &Plan) -> [String; 10] {
     slots
 }
 
+fn adjust_controls(
+    ui: &mut Ui,
+    object: bool,
+    tier: &str,
+    count: u64,
+    adjustable: bool,
+    [_, _, lower, higher]: [&str; 4],
+) -> i32 {
+    let mut delta = 0;
+    ui.vertical_centered(|ui| {
+        if !adjustable {
+            ui.label(small(if object {
+                "Unique object"
+            } else {
+                "Fixed Ultimate"
+            }));
+            return;
+        }
+        ui.label(
+            title(
+                if object {
+                    format!("Quantity ×{count}")
+                } else {
+                    format!("Rarity · {}", if tier.is_empty() { "Common" } else { tier })
+                },
+                19.,
+            )
+            .color(GOLD),
+        );
+        ui.horizontal(|ui| {
+            for (caption, change, blocked) in [
+                (
+                    if object { "Less" } else { "Lower" },
+                    -1,
+                    !object && (tier == "Common" || tier.is_empty()),
+                ),
+                (
+                    if object { "More" } else { "Raise" },
+                    1,
+                    if object {
+                        count >= 99
+                    } else {
+                        tier == "Legendary"
+                    },
+                ),
+            ] {
+                if ui
+                    .add_enabled_ui(!blocked, |ui| {
+                        ui.add_sized([78., 40.], choice(caption, false))
+                    })
+                    .inner
+                    .clicked()
+                {
+                    delta = change;
+                }
+            }
+        });
+        ui.label(small(format!("{lower} −     {higher} +")).color(PAPER));
+    });
+    delta
+}
+
 fn adjust_slot(p: &mut Plan, slot: usize, delta: i32) {
     if slot < 10 {
         let id = &positions(p)[slot];
@@ -305,8 +367,11 @@ impl App {
             });
         });
         let reveal = std::mem::take(&mut m.reveal) || input.row != 0 || input.step != 0;
-        let mut detail = String::new();
-        let [_, _, lower, higher] = self.controls.device.labels();
+        let mut hover = None;
+        let mut detail = None;
+        let height = ui.available_height();
+        let info_height = (height * 0.34).clamp(140., 210.).min(height * 0.48);
+        let grid_height = (height - info_height - 24.).max(60.);
         let mut delta = i32::from(input.star) - i32::from(input.action);
         let mut remove = false;
         ui.add_space(12.);
@@ -314,6 +379,8 @@ impl App {
             ((ui.available_width() - 9. * ui.spacing().item_spacing.x) / 10.).clamp(24., 104.);
         ScrollArea::vertical()
             .id_salt("build slots")
+            .max_height(grid_height)
+            .auto_shrink([false, false])
             .show(ui, |ui| {
                 gallery::heading(ui, "Talents", format!("{} / 10", g.talents.len()));
                 for row in &rows[1..] {
@@ -364,42 +431,9 @@ impl App {
                                 && (i < OBJECT || !items::unique_object(id));
                             let hit = ui
                                 .allocate_ui_with_layout(
-                                    vec2(side, side + 60.),
+                                    vec2(side, side + 24.),
                                     Layout::top_down(Align::Center),
                                     |ui| {
-                                        if adjustable {
-                                            let w = ((side - 4.) / 2.).min(42.);
-                                            ui.horizontal(|ui| {
-                                                ui.spacing_mut().item_spacing.x = 4.;
-                                                ui.add_space(((side - 2. * w - 4.) / 2.).max(0.));
-                                                for (symbol, change) in [("−", -1), ("+", 1)] {
-                                                    let blocked = if i < OBJECT {
-                                                        if change < 0 {
-                                                            tier == "Common" || tier.is_empty()
-                                                        } else {
-                                                            tier == "Legendary"
-                                                        }
-                                                    } else {
-                                                        change > 0 && count >= 99
-                                                    };
-                                                    if ui
-                                                        .add_enabled_ui(!blocked, |ui| {
-                                                            ui.add_sized(
-                                                                [w, 32.],
-                                                                choice(symbol, false),
-                                                            )
-                                                        })
-                                                        .inner
-                                                        .clicked()
-                                                    {
-                                                        m.cursor = i;
-                                                        delta = change;
-                                                    }
-                                                }
-                                            });
-                                        } else {
-                                            ui.add_space(32. + ui.spacing().item_spacing.y);
-                                        }
                                         let hit = self.plan_icon(
                                             ui,
                                             hero,
@@ -452,34 +486,69 @@ impl App {
                             if m.cursor == i && reveal {
                                 hit.scroll_to_me(None);
                             }
-                            if !id.is_empty()
-                                && ui.is_rect_visible(hit.rect)
-                                && (hit.hovered()
-                                    || focused
-                                        && m.cursor == i
-                                        && ui.input(|s| s.pointer.hover_pos().is_none()))
-                            {
-                                Tooltip::for_widget(&hit).show(|ui| {
-                                    if destroyed {
-                                        ui.colored_label(RED, "Destroyed by the Mortar · inactive");
-                                    }
-                                    super::super::build::planned_tooltip(ui, hero, id, tier, count);
-                                    if adjustable {
-                                        ui.separator();
-                                        ui.label(
-                                            small(format!("{lower} −     {higher} +")).color(PAPER),
-                                        );
-                                    }
-                                });
+                            if hit.hovered() && !id.is_empty() {
+                                hover = Some(i);
                             }
-                            if hit.hovered() || m.cursor == i && detail.is_empty() {
-                                detail = label;
+                            if m.cursor == i {
+                                detail =
+                                    Some((hero, id, tier, count, label, destroyed, adjustable));
                             }
                         }
                     });
                 }
-                ui.label(detail);
             });
+        // Ignore slots crossed on the way to the shared controls.
+        let (now, moved) = ui.input(|s| (s.time, s.pointer.delta() != Vec2::ZERO));
+        if reveal || select || !focused || delta != 0 || hover.is_none() {
+            m.slot_hover = None;
+        } else if let Some(i) = hover {
+            if moved && m.slot_hover.map(|h| h.0) != Some(i) {
+                m.slot_hover = Some((i, now));
+            }
+            if let Some((candidate, start)) = m.slot_hover
+                && candidate == i
+                && m.cursor != i
+            {
+                if now - start >= 0.12 {
+                    m.cursor = i;
+                    ui.ctx().request_repaint();
+                } else {
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(40));
+                }
+            }
+        }
+        ui.separator();
+        if let Some((hero, id, tier, count, label, destroyed, adjustable)) = detail {
+            if id.is_empty() {
+                ui.label(label);
+            } else {
+                let [mut info, mut controls] = gallery::panes(ui, ui.available_width() - 188.);
+                ScrollArea::vertical()
+                    .id_salt(("slot info", id))
+                    .show(&mut info, |ui| {
+                        super::super::build::planned_tooltip(ui, hero, id, tier, count);
+                    });
+                if destroyed {
+                    controls.colored_label(RED, "Destroyed by the Mortar · inactive");
+                }
+                let adjustment = adjust_controls(
+                    &mut controls,
+                    hero.is_empty(),
+                    tier,
+                    count,
+                    adjustable,
+                    self.controls.device.labels(),
+                );
+                if adjustment != 0 {
+                    delta = adjustment;
+                }
+            }
+        } else {
+            ui.label(small(
+                "Highlight a talent or magical object to see its effects.",
+            ));
+        }
         if select || delta != 0 {
             m.scenario.focus = None;
         }
@@ -1072,24 +1141,13 @@ fn pointer_selects_a_pending_talent_before_confirming() {
     assert!(app.planner.draft.goals.talents.is_empty());
     let talent = app.planner.picker.options[1].clone();
     choose(&mut app, "Confirm");
-    choose(&mut app, "+");
+    choose(&mut app, "Raise");
     assert_eq!(app.planner.page, Page::Edit);
     assert_eq!(app.planner.draft.tiers[&talent], "Rare");
-    choose(&mut app, "+");
+    choose(&mut app, "Raise");
     assert_eq!(app.planner.draft.tiers[&talent], "Epic");
-    // Open the add diamond using controller focus to avoid the inline plus.
-    app.planner.cursor = OBJECT;
-    let _ = ctx.run(Default::default(), |ctx| {
-        CentralPanel::default().show(ctx, |ui| {
-            app.plans_ui(
-                ui,
-                &Input {
-                    accept: true,
-                    ..Default::default()
-                },
-            );
-        });
-    });
+    choose(&mut app, "+");
+    assert_eq!(app.planner.page, Page::Picker);
     let id = &app.planner.picker.options[0];
     let bonus = items::collection_bonus(id).unwrap();
     let output = render(&mut app, vec![]);
@@ -1102,6 +1160,37 @@ fn pointer_selects_a_pending_talent_before_confirming() {
         && s.clip_rect.contains(t.pos + t.galley.size() * 0.5)))
     );
     choose(&mut app, "Cancel");
+    let mut origin = None;
+    for (slot, tier) in ["Common", "Cursed", "Legendary"].into_iter().enumerate() {
+        let picker = Picker::open(&app.planner.draft, 10 + slot);
+        let index = picker
+            .options
+            .iter()
+            .position(|id| rarity(id) == tier)
+            .unwrap();
+        picker.apply(&mut app.planner.draft, index);
+        app.planner.cursor = OBJECT + slot;
+        let name = items::name(&app.planner.draft.goals.items[slot].id).to_string();
+        let frame = render(&mut app, vec![]);
+        let mut more = false;
+        let mut pos = None;
+        for shape in frame.shapes {
+            if let Shape::Text(t) = shape.shape {
+                more |= t.galley.text() == "More";
+                if t.galley.text() == name {
+                    pos = Some(t.pos);
+                }
+            }
+        }
+        assert_eq!(more, slot == 0);
+        assert_eq!(*origin.get_or_insert(pos.unwrap()), pos.unwrap());
+        if slot == 0 {
+            choose(&mut app, "More");
+            assert_eq!(app.planner.draft.goals.items[0].count, 2);
+            choose(&mut app, "Less");
+            assert_eq!(app.planner.draft.goals.items[0].count, 1);
+        }
+    }
     choose(&mut app, "Cancel");
     assert!(app.planner.saved.is_empty());
 }

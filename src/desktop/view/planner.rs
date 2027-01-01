@@ -41,6 +41,7 @@ pub(in crate::desktop) struct Planner {
     targets: destination::TargetList,
     page: Page,
     picker: editor::Picker,
+    slot_hover: Option<(usize, f64)>,
     inspect: Option<usize>,
     scenario: effects::Scenario,
     parents: Vec<(Page, usize)>,
@@ -147,6 +148,7 @@ impl Planner {
         }
     }
     fn go(&mut self, page: Page) {
+        self.slot_hover = None;
         self.inspect = None;
         if page == Page::Library {
             self.parents.clear();

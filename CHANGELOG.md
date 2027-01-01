@@ -59,6 +59,7 @@ The current release candidate is 0.8.0-rc6.
 
 ### Changed
 
+- **Desktop** — Keep build editor descriptions below the grid and use one set of rarity and quantity controls for the highlighted slot. Controller and keyboard shortcuts remain available.
 - **Desktop** — Match Run History magical objects to the rarity-colored diamonds in Builds. Keep square talent frames and compact stack counts.
 - **Desktop** — Open Builds one tab after Run History. Saved Games follows Builds in the header and keyboard and controller navigation.
 
