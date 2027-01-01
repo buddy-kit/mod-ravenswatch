@@ -75,8 +75,16 @@ impl Milestones {
         {
             self.active = None;
         }
-        if self.grass.revived(row, now) && allowed {
-            self.active = Some((now, crate::grass::ID.into()));
+        match self.grass.observe(row, now) {
+            Some(true) if allowed => self.active = Some((now, crate::grass::ID.into())),
+            None if self
+                .active
+                .as_ref()
+                .is_some_and(|(_, id)| id == crate::grass::ID) =>
+            {
+                self.active = None;
+            }
+            _ => {}
         }
         for id in stacks.keys() {
             if !self.seen.contains(id)
@@ -91,8 +99,7 @@ impl Milestones {
         }
         let (_, id) = self.active.as_ref()?;
         if id == crate::grass::ID {
-            return crate::grass::Sample::read(row)
-                .map(|_| "Hungry Grass reset · collect healing orbs".into());
+            return Some("Hungry Grass reset · collect healing orbs".into());
         }
         items::complete(row, id).then(|| format!("Collection complete · {}", items::name(id)))
     }
@@ -197,4 +204,31 @@ fn grass_waits_for_local_revival_and_stays_quiet_on_uncertain_evidence() {
         assert!(m.observe(&up, true, quiet, later).is_none());
         assert!(m.observe(&up, true, true, later).is_none());
     }
+}
+
+#[test]
+fn grass_follows_local_down_through_an_ally_down_but_never_across_gaps() {
+    let now = Instant::now();
+    let mut m = Milestones::default();
+    let mut observe = |hp, doors, epoch, delay| {
+        let row = serde_json::json!({"combat_run":1,"chapter":0,"hero_name":"Beowulf",
+            "hp":hp,"hero_count":2,"game_session_size":2,"bridge_provider":"native",
+            "game_build":"verified","local_confirmed":true,"deathdoor_hero_count":doors,
+            "party_epoch":epoch,"is_in_boss_fighting":0,"inventory_status":"reconciled",
+            "item_stacks":{"Temp_Dmg_Per_Health_Globe":1}});
+        m.observe(
+            row.as_object().unwrap(),
+            true,
+            true,
+            now + Duration::from_secs(delay),
+        )
+        .is_some()
+    };
+    assert!(!observe(80, 0, 1, 0));
+    assert!(!observe(0, 1, 1, 0));
+    assert!(!observe(0, 2, 1, 0));
+    assert!(observe(40, 1, 1, 0));
+    assert!(!observe(40, 1, 1, 2));
+    assert!(!observe(0, 2, 1, 2));
+    assert!(!observe(40, 1, 2, 2));
 }
