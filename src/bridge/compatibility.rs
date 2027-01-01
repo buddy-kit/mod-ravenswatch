@@ -1,4 +1,5 @@
 //! Verify the native layout independently of presentation resources.
+use sha2::{Digest, Sha256};
 use std::{fs, io, path::Path};
 
 const GAME_BUILD: &str = "e04db5c457dd301016e2f22d18bd780b368ae9e3a34653fa363457b42dd17a68";
@@ -12,13 +13,19 @@ const SIZE: usize = 22_531_144;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Support {
     Full,
-    Limited,
+    Limited(sha2::digest::Output<Sha256>),
     Unknown,
 }
 
 impl Support {
     pub(super) fn attach(self, row: &mut crate::coach::Row) {
-        if self == Self::Limited {
+        let hash = match self {
+            Self::Unknown => return,
+            Self::Full => GAME_BUILD.to_owned(),
+            Self::Limited(hash) => format!("{hash:x}"),
+        };
+        row.insert("game_build_sha256".into(), hash.into());
+        if matches!(self, Self::Limited(_)) {
             row.insert("coverage".into(), "layout_only".into());
             row.insert("backup_enabled".into(), false.into());
         }
@@ -26,7 +33,6 @@ impl Support {
 }
 
 fn digest(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(bytes))
 }
 
@@ -52,10 +58,11 @@ fn inspect(path: &Path, full: &str, compatible: &str) -> io::Result<Support> {
     if exe.read(&mut [0])? != 0 {
         return Err(io::Error::other("Executable changed during verification"));
     }
-    Ok(if digest(&bytes) == full {
+    let hash = Sha256::digest(&bytes);
+    Ok(if format!("{hash:x}") == full {
         Support::Full
     } else if layout(&mut bytes) == compatible {
-        Support::Limited
+        Support::Limited(hash)
     } else {
         Support::Unknown
     })
@@ -65,7 +72,7 @@ fn check(path: &Path, config: Option<&Path>, full: &str, compatible: &str) -> io
     let result = inspect(path, full, compatible);
     let status = match &result {
         Ok(Support::Full) => None,
-        Ok(Support::Limited) => Some("layout_only"),
+        Ok(Support::Limited(_)) => Some("layout_only"),
         Ok(Support::Unknown) => Some("unsupported"),
         Err(_) => Some("unreadable"),
     };
@@ -126,13 +133,21 @@ fn game_updates_pause_only_unverified_features_and_recover() {
     let probe = || check(&exe, Some(dir), &full, &compatible).unwrap();
     fixture[22_000_000] = 2;
     fs::write(&exe, &fixture).unwrap();
-    assert_eq!(probe(), Support::Limited);
+    let limited = probe();
+    assert!(matches!(limited, Support::Limited(_)));
     assert_eq!(fs::read(&marker).unwrap(), b"layout_only");
     let mut row = serde_json::json!({"hp":72,"backup_enabled":true,"tile_probe_status":"invalid"})
         .as_object()
         .unwrap()
         .clone();
-    Support::Limited.attach(&mut row);
+    limited.attach(&mut row);
+    assert_eq!(row["game_build_sha256"], digest(&fixture));
+    fixture[336] = 3;
+    fs::write(&exe, &fixture).unwrap();
+    let another = probe();
+    assert!(matches!(another, Support::Limited(_)));
+    assert_ne!(another, limited);
+    fixture[336] = 1;
     assert_eq!(row["hp"], 72);
     assert_eq!(row["backup_enabled"], false);
     assert!(matches!(
