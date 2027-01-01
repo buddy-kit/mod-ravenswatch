@@ -329,7 +329,7 @@ impl Build<'_> {
             "Reduce_Defensive_CD" | "Defensive_Gain_Charge" | "Defense_Heal" if moon => {
                 (91, "Defense gear adds Moonstone DMG")
             }
-            "Reduce_Defensive_CD" | "Defensive_Gain_Charge" if self.defense_count >= 2 => {
+            "Reduce_Defensive_CD" | "Defensive_Gain_Charge" if !self.empty_palm && self.defense_count >= 2 => {
                 (88, "Trigger your Defense talents more often")
             }
             "Defense_To_Damage" if has("Reduce_Defensive_CD") || has("Defensive_Gain_Charge") => {
@@ -549,6 +549,30 @@ mod tests {
         let mut picks = rank(row.as_object().unwrap(), &ids).unwrap();
         assert!(winner(&picks).is_some(), "{picks:?}");
         picks.remove(0)
+    }
+
+    #[test]
+    fn empty_palm_discounts_recovery_but_keeps_real_synergies() {
+        let mut row = json!({"hero_name":"Sun Wukong","held_talents":"DefensePerfect|DefenseRetaliate",
+            "item_stacks":{}, "hp":90,"max_hp":100});
+        let score = |r: &Value, id| super::Build::from(r.as_object().unwrap()).score(id).unwrap();
+        let charge = "Defensive_Gain_Charge";
+        let cooldown = "Reduce_Defensive_CD";
+        let spare = score(&row, charge);
+        row["active_items"] = json!("Primary_Gain_Charge");
+        assert_eq!(score(&row, charge).score, spare.score);
+        row["run_modifiers"] = json!("OneMoreAbilityCharge");
+        assert!(score(&row, charge).score < spare.score);
+        row["run_modifiers"] = json!("");
+        row["active_items"] = json!("");
+        assert!(spare.score > score(&row, cooldown).score);
+        assert!(spare.score < score(&row, "Primary_Gain_Charge").score);
+        row["item_stacks"][charge] = json!(1);
+        assert!(score(&row, charge).score < spare.score);
+        row["item_stacks"] = json!({"Defense_To_Damage":1});
+        assert!(score(&row, cooldown).reason.contains("Moonstone"));
+        row["item_stacks"] = json!({"Reduce_Defensive_CD":2});
+        assert!(score(&row, cooldown).reason.contains("armor"));
     }
 
     #[test]

@@ -239,6 +239,7 @@ pub(crate) fn complete(row: &Row, id: &str) -> bool {
 struct Build<'a> {
     rules: crate::modifiers::Modifiers,
     skills: Vec<&'static str>,
+    empty_palm: bool,
     defense_count: usize,
     row: &'a Row,
     stacks: Option<&'a Row>,
@@ -370,6 +371,7 @@ impl<'a> Build<'a> {
                 && talents == Some(affinity.names.len() as u64)
                 && !affinity.names.is_empty(),
             skills: affinity.names,
+            empty_palm: hero.is_some_and(|h| h.name == "Sun Wukong"),
             defense_count: affinity.defense_count,
             lucky,
             wind: Melody::GooseGirl.completed(row),
@@ -707,6 +709,17 @@ impl<'a> Build<'a> {
                 if self.dash { 74 } else { 48 },
                 "Deal damage while dashing through enemies",
             ),
+            // Empty Palm resets on a block. Only missed blocks need recovery.
+            "Defensive_Gain_Charge" if self.empty_palm => {
+                if self.has(id) || self.rules.hyperactive {
+                    (34, "Already have a spare parry")
+                } else {
+                    (survival(52, 72), "Retry a missed parry immediately")
+                }
+            }
+            "Reduce_Defensive_CD" if self.empty_palm => {
+                (survival(39, 51), "Only missed parries need a cooldown")
+            }
             "Defensive_Gain_Charge" => (survival(65, 94), "Store an extra Defense charge"),
             "Reduce_Defensive_CD" => (survival(61, 93), "Use Defense more often"),
             "Increase_Shield" => (survival(56, 99), "Gain a shield when hit"),
@@ -840,7 +853,7 @@ impl<'a> Build<'a> {
                 "Damage_Attack" => "Attack",
                 "Damage_Power" | "Reduce_Primary_CD" | "Primary_Gain_Charge" => "Power",
                 "Damage_Special" | "Reduce_Secondary_CD" | "Secondary_Gain_Charge" => "Special",
-                "Reduce_Defensive_CD" | "Defensive_Gain_Charge" => "Defense",
+                "Reduce_Defensive_CD" | "Defensive_Gain_Charge" if !self.empty_palm => "Defense",
                 "Reduce_Dash_CD" | "Dash_Gain_Charge" => "Dash",
                 "Reduce_CD_And_Buff_Ultimate" => "Ultimate",
                 _ => "",

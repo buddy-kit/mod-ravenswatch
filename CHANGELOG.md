@@ -25,6 +25,8 @@ The current release candidate is 0.8.0-rc2.
 
 ### Fixed
 
+- **In-game** — Favor a spare parry over Defense cooldown reduction for Sun Wukong. Successful blocks reset Empty Palm, while Moonstone and collection bonuses still count.
+
 - **CLI** — Match Run History when identifying legacy Avalon victories and saved checkpoints in regression reports.
 - **Desktop** — Keep recorded talent rarities when extracting builds from local, paired and downloaded runs.
 
