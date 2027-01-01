@@ -69,6 +69,11 @@ fn hero_name(s: &str) -> String {
 // Only review fields used by the existing renderer leave the local machine;
 // no account/player labels, source IDs, locations or user-authored bookmarks.
 fn row_field(k: &str, v: &Value) -> bool {
+    match k {
+        "coverage" => return v == "layout_only",
+        "modifier_coverage" => return matches!(v.as_str(), Some("complete" | "partial")),
+        _ => {}
+    }
     matches!(k,
         "chapter" | "selection_serial" | "shop_revision" | "review_transaction" |
         "review_upgrade" | "game_session_size" | "reported_players" | "local_confirmed" |
@@ -90,6 +95,24 @@ fn row_field(k: &str, v: &Value) -> bool {
         "enemy_kills")
         || (v.is_number() && ["dealt_", "enemy_damage_"]
             .iter().any(|prefix| k.starts_with(prefix)))
+}
+
+// Only forward known game IDs. A future modifier must not turn into a
+// confirmed unmodified run on a viewer with an older catalog.
+fn clean_modifiers(row: &mut crate::coach::Row) {
+    let Some(value) = row.get("run_modifiers") else {
+        if row.get("modifier_coverage").is_some_and(|v| v == "complete") {
+            row.insert("modifier_coverage".into(), "partial".into());
+        }
+        return;
+    };
+    let known = |id: &str| crate::desktop::challenges::MODIFIERS.iter().any(|m| m.id == id);
+    if value.as_str().is_some_and(|s| s.is_empty() || s.split('|').all(known)) {
+        return;
+    }
+    let ids = crate::modifiers::ids(row).filter(|id| known(id)).collect::<Vec<_>>().join("|");
+    row.insert("run_modifiers".into(), ids.into());
+    row.insert("modifier_coverage".into(), "partial".into());
 }
 
 fn clean_review(mut run: Run) -> Result<Run> {
@@ -119,6 +142,7 @@ fn clean_review(mut run: Run) -> Result<Run> {
                 }
                 row.insert("review_inventory_unknown".into(), true.into());
             }
+            clean_modifiers(row);
             let name = hero_name(review::hero(row));
             row.insert("hero_name".into(), name.into());
             // Older lobby strings could contain an account label, rather than
@@ -386,7 +410,9 @@ mod tests {
             "archived":true,"when":"2026-12-29T12:00:00+00:00","result":"Victory",
             "frames":[{"ms":1000,"gap":false,"offers":"","advice":"","party":[{
                 "hero_name":"Scarlet","level":3,"hp":99,"account":"private-player","recording_parent":"C:\\private\\file",
-                "party_1_label":"Private buddy","enemy_damage_attack":30
+                "party_1_label":"Private buddy","enemy_damage_attack":30,
+                "coverage":"layout_only","game_difficulty":2,
+                "modifier_coverage":"complete","run_modifiers":"MoreStartingHp"
             }]}],
             "marks":[{"ms":1000,"kind":"Bookmark","label":"My private note"}],
             "save":null,"offset":0,"timing":"Recorded","wall_ms":1000
@@ -399,6 +425,8 @@ mod tests {
         assert_eq!(digest, blake3::hash(&fs::read(&path)?).to_hex().to_string());
         let decoded = read_review(&path)?;
         assert_eq!(decoded.result, "Victory");
+        assert!(crate::coach::limited(decoded.last()));
+        assert_eq!(decoded.last()["modifier_coverage"], "complete");
         assert_eq!(decoded.last()["level"], 3);
         assert_eq!(review::hero(decoded.last()), "Scarlet");
         assert!(decoded.marks.is_empty() && decoded.parts.is_empty());
@@ -416,6 +444,31 @@ mod tests {
         viewer.seek(u64::MAX);
         assert_eq!(viewer.clock(), 1.);
         Ok(())
+    }
+
+    #[test]
+    fn future_modifiers_keep_known_effects_without_claiming_complete_coverage() {
+        for (ids, expected, coverage) in [
+            ("", "", "complete"),
+            ("FutureModifier", "", "partial"),
+            ("MoreStartingHp|FutureModifier", "MoreStartingHp", "partial"),
+        ] {
+            let mut row = serde_json::json!({"run_modifiers":ids,"modifier_coverage":"complete"});
+            for _ in 0..2 {
+                clean_modifiers(row.as_object_mut().unwrap());
+                assert_eq!(row["run_modifiers"], expected);
+                assert_eq!(row["modifier_coverage"], coverage);
+            }
+        }
+    }
+
+    #[test]
+    fn coverage_fields_only_carry_recognized_states() {
+        assert!(row_field("modifier_coverage", &"partial".into()));
+        for key in ["coverage", "modifier_coverage"] {
+            assert!(!row_field(key, &"private-player".into()));
+            assert!(!row_field(key, &serde_json::json!({"state":"complete"})));
+        }
     }
 
     #[test]

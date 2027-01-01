@@ -169,6 +169,25 @@ impl App {
     }
 }
 
+// Portable reports have no Run History sidebar.
+pub(super) fn report_summary(ui: &mut Ui, settings: &Challenges) {
+    if settings.difficulty.is_none() && settings.modifiers.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        if let Some(name) = settings.difficulty {
+            ui.label(title(name, 16.).color(GOLD));
+        }
+        if !settings.complete && !settings.modifiers.is_empty() {
+            ui.label(small("Known modifiers"));
+        }
+        for m in &settings.modifiers {
+            ui.label(small(m.name).color(if m.helpful { MINT } else { RED }))
+                .on_hover_text(m.effect);
+        }
+    });
+}
+
 fn guide(
     row: &Response,
     settings: &Challenges,
