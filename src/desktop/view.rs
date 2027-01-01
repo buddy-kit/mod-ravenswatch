@@ -5,6 +5,7 @@ mod network;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 pub(super) use network::Network;
 pub(super) mod notes;
+pub(super) mod diagnostic;
 mod bridge;
 #[cfg(all(feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
 mod remote;
@@ -500,9 +501,14 @@ impl App {
         pick
     }
     fn timeline(&mut self, ui: &mut Ui, r: &Run, input: &Input) -> bool {
-        let mut jump = input.accept;
+        let bookmark = self.cursor_event.and_then(|i| r.marks.get(i))
+            .filter(|m| m.ms == self.cursor && !self.report_only)
+            .and_then(|m| m.note.clone());
+        let open_note = input.accept && bookmark.is_some();
+        if open_note { self.note = bookmark.clone(); }
+        let mut jump = input.accept && !open_note;
         let end = r.end().max(1);
-        if input.accept {
+        if input.accept && !open_note {
             self.follow = true;
         }
         if self.follow {
@@ -530,7 +536,7 @@ impl App {
                     ui.add_sized([78., 28.], Button::new(label).selected(active))
                 };
                 if !self.report_only {
-                    let mark = action(ui, "Mark", false).on_hover_text("Bookmark this moment · M");
+                    let mark = action(ui, if bookmark.is_some() { "Edit mark" } else { "Mark" }, false).on_hover_text("Bookmark this moment · M");
                     if mark.clicked() || input.bookmark {
                         self.mark(r);
                     }
