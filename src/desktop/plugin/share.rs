@@ -110,7 +110,15 @@ fn clean_review(mut run: Run) -> Result<Run> {
     }
     for frame in &mut run.frames {
         for row in Arc::make_mut(&mut frame.party) {
+            let unknown = review::inventory_unknown(row);
             row.retain(|k, v| row_field(k, v) && clean_tree(v, 0));
+            if unknown {
+                // Older viewers reconstruct stacks from cumulative grants.
+                for field in ["review_stacks", "item_stacks", "active_items", "grant_totals"] {
+                    row.remove(field);
+                }
+                row.insert("review_inventory_unknown".into(), true.into());
+            }
             let name = hero_name(review::hero(row));
             row.insert("hero_name".into(), name.into());
             // Older lobby strings could contain an account label, rather than
@@ -338,6 +346,39 @@ pub(in crate::desktop) fn share_selected(source: Source, run: Arc<Run>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shared_removals_never_turn_cumulative_grants_into_build_goals() -> Result<()> {
+        use serde_json::json;
+        let mut row = json!({"hero_name":"Pied Piper","saved_talents":[{"name":"Sniper","tier":1}],
+            "active_items":"Damage_Attack","grant_totals":"Damage_Attack=3",
+            "item_stacks":{"Damage_Attack":3},"inventory_status":"partial",
+            "review_inventory_unknown":true});
+        let mut legacy = row.clone();
+        legacy.as_object_mut().unwrap().remove("review_inventory_unknown");
+        legacy["grant_history"] = json!("removal");
+        row["review_stacks"] = json!({"Damage_Attack":3});
+        let mut restored = legacy.clone();
+        restored["inventory_status"] = json!("saved");
+        restored["item_stacks"] = json!({"Damage_Attack":2});
+        let run = clean_review(serde_json::from_value(json!({
+            "id":"run","parts":[],"archived":true,"when":"2026-12-29T12:00:00+00:00","result":"Recorded",
+            "frames":[{"ms":1000,"gap":false,"offers":"","advice":"","party":[row,legacy,restored]}],
+            "marks":[],"save":null,"offset":0,"timing":"Recorded","wall_ms":1000
+        }))?)?;
+        let tmp = tempfile::tempdir()?;
+        let path = tmp.path().join("selected.rwrun");
+        write_review(File::create(&path)?, run)?;
+        let decoded = read_review(&path)?;
+        let party = &decoded.frames[0].party;
+        for player in &party[..2] {
+            assert_eq!(player["review_inventory_unknown"], true);
+            assert!(!player.contains_key("grant_totals") && !player.contains_key("active_items"));
+            assert!(super::super::plan::extract(player)?.goals.items.is_empty());
+        }
+        assert_eq!(super::super::plan::extract(&party[2])?.goals.items[0].count, 2);
+        Ok(())
+    }
+
     #[test]
     fn shared_review_keeps_selected_stats_but_no_private_names_or_paths() -> Result<()> {
         let value = serde_json::json!({
