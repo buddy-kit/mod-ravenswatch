@@ -104,7 +104,7 @@ impl App {
             text.text(
                 origin,
                 Align2::LEFT_TOP,
-                format!("{star}{}", plan.name),
+                format!("{star}{}{}", if plan.sync.as_ref().is_some_and(|r| r.conflict) { "Conflict · " } else if plan.pinned { "Local · " } else { "" }, plan.name),
                 face(19.),
                 if focus { GOLD } else { PAPER },
             );
