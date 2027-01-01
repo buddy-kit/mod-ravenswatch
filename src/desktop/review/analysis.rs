@@ -840,10 +840,10 @@ pub fn allies(frames: &[Frame]) -> Vec<Ally> {
     for i in 1..last.party.len().min(4) {
         let Some(key) = last.member(i) else { continue };
         let row = &last.party[i];
-        let Some(slot) = num(row, "slot").filter(|n| (1..=3).contains(n)) else {
+        let Some(slot) = num(row, "slot").filter(|n| (1..=4).contains(n)) else {
             continue;
         };
-        if num(row, "epoch").is_none() {
+        if num(row, "epoch").is_none() || last.selected(Some(&key)) != i {
             continue;
         }
         let mut a = Ally {
@@ -852,14 +852,17 @@ pub fn allies(frames: &[Frame]) -> Vec<Ally> {
             ..Default::default()
         };
         for f in frames.iter().rev() {
-            if f.gap
-                || f.anchor.as_ref().map(|a| &a.0) != last.anchor.as_ref().map(|a| &a.0)
-                || f.selected(Some(&key)) != i
-                || hero(&f.party[i]) != a.hero
-            {
+            if f.gap {
                 break;
             }
-            let peer = &f.party[i];
+            let index = f.selected(Some(&key));
+            if index == 0 {
+                break;
+            }
+            let peer = &f.party[index];
+            if hero(peer) != a.hero {
+                break;
+            }
             a.since = f.ms;
             let trend = Trend::read(peer);
             if peer.get("observed_health").is_some_and(|v| v == true)
@@ -896,4 +899,41 @@ fn ally_damage_is_not_joined_across_seat_replacements() {
     let frames = [sample(0, 1, 1), sample(100, 2, 100), sample(200, 2, 140)];
     let ally = allies(&frames).remove(0);
     assert_eq!((ally.since, ally.low, ally.gain), (100, Some(42), Some(40)));
+}
+
+#[test]
+fn same_hero_allies_follow_their_slots_across_reordering_only_within_one_recording() {
+    let sample = |ms, part: &str, values: [(u64, u64); 2]| {
+        let mut f = snapshot(
+            serde_json::json!({"chapter":0,"combat_run":2})
+                .as_object()
+                .unwrap()
+                .clone(),
+            ms,
+            &mut Default::default(),
+        );
+        f.anchor = Some((Arc::from(part), ms));
+        let peer =
+            |(slot, damage)| {
+                serde_json::json!({
+            "hero_name":"Beowulf","slot":slot,"epoch":1,"damage":damage,"dealt_attack":damage
+        }).as_object().unwrap().clone()
+            };
+        f.party = Arc::from([f.party[0].clone(), peer(values[0]), peer(values[1])]);
+        f
+    };
+    let frames = [
+        sample(0, "first", [(4, 10), (2, 20)]),
+        sample(100, "second", [(2, 50), (4, 110)]),
+        sample(200, "second", [(4, 170), (2, 60)]),
+    ];
+    let rows = allies(&frames);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        (rows[0].slot, rows[0].since, rows[0].gain),
+        (4, 100, Some(60))
+    );
+    assert_eq!((rows[1].slot, rows[1].gain), (2, Some(10)));
+    assert_eq!(frames[2].selected(frames[0].member(1).as_ref()), 0);
+    assert!(allies(&[sample(0, "same", [(4, 10), (4, 20)])]).is_empty());
 }

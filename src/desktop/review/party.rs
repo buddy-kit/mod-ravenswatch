@@ -3,6 +3,8 @@ use super::*;
 // Never carry a selection by damage rank or across a controller reset.
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub(crate) struct Member {
+    part: Option<Arc<str>>,
+    combat_run: Option<u64>,
     chapter: Option<u64>,
     epoch: Option<u64>,
     slot: Option<u64>,
@@ -17,6 +19,8 @@ impl Frame {
         let p = self.row(index)?;
         let slot = num(p, "slot");
         Some(Member {
+            part: self.anchor.as_ref().map(|(part, _)| part.clone()),
+            combat_run: num(&self.party[0], "combat_run"),
             chapter: num(&self.party[0], "chapter"),
             epoch: num(p, "epoch"),
             slot,
