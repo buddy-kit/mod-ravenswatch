@@ -1,8 +1,9 @@
 use super::*;
-mod preview;
 mod destination;
 mod editor;
 mod effects;
+mod gallery;
+mod preview;
 const LIBRARY_ACTIONS: &[&str] = &[
     "+ Create build",
     "Extract from run",
@@ -212,7 +213,11 @@ impl Planner {
             self.draft.name = self.original.clone();
         }
         if self.page == Page::Edit {
-            self.draft = self.index.and_then(|i| self.saved.get(i)).cloned().unwrap_or_default();
+            self.draft = self
+                .index
+                .and_then(|i| self.saved.get(i))
+                .cloned()
+                .unwrap_or_default();
             self.cursor = self.parents.first().map_or(cursor, |p| p.1);
             self.parents.clear();
             self.page = Page::Library;
@@ -336,10 +341,15 @@ impl App {
             return Ok(());
         }
         let local = self.src.local && !cfg!(target_os = "macos");
-        let peer = self.src.peer.clone(); let remote = peer.as_deref();
+        let peer = self.src.peer.clone();
+        let remote = peer.as_deref();
         if matches!(page, Detail | Edit) {
             if let Some(id) = remote {
-                let name = self.device_names.get(id).map(String::as_str).unwrap_or("Selected device");
+                let name = self
+                    .device_names
+                    .get(id)
+                    .map(String::as_str)
+                    .unwrap_or("Selected device");
                 m.destination.poll(ui, id, name, &m.draft.goals.hero);
             } else if !local {
                 ui.label(small("Choose a gaming device above to set a target."));
@@ -361,8 +371,10 @@ impl App {
             return Ok(());
         }
         let hint = match page {
-            Heroes if matches!(m.parents.last(), Some((Edit, _))) => "Changing hero clears talents and targeting. Magical objects stay.",
-            Library => "Choose a gaming device above, then open a build to view its target.",
+            Heroes if matches!(m.parents.last(), Some((Edit, _))) => {
+                "Changing hero clears talents and targeting. Magical objects stay."
+            }
+            Library | Heroes => "",
             Imports if m.loading.is_some() => "Reading chat and Downloads…",
             Imports if m.imports.is_empty() => {
                 "Import a card in Social or put a .buddybuild file in Downloads."
@@ -377,7 +389,9 @@ impl App {
             }
             _ => "An active target replaces the previous target for this hero.",
         };
-        ui.label(small(hint));
+        if !hint.is_empty() {
+            ui.label(small(hint));
+        }
         if page == Rename {
             ui.add(TextEdit::singleline(&mut m.draft.name).char_limit(80));
             m.letter = (m.letter as i32 + input.row).rem_euclid(LETTERS.len() as i32) as usize;
@@ -411,7 +425,9 @@ impl App {
                     "Refresh target"
                 } else if !local && remote.is_none() {
                     "Select device above"
-                } else if remote.is_some() && m.destination.active(&m.draft) || local && m.draft.active {
+                } else if remote.is_some() && m.destination.active(&m.draft)
+                    || local && m.draft.active
+                {
                     "Clear target"
                 } else {
                     "Set as target"
@@ -460,80 +476,99 @@ impl App {
             ui.label("No entries available");
             return Ok(());
         }
-        let last = labels.len() - 1;
-        let reveal = std::mem::take(&mut m.reveal);
-        m.cursor = (m.cursor as i32 + input.row).rem_euclid(labels.len() as i32) as usize;
-        let mut select = input.accept;
         let mut preview = None;
-        ui.columns(2, |cols| {
-            ScrollArea::vertical()
-                .id_salt(("choices", page))
-                .show(&mut cols[0], |ui| {
-                    for (i, label) in labels.iter().enumerate() {
-                        let focus = i == m.cursor;
-                        let button = choice(label, focus);
-                        let hit = ui
-                            .add_sized([ui.available_width(), 40.], button)
-                            .on_hover_text(label);
-                        if hit.clicked() {
-                            m.cursor = i;
-                            select = true;
+        let mut select = input.accept;
+        if page == Heroes {
+            select = self.hero_gallery(ui, m, input, &labels);
+        } else {
+            let last = labels.len() - 1;
+            let reveal = std::mem::take(&mut m.reveal);
+            m.cursor = (m.cursor as i32 + input.row).rem_euclid(labels.len() as i32) as usize;
+            let width = (ui.available_width() * 0.26).clamp(265., 360.);
+            let mut cols = gallery::split(ui, width);
+            {
+                ScrollArea::vertical()
+                    .id_salt(("choices", page))
+                    .show(&mut cols[0], |ui| {
+                        for (i, label) in labels.iter().enumerate() {
+                            let focus = i == m.cursor;
+                            let hit = if page == Library && i >= LIBRARY_ACTIONS.len() {
+                                if i == LIBRARY_ACTIONS.len() {
+                                    ui.add_space(6.);
+                                    gallery::heading(ui, "Saved builds", order.len().to_string());
+                                }
+                                self.plan_card(
+                                    ui,
+                                    &m.saved[order[i - LIBRARY_ACTIONS.len()]],
+                                    focus,
+                                    local,
+                                )
+                            } else {
+                                let button = choice(label, focus);
+                                ui.add_sized([ui.available_width(), 40.], button)
+                                    .on_hover_text(label)
+                            };
+                            if hit.clicked() {
+                                m.cursor = i;
+                                select = true;
+                            }
+                            if focus && (reveal || input.row != 0) {
+                                hit.scroll_to_me(None)
+                            }
                         }
-                        if focus && (reveal || input.row != 0) {
-                            hit.scroll_to_me(None)
-                        }
+                    });
+                let i = m.cursor.min(last);
+                preview = match page {
+                    Library if i >= LIBRARY_ACTIONS.len() => {
+                        Some(m.saved[order[i - LIBRARY_ACTIONS.len()]].clone())
                     }
-                });
-            let i = m.cursor.min(last);
-            preview = match page {
-                Library if i >= LIBRARY_ACTIONS.len() => {
-                    Some(m.saved[order[i - LIBRARY_ACTIONS.len()]].clone())
-                }
-                Runs => plan::extract(runs[i].last()).ok(),
-                Imports => Some(m.imports[i].1.clone()),
-                Heroes => None,
-                Library => None,
-                _ => Some(m.draft.clone()),
-            };
-            let pane = &mut cols[1];
-            let preview_scroll = ScrollArea::vertical()
-                .id_salt(("preview", page))
-                .auto_shrink([false, false]);
-            preview_scroll.show(pane, |ui| {
-                if input.scroll != 0. {
-                    ui.scroll_with_delta(vec2(0., input.scroll))
-                }
-                let Some(p) = preview.as_ref() else {
-                    let (heading, copy) = match page {
-                        Library if i == 0 => (
-                            "Start with a hero",
-                            "Pick talents and objects for your next run.",
-                        ),
-                        Library if i == 1 => (
-                            "Keep a favorite run",
-                            "Copy the final talents and objects from a run.",
-                        ),
-                        Library => (
-                            "Bring in a build",
-                            "Import from Social or save a .buddybuild in Downloads.",
-                        ),
-                        Heroes => (
-                            heroes::plan_catalog().nth(i).unwrap().0,
-                            "Select to start a new build.",
-                        ),
-                        _ => ("No compatible build", "No known goals in this recording."),
-                    };
-                    ui.label(title(heading, 23.).color(GOLD));
-                    ui.label(copy);
-                    return;
+                    Runs => plan::extract(runs[i].last()).ok(),
+                    Imports => Some(m.imports[i].1.clone()),
+                    Heroes => None,
+                    Library => None,
+                    _ => Some(m.draft.clone()),
                 };
-                let mut shown = p.clone();
-                if !local {
-                    shown.active = page == Detail && remote.is_some() && m.destination.active(p);
-                }
-                self.plan_preview(ui, &shown);
-            });
-        });
+                let pane = &mut cols[1];
+                let preview_scroll = ScrollArea::vertical()
+                    .id_salt(("preview", page))
+                    .auto_shrink([false, false]);
+                preview_scroll.show(pane, |ui| {
+                    if input.scroll != 0. {
+                        ui.scroll_with_delta(vec2(0., input.scroll))
+                    }
+                    let Some(p) = preview.as_ref() else {
+                        let (heading, copy) = match page {
+                            Library if i == 0 => (
+                                "Start with a hero",
+                                "Pick talents and objects for your next run.",
+                            ),
+                            Library if i == 1 => (
+                                "Keep a favorite run",
+                                "Copy the final talents and objects from a run.",
+                            ),
+                            Library => (
+                                "Bring in a build",
+                                "Import from Social or save a .buddybuild in Downloads.",
+                            ),
+                            Heroes => (
+                                heroes::plan_catalog().nth(i).unwrap().0,
+                                "Select to start a new build.",
+                            ),
+                            _ => ("No compatible build", "No known goals in this recording."),
+                        };
+                        ui.label(title(heading, 23.).color(GOLD));
+                        ui.label(copy);
+                        return;
+                    };
+                    let mut shown = p.clone();
+                    if !local {
+                        shown.active =
+                            page == Detail && remote.is_some() && m.destination.active(p);
+                    }
+                    self.plan_preview(ui, &shown);
+                });
+            }
+        }
         let i = m.cursor;
         if !select {
             return Ok(());
