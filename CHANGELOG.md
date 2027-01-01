@@ -75,6 +75,8 @@ The current release candidate is 0.8.0-rc7.
 
 ### Fixed
 
+- **Desktop** — Preserve uncertain inventory after trades and removals when sharing runs. Keep stale pickup totals out of builds extracted from downloaded replays.
+
 - **Desktop** — Restore replay map suggestions for fountains, Dream Crystals and Mirror Rooms when the game records decimal HP and shard balances.
 
 - **In-game** — Keep the Hungry Grass revival reminder when a teammate also falls. Clear stale reminders after a recording gap or party change.

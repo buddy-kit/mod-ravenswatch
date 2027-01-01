@@ -89,8 +89,13 @@ fn confirmed_stacks(row: &Row) -> bool {
         && matches!(text(row, "inventory_status"), "reconciled" | "saved")
 }
 
+pub(super) fn inventory_unknown(row: &Row) -> bool {
+    row.get("review_inventory_unknown").is_some_and(|v| v == true)
+        || (text(row, "grant_history") == "removal" && !confirmed_stacks(row))
+}
+
 pub fn stacks(r: &Row) -> BTreeMap<String, u64> {
-    if r.get("review_inventory_unknown").is_some_and(|v| v == true) {
+    if inventory_unknown(r) {
         return BTreeMap::new();
     }
     if let Some(items) = r
@@ -533,7 +538,7 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
     recovery.update(&mut row);
     // Party and unbound frames skip solo recovery. A removal also invalidates
     // cumulative grants there, including across a linked save.
-    if text(&row, "grant_history") == "removal" && !confirmed_stacks(&row) {
+    if inventory_unknown(&row) {
         row.insert("review_inventory_unknown".into(), true.into());
     }
     row.remove("review_transaction");
@@ -1783,6 +1788,32 @@ mod tests {
             let plan = crate::desktop::plugin::plan::extract(run.last()).unwrap();
             assert!(plan.goals.items.is_empty());
             assert_eq!(plan.goals.talents, ["Sniper"]);
+        }
+    }
+
+    #[test]
+    fn resumed_double_grant_counts_one_decision_and_two_new_copies() {
+        let start = json!({"hero_name":"Pied Piper","hero_count":1,"game_session_size":1,
+            "hp":90,"chapter":1,"resume_chapter":1,"grant_history":"resumed","grant_observer":true,
+            "checkpoint_items":{"Collection_To_Damage":2},"grant_totals":"","item_registrations":0});
+        let mut earned = start.clone();
+        earned.as_object_mut().unwrap().extend(json!({
+            "choice_1_event":"object_selected","choice_1_serial":5,"choice_1_screen_serial":4,
+            "choice_1_object_name":"Collection_To_Damage",
+            "grant_1_serial":6,"grant_1_resource":"Collection_To_Damage","grant_1_screen_serial":4,
+            "grant_1_count":2,"grant_totals":"Collection_To_Damage=2","grant_calls":1,
+            "item_registrations":2
+        }).as_object().unwrap().clone());
+        let mut live = earned.as_object().unwrap().clone();
+        crate::grants::annotate(&mut live);
+        assert_eq!(live["item_stacks"]["Collection_To_Damage"], 4);
+        let run = timed(&[(0, start), (100, earned.clone()), (200, earned)]);
+        assert_eq!(stacks(run.last())["Collection_To_Damage"], 4);
+        assert_eq!(run.marks.iter().filter(|m| m.kind == Kind::Item).count(), 1);
+        #[cfg(all(feature = "desktop", feature = "buddy-plugin-ui", not(target_arch = "wasm32")))]
+        {
+            let plan = crate::desktop::plugin::plan::extract(run.last()).unwrap();
+            assert_eq!(plan.goals.items[0].count, 4);
         }
     }
 
