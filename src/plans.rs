@@ -103,6 +103,7 @@ impl Plan {
         for goal in &g.items {
             if !seen.insert(&goal.id)
                 || !(1..=99).contains(&goal.count)
+                || (goal.count > 1 && items::unique_object(&goal.id))
                 || !items::catalog_item(&goal.id).is_some_and(|it| it.rarity != "Powerups")
             {
                 return Err(format!("Check object or stack: {}", goal.id).into());
@@ -177,6 +178,9 @@ fn targeted(row: &Row, plan: &Plan, base: &Advice) -> Option<Advice> {
         return None;
     }
     let ids = crate::item_coach::verified_ids(row)?;
+    if crate::item_coach::conflicts_with_ownership(row, &ids) {
+        return None;
+    }
     let counts = row.get("item_stacks")?.as_object()?;
     for pick in items::rank(row, &ids).ok()? {
         let Some(goal) = g.items.iter().find(|it| it.id == pick.id) else {
@@ -234,6 +238,31 @@ fn missing_stacks_only_on_confirmed_offers() {
     r["hp"] = json!(100);
     r["stock_sources"] = json!("unknown");
     assert!(pick(&r).is_none());
+}
+
+#[test]
+fn unique_goals_cannot_be_stacked_or_recommended_twice() {
+    let mut p = Plan {
+        name: "Orbs".into(),
+        ..Default::default()
+    };
+    p.goals.hero = "Beowulf".into();
+    let grass = "Temp_Dmg_Per_Health_Globe";
+    p.goals.items.push(Goal { id: grass.into(), count: 2 });
+    assert!(p.check().is_err());
+    p.goals.items[0].count = 1;
+    p.check().unwrap();
+    let mut r = serde_json::json!({"hero_name":"Beowulf","selection_screen":"SelectionMenu",
+        "item_menu":1,"selection_kind":"item_or_reward","stock_sources":"owner_resource|owner_resource",
+        "stock_probe":"Temp_Dmg_Per_Health_Globe|Dash_Apply_Vulnerable",
+        "inventory_status":"reconciled","item_stacks":{}});
+    let base = crate::item_coach::recommend(r.as_object().unwrap()).unwrap();
+    let pick = |r: &serde_json::Value| targeted(r.as_object().unwrap(), &p, &base);
+    assert_eq!(pick(&r).unwrap().kind, AdviceKind::Slot(1));
+    r["item_stacks"][grass] = serde_json::json!(1);
+    assert!(pick(&r).is_none());
+    assert!(crate::item_coach::recommend(r.as_object().unwrap()).is_none());
+    assert!(crate::item_coach::available_items(r.as_object().unwrap()).is_some());
 }
 
 #[test]

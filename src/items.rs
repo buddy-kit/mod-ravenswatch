@@ -87,6 +87,10 @@ pub fn catalog_item(id: &str) -> Option<&'static Item> {
         .map(|index| CATALOG[index])
 }
 
+pub(crate) fn unique_object(id: &str) -> bool {
+    catalog_item(id).is_some_and(|item| matches!(item.rarity.as_str(), "Legendary" | "Cursed"))
+}
+
 pub fn name(id: &str) -> &str {
     if let Some(title) = reward_name(id) {
         return title;

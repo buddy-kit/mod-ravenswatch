@@ -143,8 +143,23 @@ pub fn available_items(row: &Row) -> Option<Vec<(&'static str, &'static str)>> {
     Some(entries)
 }
 
+// A stale menu can survive a pickup. Keep its cards visible for review.
+pub(crate) fn conflicts_with_ownership(row: &Row, ids: &[String]) -> bool {
+    ids.iter().any(|id| {
+        crate::items::unique_object(id)
+            && (crate::coach::item(row, id)
+                || row.get("item_stacks")
+                    .and_then(|counts| counts.get(id))
+                    .and_then(Value::as_u64)
+                    .is_some_and(|n| n > 0))
+    })
+}
+
 pub fn reward_pick(row: &Row) -> Option<Advice> {
     let ids = reward_ids(row)?;
+    if conflicts_with_ownership(row, &ids) {
+        return None;
+    }
     if let [id] = ids.as_slice() {
         let (action, reason) = crate::items::single(row, id).or_else(|| {
             (id == "Copy_Card").then(|| ("", "Copies the other card types you own".to_string()))
@@ -312,6 +327,12 @@ mod tests {
             "stock_probe":"Temp_Dmg_Per_Health_Globe"});
         let read = |r: &Value| recommend(r.as_object().unwrap());
         assert_eq!(read(&r).unwrap().title, "Take · Hungry Grass");
+        r["active_items"] = json!("Temp_Dmg_Per_Health_Globe");
+        for hp in [100, 0, 0, 50] {
+            r["hp"] = json!(hp);
+            assert!(read(&r).is_none());
+        }
+        r["active_items"] = json!("");
         r["stock_sources"] = json!("unknown");
         assert!(read(&r).is_none());
     }
