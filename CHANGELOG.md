@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc4.
 
 ### Added
 
+- **Desktop** — Estimate Dragon Hide armor from rated talents and try a measured Holy Grail base heal with provider-side Mermaid Tears. The preview excludes the Ultimate from armor and suppresses consumed Grail effects.
+
 - **Desktop** — Highlight a nearby stop on the replay map. Compare the selected device’s current build target with recorded stacks and prices to suggest checking a Mirror Room or collecting shards first.
 
 - **Desktop + In-game** — Track a confirmed local Hungry Grass reset separately from revival in Run History. Optional Collection alerts remind you to collect healing orbs after getting back up. The current bonus stays unknown when pickup counts are unavailable.
