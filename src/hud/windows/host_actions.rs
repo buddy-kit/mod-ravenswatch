@@ -1,0 +1,236 @@
+//! Windows' native HUD is a consumer, never the global hotkey owner.
+//! Buddy gives each hosted plugin session a fresh, short-lived action mailbox.
+use crate::hud::control::Control;
+use serde::Deserialize;
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const MAX_FRAME: u64 = 4096;
+
+fn default_enabled() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
+struct Frame {
+    version: u8,
+    session: String,
+    seq: u64,
+    expires_unix_ms: u64,
+    overlay_toggles: u64,
+    mouse_toggles: u64,
+    #[serde(default = "default_enabled")]
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
+struct Settings {
+    version: u8,
+    #[serde(default = "default_enabled")]
+    enabled: bool,
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MAX_FRAME + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > MAX_FRAME {
+        return None;
+    }
+    serde_json::from_slice(&bytes).ok()
+}
+
+#[derive(Default)]
+struct Cursor {
+    last: Option<(u64, u64, u64)>,
+    visible: Option<bool>,
+    mouse: Option<bool>,
+    enabled: Option<bool>,
+}
+
+impl Cursor {
+    fn consume(
+        &mut self,
+        frame: &Frame,
+        session: &str,
+        now: u64,
+        active: bool,
+        base: Control,
+    ) -> bool {
+        if frame.version != 1 || frame.session != session || frame.expires_unix_ms <= now {
+            return false;
+        }
+        let next = (frame.seq, frame.overlay_toggles, frame.mouse_toggles);
+        let (seq, overlay, mouse) = self.last.unwrap_or((0, 0, 0));
+        if next.0 < seq || next.1 < overlay || next.2 < mouse {
+            return false;
+        }
+        // A heartbeat may refresh the expiry without incrementing its counters.
+        if self.last.is_some() && next.0 == seq && (next.1 != overlay || next.2 != mouse) {
+            return false;
+        }
+        self.last = Some(next);
+        self.enabled = Some(frame.enabled);
+        // Never replay an action while another desktop window is focused.
+        // Consume its counters so returning to the game cannot replay it.
+        if active && frame.enabled {
+            if (next.1 - overlay) % 2 == 1 {
+                self.visible = Some(!self.visible.unwrap_or(base.visible));
+            }
+            if (next.2 - mouse) % 2 == 1 {
+                let interactive = !self.mouse.unwrap_or(base.mouse);
+                self.mouse = Some(interactive);
+                if interactive {
+                    self.visible = Some(true);
+                }
+            }
+        }
+        true
+    }
+
+    fn resolve(
+        &self,
+        mut base: Control,
+        settings: Option<bool>,
+        active: bool,
+        fresh: bool,
+    ) -> Control {
+        let enabled = settings.unwrap_or(true) && self.enabled.unwrap_or(true);
+        base.visible = enabled && self.visible.unwrap_or(base.visible);
+        // Release input immediately when focus or the host's lease is lost.
+        base.mouse = enabled && base.visible && active && fresh && self.mouse.unwrap_or(base.mouse);
+        base
+    }
+}
+
+pub(super) struct Client {
+    actions: PathBuf,
+    settings: Option<PathBuf>,
+    session: String,
+    cursor: Cursor,
+}
+
+impl Client {
+    pub(super) fn from_env() -> Option<Self> {
+        let actions = PathBuf::from(std::env::var_os("BUDDY_OVERLAY_ACTIONS_V1")?);
+        let session = std::env::var("BUDDY_OVERLAY_SESSION_V1").ok()?;
+        if !actions.is_absolute() || session.is_empty() || session.len() > 256 {
+            return None;
+        }
+        let settings = std::env::var_os("BUDDY_OVERLAY_SETTINGS_V1")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute());
+        Some(Self {
+            actions,
+            settings,
+            session,
+            cursor: Cursor::default(),
+        })
+    }
+
+    pub(super) fn apply(&mut self, base: Control, active: bool) -> Control {
+        let mut base = base;
+        // A hosted Windows session negotiates only the native renderer.
+        base.vulkan = false;
+        base.gamescope = Some(false);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let settings = self
+            .settings
+            .as_deref()
+            .and_then(read_json::<Settings>)
+            .filter(|s| s.version == 1)
+            .map(|s| s.enabled);
+        let fresh = read_json::<Frame>(&self.actions).is_some_and(|frame| {
+            // Disabled global settings cannot be overridden by an in-flight action.
+            self.cursor.consume(
+                &frame,
+                &self.session,
+                now,
+                active && settings != Some(false),
+                base,
+            )
+        });
+        self.cursor.resolve(base, settings, active, fresh)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(seq: u64, overlay: u64, mouse: u64) -> Frame {
+        Frame {
+            version: 1,
+            session: "native-window".into(),
+            seq,
+            expires_unix_ms: 1000,
+            overlay_toggles: overlay,
+            mouse_toggles: mouse,
+            enabled: true,
+        }
+    }
+
+    #[test]
+    fn applies_counter_deltas_once_and_preserves_base_rendering() {
+        let mut c = Cursor::default();
+        let base = Control {
+            opacity: 73,
+            ..Default::default()
+        };
+        let use_frame = |c: &mut Cursor, frame: Frame| {
+            assert!(c.consume(&frame, "native-window", 100, true, base));
+            c.resolve(base, None, true, true)
+        };
+        assert_eq!(use_frame(&mut c, frame(0, 0, 0)), base);
+        assert!(!use_frame(&mut c, frame(1, 1, 0)).visible);
+        assert!(!use_frame(&mut c, frame(1, 1, 0)).visible);
+        assert!(!use_frame(&mut c, frame(3, 3, 0)).visible); // two more: unchanged
+        let interactive = use_frame(&mut c, frame(4, 3, 1));
+        assert!(interactive.visible && interactive.mouse);
+        assert_eq!(interactive.opacity, 73);
+        assert!(!c.resolve(base, None, false, true).mouse);
+        assert!(!c.resolve(base, None, true, false).mouse);
+        let off = c.resolve(base, Some(false), true, true);
+        assert!(!off.visible && !off.mouse);
+        assert!(c.resolve(base, Some(true), true, true).visible);
+        assert!(!use_frame(&mut c, frame(5, 3, 2)).mouse);
+    }
+
+    #[test]
+    fn ignores_old_expired_wrong_session_and_background_actions() {
+        let mut c = Cursor::default();
+        let base = Control::default();
+        assert!(c.consume(&frame(0, 0, 0), "native-window", 100, true, base));
+        assert!(!c.consume(&frame(1, 1, 0), "other", 100, true, base));
+        assert!(!c.consume(&frame(1, 1, 0), "native-window", 1000, true, base));
+        assert!(c.consume(&frame(1, 1, 0), "native-window", 100, false, base));
+        assert!(c.consume(&frame(1, 1, 0), "native-window", 100, true, base));
+        assert!(c.resolve(base, None, true, true).visible); // no delayed replay
+        assert!(!c.consume(&frame(1, 2, 0), "native-window", 100, true, base));
+        assert!(!c.consume(&frame(0, 0, 0), "native-window", 100, true, base));
+        assert!(!c.consume(&frame(2, 0, 0), "native-window", 100, true, base));
+        let mut disabled = frame(2, 1, 0);
+        disabled.enabled = false;
+        assert!(c.consume(&disabled, "native-window", 100, true, base));
+        assert!(!c.resolve(base, None, true, true).visible);
+    }
+
+    #[test]
+    fn bounded_json_reads_ignore_partial_and_oversized_files() {
+        let dir = crate::library::tests::Temp::new();
+        let path = dir.0.join("actions.json");
+        std::fs::write(&path, b"{").unwrap();
+        assert!(read_json::<Frame>(&path).is_none());
+        std::fs::write(&path, vec![b' '; (MAX_FRAME + 1) as usize]).unwrap();
+        assert!(read_json::<Frame>(&path).is_none());
+    }
+}

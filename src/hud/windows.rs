@@ -1,4 +1,5 @@
 //! Click-through, non-activating window over the selected game's client area.
+mod host_actions;
 use super::{Renderer, damage::EndScreen, surface_pixels};
 use crate::{Result, Snapshot, bridge};
 use image::RgbaImage;
@@ -288,12 +289,20 @@ fn display(
     stop: &AtomicBool,
 ) -> Result<()> {
     let hud = Window::new()?;
+    let mut host = host_actions::Client::from_env();
     display_frames(
         &hud,
         feed,
         renderer,
         stop,
-        super::control::Control::live,
+        || {
+            let base = super::control::Control::live()?;
+            Some(host.as_mut().map_or(base, |host| {
+                // The actual target game must own foreground, not just Buddy.
+                let active = unsafe { GetForegroundWindow() == game && IsIconic(game) == 0 };
+                host.apply(base, active)
+            }))
+        },
         || {
             let mut rect = RECT::default();
             let mut origin = POINT::default();
