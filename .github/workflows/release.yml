@@ -30,7 +30,7 @@ jobs:
     name: Release
     # Local candidates must also stay private on manual tag runs.
     if: github.ref_type != 'tag' || !contains(github.ref_name, '-rc')
-    uses: buddy-kit/buddy/.github/workflows/plugin-release.yml@v0.3.0
+    uses: buddy-kit/buddy/.github/workflows/plugin-release.yml@v0.4.1
     with:
       buddy_ref: ${{ needs.sdk.outputs.ref }}
       plugin_id: ravenswatch
