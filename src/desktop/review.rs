@@ -2068,6 +2068,26 @@ mod tests {
     }
 
     #[test]
+    fn grass_reset_survives_revival_without_recounting_the_object() {
+        let sample = |hp, doors| json!({
+            "hero_name":"Scarlet","hero_count":1,"game_session_size":1,"chapter":0,
+            "combat_run":1,"bridge_provider":"native","game_build":"verified",
+            "hp":hp,"deathdoor_hero_count":doors,"inventory_status":"reconciled",
+            "item_stacks":{"Temp_Dmg_Per_Health_Globe":1}
+        });
+        let run = timed(&[
+            (0, sample(55, 0)), (250, sample(0, 1)), (500, sample(0, 1)), (750, sample(22, 0)),
+        ]);
+        let resets: Vec<_> = run.marks.iter().filter(|m| m.label.contains("damage bonus reset")).collect();
+        assert_eq!(resets.len(),1);
+        assert_eq!(resets[0].ms,250);
+        assert!(run.marks.iter().any(|m| m.label.starts_with("Revived")));
+        assert_eq!(run.at(750).party[0]["item_stacks"][crate::grass::ID], 1);
+        let resumed = timed(&[(0, sample(0, 1)), (250, sample(22, 0))]);
+        assert!(!resumed.marks.iter().any(|m| m.label.contains("damage bonus reset")));
+    }
+
+    #[test]
     fn one_revival_at_the_down_preserves_other_events_and_uses_game_time() {
         let sample = |play, hp, doors, feathers, lvl| {
             json!({

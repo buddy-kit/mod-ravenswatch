@@ -134,7 +134,7 @@ Use the D-pad or left stick to browse. Confirm a talent slot or the diamond **+*
 
 Choose a gaming device in the top selector. Use **Save & target** in the editor or **Set as target** in a saved build. Check the destination and confirmation before starting the game. A paired device needs a compatible Buddy plugin, networking and permission to edit settings. If confirmation fails, refresh the target before retrying. All Devices has no single destination. Selecting a remote device never falls back to local targeting.
 
-The overlay favors missing goals among verified offers for the matching hero. Unknown ranks, incomplete offers and unsupported menus can limit suggestions. The Magic Mirror budget estimates the price if a copy is offered. **Clear target** restores ordinary advice on the selected device. **Collection alerts** in overlay settings are optional and off by default.
+The overlay favors missing goals among verified offers for the matching hero. Unknown ranks, incomplete offers and unsupported menus can limit suggestions. The Magic Mirror budget estimates the price if a copy is offered. **Clear target** restores ordinary advice on the selected device. **Collection alerts** in overlay settings are optional and off by default. They show completed sets and remind you to collect healing orbs after a confirmed Hungry Grass reset. Run History records the reset separately from revival. Orb pickups remain unmeasured.
 
 ### Reviewing advice
 

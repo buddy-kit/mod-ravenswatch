@@ -24,6 +24,8 @@ mod desktop {
 #[cfg(any(feature = "desktop", all(feature = "report-index", not(target_arch = "wasm32"))))]
 pub use desktop::plugin;
 mod grants;
+#[cfg(any(feature = "desktop", feature = "report-index", windows, target_os = "linux", test))]
+mod grass;
 mod heroes;
 mod history;
 mod hud;
