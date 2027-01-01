@@ -134,7 +134,7 @@ impl App {
                     ui.columns(cols, |cells| {
                         for (i, cell) in row.zip(cells) {
                             let name = &labels[i];
-                            let focused = m.cursor == i;
+                            let focused = m.page == Page::Heroes && m.cursor == i;
                             let (r, hit) = cell.allocate_exact_size(
                                 vec2(cell.available_width(), 154.),
                                 Sense::click() - Sense::focusable_noninteractive(),
