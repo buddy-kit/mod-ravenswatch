@@ -31,6 +31,8 @@ The current release candidate is 0.8.0-rc2.
 
 ### Fixed
 
+- **Desktop + In-game** — Reject duplicate Legendary and Cursed stacks in build goals. Pause reward suggestions when an offer still shows an owned unique object, including Hungry Grass after revival.
+
 - **In-game** — Favor a spare parry over Defense cooldown reduction for Sun Wukong. Successful blocks reset Empty Palm, while Moonstone and collection bonuses still count.
 
 - **CLI** — Match Run History when identifying legacy Avalon victories and saved checkpoints in regression reports.

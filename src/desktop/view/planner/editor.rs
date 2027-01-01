@@ -87,7 +87,7 @@ impl Picker {
     fn adjustable(&self, id: &str) -> bool {
         !id.is_empty()
             && self.slot != 4
-            && (self.slot < 10 || !matches!(rarity(id), "Legendary" | "Cursed"))
+            && (self.slot < 10 || !items::unique_object(id))
     }
     fn reset(&mut self, p: &Plan, i: usize) {
         let id = &self.options[i];
