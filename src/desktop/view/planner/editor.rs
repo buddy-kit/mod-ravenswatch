@@ -360,7 +360,7 @@ impl App {
         let p = &m.draft;
         let g = &p.goals;
         let slots = positions(p);
-        let mortar = effects::mortar(&g.items).is_some();
+        let mortar = effects::has_mortar(&g.items);
         let end = OBJECT + g.items.len() + 1;
         let mut rows = vec![0..FIRST, FIRST..OBJECT];
         rows.extend((OBJECT..end).step_by(10).map(|i| i..end.min(i + 10)));
@@ -414,9 +414,6 @@ impl App {
                     if row.start == OBJECT {
                         ui.add_space(12.);
                         gallery::heading(ui, "Magical objects", g.items.len().to_string());
-                        if let Some(summary) = effects::mortar(&g.items) {
-                            ui.colored_label(GOLD, summary);
-                        }
                     }
                     ui.horizontal(|ui| {
                         for i in row.clone() {

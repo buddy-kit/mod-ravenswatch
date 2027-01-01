@@ -60,6 +60,7 @@ The current release candidate is 0.8.0-rc6.
 
 ### Changed
 
+- **Desktop** — Keep the Mortar damage total in Effects and remove the duplicate summary from magical object grids.
 - **Desktop** — Show the active controller or keyboard glyph inside each build adjustment button.
 - **Desktop** — Keep build editor descriptions below the grid and use one set of rarity and quantity controls for the highlighted slot. Controller and keyboard shortcuts remain available.
 - **Desktop** — Match Run History magical objects to the rarity-colored diamonds in Builds. Keep square talent frames and compact stack counts.

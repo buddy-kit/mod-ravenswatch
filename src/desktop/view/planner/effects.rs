@@ -24,15 +24,8 @@ fn legendary(goal: &Goal) -> bool {
     items::catalog_item(&goal.id).is_some_and(|it| it.rarity == "Legendary")
 }
 
-pub(super) fn mortar(goals: &[Goal]) -> Option<String> {
-    if !goals.iter().any(|o| o.id == MORTAR) {
-        return None;
-    }
-    let n = goals.iter().filter(|o| legendary(o)).count();
-    Some(format!(
-        "Mortar · {n} planned Legendaries destroyed · +{} DMG",
-        50 * n
-    ))
+pub(super) fn has_mortar(goals: &[Goal]) -> bool {
+    copies(goals, MORTAR) > 0
 }
 
 fn copies(goals: &[Goal], id: &str) -> u64 {
@@ -129,7 +122,7 @@ fn level_ten_hp(plan: &Plan, stats: &Stats, total_vitality: Option<u16>) -> Opti
 impl Scenario {
     fn stats(&self, p: &Plan) -> Stats {
         let goals = &p.goals.items;
-        let consumed = copies(goals, MORTAR) > 0;
+        let consumed = has_mortar(goals);
         let n = |id: &str| {
             goals
                 .iter()
