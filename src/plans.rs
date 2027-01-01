@@ -167,11 +167,11 @@ pub fn guidance(row: &Row, base: Advice) -> Advice {
 
 fn targeted(row: &Row, plan: &Plan, base: &Advice) -> Option<Advice> {
     let g = &plan.goals;
-    if heroes::identify(row)?.name != g.hero || items::prioritize_survival(row) {
-        return None;
-    }
     if base.kind == AdviceKind::Info {
         return mirror_budget(row, g);
+    }
+    if heroes::identify(row)?.name != g.hero || items::prioritize_survival(row) {
+        return None;
     }
     if row.get("skill_menu").and_then(|v| v.as_u64()) == Some(1) {
         let talent = heroes::target_talent(row, &g.talents)?;
@@ -331,32 +331,123 @@ mod tests {
     }
 }
 
-// The menu confirms the context, not which individual cards are enabled.
+pub(crate) struct MirrorTarget<'a> {
+    pub name: &'a str,
+    pub cost: u32,
+    pub shards: u32,
+    held: u64,
+    wanted: u64,
+}
+
+// The route and the open menu budget for the same cheapest missing copy.
+// Neither confirms which cards the Mirror actually offers.
+pub(crate) fn mirror_target<'a>(row: &Row, goals: &'a Goals) -> Option<MirrorTarget<'a>> {
+    if row.get("inventory_status")? != "reconciled"
+        || row
+            .get("review_inventory_unknown")
+            .is_some_and(|v| v == true)
+        || crate::coach::limited(row)
+        || heroes::identify(row)?.name != goals.hero
+        || items::prioritize_survival(row)
+        || crate::modifiers::Modifiers::read(row).no_feathers
+        || row
+            .get("revives")
+            .and_then(|v| v.as_u64())
+            .is_some_and(|n| n <= 1)
+    {
+        return None;
+    }
+    let held = row.get("item_stacks")?.as_object()?;
+    let shards = items::balance(row)?;
+    goals
+        .items
+        .iter()
+        .filter_map(|goal| {
+            let count = held.get(&goal.id)?.as_u64()?;
+            // A linked save can still include a traded card. Do not rank
+            // disputed ownership or promote replay estimates to verified stacks.
+            if count == 0
+                || count >= goal.count
+                || row
+                    .get("review_stacks")
+                    .is_some_and(|review| review.get(&goal.id) != held.get(&goal.id))
+            {
+                return None;
+            }
+            Some(MirrorTarget {
+                name: items::name(&goal.id),
+                cost: u32::from(items::mirror_cost(row, &goal.id)?),
+                shards,
+                held: count,
+                wanted: goal.count,
+            })
+        })
+        .min_by_key(|target| target.cost)
+}
+
 fn mirror_budget(row: &Row, goals: &Goals) -> Option<Advice> {
     if row.get("selection_kind")? != "mirror"
         || row.get("selection_screen")? != "MagicMirrorMenu"
         || row.get("selection_serial")?.as_u64()? == 0
-        || row.get("inventory_status")? != "reconciled"
         || row.get("selection_blocked").is_some_and(|v| v == true)
-        || crate::coach::limited(row)
-        || crate::modifiers::Modifiers::read(row).no_feathers
-        || row.get("revives").and_then(|v| v.as_u64()).is_some_and(|n| n <= 1)
         || row.get("shop").is_some_and(|v| v == 1)
-    { return None; }
-    let held = row.get("item_stacks")?.as_object()?;
-    let shards = items::balance(row)?;
-    goals.items.iter().find_map(|goal| {
-        let n = held.get(&goal.id)?.as_u64()?;
-        if n == 0 || n >= goal.count { return None; }
-        let cost = u32::from(items::mirror_cost(row, &goal.id)?);
-        let budget = if cost > shards {format!("{} short",cost-shards)} else {format!("{} left",shards-cost)};
-        Some(Advice {
-            kind: AdviceKind::Info,
-            pair: None,
-            title: format!("Mirror target · {}",items::name(&goal.id)),
-            detail: format!("{n}/{} · If offered ~{cost} shards · {budget}",goal.count),
-        })
+    {
+        return None;
+    }
+    let MirrorTarget {
+        name,
+        cost,
+        shards,
+        held,
+        wanted,
+    } = mirror_target(row, goals)?;
+    let budget = if cost > shards {
+        format!("{} short", cost - shards)
+    } else {
+        format!("{} left", shards - cost)
+    };
+    Some(Advice {
+        kind: AdviceKind::Info,
+        pair: None,
+        title: format!("Mirror target · {name}"),
+        detail: format!("{held}/{wanted} · If offered ~{cost} shards · {budget}"),
     })
+}
+
+#[test]
+fn mirror_rechecks_targets_and_discounts_after_each_purchase() {
+    use serde_json::json;
+    let mut row = json!({"selection_screen":"MagicMirrorMenu","selection_kind":"mirror","selection_serial":1,
+        "hero_name":"Beowulf","hp":90,"max_hp":100,"inventory_status":"reconciled","shards":229,
+        "item_stacks":{"Damage_Attack":1,"Reduce_All_DS_Price":1},
+        "reduce_all_dream_shard_prices":0.9,"dream_shard_costs_modifier":1});
+    let goals = Goals {
+        hero: "Beowulf".into(),
+        items: ["Damage_Attack", "Reduce_All_DS_Price"]
+            .map(|id| Goal {
+                id: id.into(),
+                count: 2,
+            })
+            .to_vec(),
+        ..Default::default()
+    };
+    let preview = |v: &serde_json::Value| mirror_budget(v.as_object().unwrap(), &goals);
+    let first = preview(&row).unwrap();
+    assert_eq!(first.title, "Mirror target · Dreamcatcher");
+    assert_eq!(first.detail, "1/2 · If offered ~90 shards · 139 left");
+    row["shards"] = json!(139);
+    row["item_stacks"]["Reduce_All_DS_Price"] = json!(2);
+    row["reduce_all_dream_shard_prices"] = json!(0.81);
+    assert_eq!(
+        preview(&row).unwrap().detail,
+        "1/2 · If offered ~122 shards · 17 left"
+    );
+    row["selection_blocked"] = json!(true);
+    assert!(preview(&row).is_none());
+    row["selection_blocked"] = json!(false);
+    row["selection_serial"] = json!(2);
+    row["item_stacks"]["Damage_Attack"] = json!(2);
+    assert!(preview(&row).is_none());
 }
 
 #[test]
