@@ -80,7 +80,14 @@ fn tier(n: u64) -> &'static str {
     }
 }
 
+fn held_count(id: &str, count: u64) -> u64 {
+    if items::unique_object(id) { count.min(1) } else { count }
+}
+
 pub fn stacks(r: &Row) -> BTreeMap<String, u64> {
+    if r.get("review_inventory_unknown").is_some_and(|v| v == true) {
+        return BTreeMap::new();
+    }
     if let Some(items) = r
         .get("review_stacks")
         .or_else(|| r.get("item_stacks"))
@@ -88,7 +95,7 @@ pub fn stacks(r: &Row) -> BTreeMap<String, u64> {
     {
         return items
             .iter()
-            .filter_map(|(id, v)| Some((id.clone(), v.as_u64()?)))
+            .filter_map(|(id, v)| Some((id.clone(), held_count(id, v.as_u64()?))))
             .collect();
     }
     let mut list = BTreeMap::new();
@@ -97,7 +104,7 @@ pub fn stacks(r: &Row) -> BTreeMap<String, u64> {
             && items::catalog_item(id).is_some_and(|it| it.rarity != "Powerups")
             && let Ok(count) = n.parse()
         {
-            list.insert(id.to_owned(), count);
+            list.insert(id.to_owned(), held_count(id, count));
         }
     }
     if list.is_empty() {
@@ -106,7 +113,8 @@ pub fn stacks(r: &Row) -> BTreeMap<String, u64> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            *list.entry(id.to_string()).or_default() += 1;
+            let n = list.entry(id.to_string()).or_default();
+            *n = held_count(id, *n + 1);
         }
     }
     list
@@ -578,6 +586,7 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
                 | "review_stacks"
                 | "review_reload"
                 | "review_trades"
+                | "review_inventory_unknown"
                 | "review_includes_save"
                 | "game_build"
                 | "game_build_sha256"

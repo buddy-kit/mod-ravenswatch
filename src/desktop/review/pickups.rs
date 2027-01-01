@@ -29,9 +29,7 @@ impl Pickups {
         let added = pair[0].max(pair[1]) - before;
         if added > 0 {
             let count = self.counts.entry(item.id.clone()).or_default();
-            if *count == 0 || !matches!(item.rarity.as_str(), "Legendary" | "Cursed") {
-                *count = count.saturating_add(added);
-            }
+            *count = held_count(id, count.saturating_add(added));
         }
     }
 
@@ -205,6 +203,8 @@ impl Pickups {
             }
         }
         if self.removed {
+            // Cumulative grants cannot establish what survived a removal.
+            row.insert("review_inventory_unknown".into(), true.into());
             return;
         }
         if totals != self.totals || self.counts.is_empty() {
@@ -406,6 +406,35 @@ impl CardTrade {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn removal_blocks_grant_fallback_until_inventory_returns() {
+        let mut history = Pickups::default();
+        let mut row = json!({"grant_totals":"Damage_Attack=3","hero_name":"Beowulf"});
+        history.update(row.as_object_mut().unwrap());
+        assert_eq!(stacks(row.as_object().unwrap())["Damage_Attack"], 3);
+        history.removal();
+        for _ in 0..2 {
+            let mut next = json!({"grant_totals":"Damage_Attack=3","hero_name":"Beowulf"});
+            history.update(next.as_object_mut().unwrap());
+            assert!(stacks(next.as_object().unwrap()).is_empty());
+        }
+        let mut restored = json!({"inventory_status":"reconciled","item_stacks":{"Damage_Attack":2},"grant_totals":"Damage_Attack=3"});
+        history.update(restored.as_object_mut().unwrap());
+        assert_eq!(stacks(restored.as_object().unwrap())["Damage_Attack"], 2);
+    }
+
+    #[test]
+    fn additional_grants_only_stack_on_repeatable_items() {
+        let mut history = Pickups::default();
+        for id in ["Damage_Attack","Temp_Dmg_Per_Health_Globe"] {
+            history.record(10,id,true,1);
+            history.record(10,id,false,2);
+            history.record(11,id,false,2);
+        }
+        assert_eq!(history.counts["Damage_Attack"],4);
+        assert_eq!(history.counts["Temp_Dmg_Per_Health_Globe"],1);
+    }
 
     #[test]
     fn only_a_stale_linked_checkpoint_needs_the_trade_subtracted() {

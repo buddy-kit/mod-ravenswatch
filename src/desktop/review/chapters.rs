@@ -86,12 +86,13 @@ impl Run {
             // Grant counters restart on resume. A reconciled snapshot already includes the save.
             if !row.contains_key("item_stacks")
                 && !row.contains_key("review_includes_save")
+                && !row.contains_key("review_inventory_unknown")
                 && (row.contains_key("grant_totals") || row.contains_key("review_stacks"))
             {
                 let mut combined = inventory.clone();
                 for (id, count) in stacks(row) {
-                    let entry = combined.entry(id).or_default();
-                    *entry = entry.saturating_add(count);
+                    let entry = combined.entry(id.clone()).or_default();
+                    *entry = held_count(&id, entry.saturating_add(count));
                 }
                 row.insert("review_stacks".into(), serde_json::json!(combined));
             } else if let Some(traded) = &traded {
