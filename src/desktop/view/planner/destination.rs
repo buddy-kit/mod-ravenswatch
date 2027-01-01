@@ -11,6 +11,9 @@ pub(super) struct Destination {
 }
 
 impl Destination {
+    pub(super) fn show_result(&self) -> bool {
+        self.writing
+    }
     fn send(&mut self, req: Request) {
         let id = self.key.as_ref().unwrap().0.clone();
         self.writing = !matches!(req, Request::Read(_));

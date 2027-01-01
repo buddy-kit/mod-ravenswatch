@@ -614,10 +614,10 @@ fn finished_run_keyboard_stages_only_the_chosen_attachment() -> anyhow::Result<(
     let result = (|| -> anyhow::Result<()> {
         for i in 0..110 {
             let key = match i {
-                30|40|70 => Some(Key::R),
-                32 => Some(Key::Escape),
-                42 => Some(Key::ArrowDown),
-                44|72 => Some(Key::Enter),
+                30 | 40 | 70 => Some(Key::Y),
+                32 | 42 | 46 | 72 => Some(Key::ArrowDown),
+                34 | 44 | 48 | 74 | 76 => Some(Key::Enter),
+                36 | 38 => Some(Key::Escape),
                 _ => None,
             };
             let mut input = egui::RawInput {
@@ -678,8 +678,8 @@ fn build_editor_saves_targets_only_a_gaming_device_and_cancels_delete_on_handhel
     let mut child = Command::new(env!("CARGO_BIN_EXE_ravenswatch-buddy"))
         .env("RW_BUDDY_HOME", home.path())
         .env("BUDDY_DATA_DIR", home.path())
-        .args(["--buddy-plugin-ui", "--library"])
-        .arg(home.path())
+        .env("RW_BUDDY_GAME_DIR", home.path().join("no-install"))
+        .arg("--buddy-plugin-ui")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
@@ -689,9 +689,11 @@ fn build_editor_saves_targets_only_a_gaming_device_and_cancels_delete_on_handhel
     for key in [
         Tab, Enter, Enter, ArrowDown, Enter, Enter, F,
         ArrowDown, Enter, Enter, Enter, R, Escape,
-        ArrowUp, ArrowUp, Enter, Enter, Enter, Enter,
-        ArrowUp, Enter, Escape,
-    ] {
+        ArrowUp, ArrowUp, Enter,
+        Y, ArrowDown, Enter, Enter,
+    ].into_iter().chain(cfg!(target_os = "macos").then_some(Escape))
+        .chain([Y, ArrowUp, Enter, Enter, Escape])
+    {
         for pressed in [true, false] {
             let mut input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(

@@ -66,6 +66,7 @@ pub struct Input {
     pub back: bool,
     pub action: bool,
     pub star: bool,
+    pub menu: bool,
     pub bookmark: bool,
     pub compare: bool,
     pub analysis: bool,
@@ -206,6 +207,7 @@ impl Pad {
         input.back = edge(1);
         input.action = edge(2);
         input.star = edge(3);
+        input.menu = input.star;
         input.analysis = edge(7);
         input.help = edge(8);
     }
@@ -318,6 +320,9 @@ impl Controls {
                 back: p(Key::Escape),
                 action: p(Key::R),
                 star: p(Key::F),
+                menu: shortcut(Key::Y) || i.events.iter().any(|e| matches!(e, Event::Key {
+                    key: Key::F10, pressed: true, repeat: false, modifiers, ..
+                } if *modifiers == egui::Modifiers::SHIFT)),
                 analysis: shortcut(Key::I),
                 bookmark: shortcut(Key::M),
                 compare: shortcut(Key::C),

@@ -211,6 +211,35 @@ mod tests {
         id
     }
 
+    #[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+    #[test]
+    fn local_delete_checks_every_resumed_chapter_before_removing_any() {
+        use crate::desktop::{delete, source::Source};
+        use std::fs;
+        let tmp = library::tests::Temp::new();
+        let dir = tmp.recordings();
+        let src = Source { root: tmp.0.clone(), local: true, all_devices: false, peer: None };
+        let first = segment(&dir, 0, Some(""), "");
+        let second = segment(&dir, 1, Some(&first), "");
+        let mut index = Index::default();
+        let live = index.scan(&tmp.0).unwrap().remove(0);
+        assert!(delete::entry(&src, &live, &mut index).is_err());
+        for id in [&first, &second] {
+            let path = dir.join(format!("{id}.jsonl"));
+            let body = fs::read(&path).unwrap();
+            fs::write(path.with_extension("jsonl.zst"), zstd::encode_all(body.as_slice(), 1).unwrap()).unwrap();
+            fs::remove_file(path).unwrap();
+        }
+        let run = index.scan(&tmp.0).unwrap().remove(0);
+        assert_eq!(run.parts.len(), 2);
+        let mut stale = (*run).clone();
+        stale.parts.pop();
+        assert!(delete::entry(&src, &stale, &mut index).is_err());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        delete::entry(&src, &run, &mut index).unwrap();
+        assert!(index.scan(&tmp.0).unwrap().is_empty());
+    }
+
     #[test]
     fn legacy_and_linked_chapters_show_one_build_and_one_result() {
         for explicit in [false, true] {

@@ -3,7 +3,6 @@ use Action::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
-    Share,
     Bookmark,
     Analysis,
     Pages,
@@ -11,9 +10,8 @@ enum Action {
     #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
     Builds,
     Events,
-    Restore,
     Latest,
-    Favorite,
+    ContextMenu,
     Scroll,
     Inspect,
     Social,
@@ -24,56 +22,23 @@ enum Action {
     Select,
     Devices,
     Back,
-    Cancel,
-    Confirm,
 }
 const SETTINGS: &[Action] = &[
     Pages, Setting, Change, Select, Apply, Scroll, Back,
 ];
-const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, Favorite, Share, Bookmark, Analysis, Scroll];
-const SAVES: &[Action] = &[Pages, Browse, Inspect, Restore, Favorite, Scroll];
-fn actions_for(tab: Tab, local_restore: bool) -> &'static [Action] {
+const RUNS: &[Action] = &[Pages, Browse, Events, Latest, Inspect, ContextMenu, Bookmark, Analysis, Scroll];
+const SAVES: &[Action] = &[Pages, Browse, Inspect, ContextMenu, Scroll];
+fn actions_for(tab: Tab) -> &'static [Action] {
     match tab {
         Tab::Runs => RUNS,
         #[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-        Tab::Builds => &[Pages, Builds, Change, Select, Back, Scroll],
-        Tab::Saves if !local_restore => &[Pages, Browse, Inspect, Favorite, Scroll],
+        Tab::Builds => &[Pages, Builds, ContextMenu, Change, Select, Back, Scroll],
         Tab::Saves => SAVES,
         Tab::Options => SETTINGS,
     }
 }
 
-const RESTORE_HEIGHT: f32 = 64.;
-
 impl Action {
-    fn paint(
-        self,
-        p: &Painter,
-        bar: Rect,
-        texture: Option<TextureId>,
-        device: Device,
-        saved: bool,
-        color: Color32,
-    ) {
-        let (label, hint_text, keys) = self.prompt(device, saved);
-        let x = bar.center().x;
-        p.text(
-            pos2(x, bar.center().y + 14.),
-            Align2::CENTER_CENTER,
-            label,
-            face(17.),
-            color,
-        );
-
-        keycaps(
-            p,
-            pos2(x, bar.center().y - 12.),
-            texture,
-            device,
-            hint_text,
-            keys,
-        );
-    }
     fn prompt(self, device: Device, saved: bool) -> (&'static str, &'static str, &'static [usize]) {
         let [a, b, x, y] = device.labels();
         let (pages, sections) = device.navigation_labels();
@@ -111,10 +76,6 @@ impl Action {
                 "Left / Right",
                 if pad { &[12, 13] } else { &[10, 11] },
             ),
-            Share => ("Share replay or build", if pad {x} else {"R"}, if pad { &[2] } else { &[0] }),
-            Restore => ("Restore", x, if pad { &[2] } else { &[0] }),
-            Cancel => ("Cancel", b, if pad { &[1] } else { &[0] }),
-            Confirm => ("OK", a, if pad { &[0] } else { &[17] }),
             Back => ("Back", b, if pad { &[1] } else { &[0] }),
             Select => ("Select", a, if pad { &[0] } else { &[17] }),
             Devices => (
@@ -124,7 +85,8 @@ impl Action {
             ),
             Apply => ("Apply", x, if pad { &[2] } else { &[0] }),
             Latest => ("Latest event", a, if pad { &[0] } else { &[17] }),
-            Favorite => ("Favorite", y, if pad { &[3] } else { &[0] }),
+            ContextMenu if pad => ("Context Menu", y, &[3]),
+            ContextMenu => ("Context Menu  (or right-click)", "Y", &[0]),
             Scroll => (
                 "Scroll",
                 if pad { "RS" } else { "Wheel" },
@@ -133,34 +95,6 @@ impl Action {
         }
     }
 }
-pub(super) fn confirm_buttons(
-    ui: &mut Ui,
-    device: Device,
-    texture: Option<TextureId>,
-) -> [bool; 2] {
-    ui.horizontal(|ui| {
-        let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.;
-        [Cancel, Confirm].map(|action| {
-            let (rect, response) =
-                ui.allocate_exact_size(vec2(width, RESTORE_HEIGHT), Sense::click());
-            let response = response.on_hover_cursor(CursorIcon::PointingHand);
-            let fill = if response.hovered() { EDGE } else { INK };
-            ui.painter()
-                .rect(rect, 3., fill, Stroke::new(1_f32, EDGE), StrokeKind::Inside);
-            action.paint(
-                ui.painter(),
-                rect,
-                texture,
-                device,
-                true,
-                if action == Confirm { GOLD } else { PAPER },
-            );
-            response.clicked()
-        })
-    })
-    .inner
-}
-
 impl Device {
     fn menu(self) -> &'static str {
         match self {
@@ -262,12 +196,6 @@ pub(super) fn keycaps(
     }
 }
 
-#[cfg(all(feature="buddy-plugin-ui",not(target_arch="wasm32")))]
-pub(super) fn share_key(p: &Painter, c: Pos2, device: Device, texture: Option<TextureId>) {
-    let (_, hint, keys) = Share.prompt(device, false);
-    keycaps(p, c, texture, device, hint, keys);
-}
-
 pub(super) fn help_key(p: &Painter, c: Pos2, device: Device, texture: Option<TextureId>) {
     let (_, label, keys) = HelpKey.prompt(device, false);
     keycaps(p, c, texture, device, label, keys);
@@ -323,12 +251,11 @@ impl App {
                         );
                         let texture = self.texture(ui, "", device.sheet());
                         let texture = self.textures.get(&texture).map(|t| t.id());
-                        let actions = actions_for(self.tab, self.src.can_restore());
+                        let actions = actions_for(self.tab);
                         for action in actions
                             .iter()
                             .copied()
                             .filter(|action| !device.pad() || *action != Bookmark)
-                            .filter(|action| cfg!(feature = "buddy-plugin-ui") || *action != Share)
                             .chain((cfg!(feature = "buddy-plugin-ui") && self.tab != Tab::Options).then_some(Devices))
                             .chain((cfg!(feature = "buddy-plugin-ui")).then_some(Social))
                             .chain([HelpKey])
@@ -372,10 +299,10 @@ impl App {
 fn help_matches_available_commands() {
     let (_, label, cells) = Bookmark.prompt(Device::Keys, false);
     assert_eq!(label, "M");
-    assert_eq!(cells, Favorite.prompt(Device::Keys, false).2);
+    assert_eq!(cells, ContextMenu.prompt(Device::Keys, false).2);
     assert_eq!(cells, &[0]);
-    assert!(actions_for(Tab::Saves, true).contains(&Restore));
-    assert!(!actions_for(Tab::Saves, false).contains(&Restore));
+    assert!(actions_for(Tab::Saves).contains(&ContextMenu));
+    assert!(actions_for(Tab::Runs).contains(&ContextMenu));
     assert!(RUNS.contains(&Latest) && !SAVES.contains(&Latest));
     for page in [RUNS, SAVES, SETTINGS] {
         assert!(page.contains(&Pages) && page.contains(&Scroll));
@@ -388,16 +315,12 @@ fn help_matches_available_commands() {
         Device::Xbox,
         Device::Switch,
     ] {
-        assert_eq!(Restore.prompt(device, true).1, device.labels()[2]);
+
         if device.pad() {
+            assert_eq!(ContextMenu.prompt(device, false).1, device.labels()[3]);
             assert_eq!(Analysis.prompt(device, false).2, &[19]);
             assert_eq!(HelpKey.prompt(device, false).2, &[20]);
             assert_eq!(Social.prompt(device, false).2, &[16]);
-        }
-        for (action, equivalent) in [(Cancel, Back), (Restore, Apply)] {
-            let (_, key, glyph) = action.prompt(device, true);
-            let (_, expected_key, expected_glyph) = equivalent.prompt(device, false);
-            assert_eq!((key, glyph), (expected_key, expected_glyph));
         }
     }
 }
@@ -422,7 +345,7 @@ mod coverage {
             .iter()
             .chain(SAVES)
             .chain(SETTINGS)
-            .chain(&[Cancel, Confirm, Social, HelpKey, Devices])
+            .chain(&[Back, Select, Social, HelpKey, Devices])
             .copied()
             .filter(|a| !device.pad() || *a != Bookmark)
         {

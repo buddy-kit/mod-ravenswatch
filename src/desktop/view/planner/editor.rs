@@ -1030,10 +1030,9 @@ fn handheld_and_desktop_picker_restore_focus_and_cancel_edits() {
             star: true,
             ..Default::default()
         };
+        frame(&mut app, accept());
+        assert_eq!(app.planner.page, Page::Edit);
         for input in [
-            accept(),
-            down(),
-            accept(),
             down(),
             accept(),
             up_tier(),

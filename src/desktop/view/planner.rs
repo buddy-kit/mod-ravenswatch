@@ -24,7 +24,6 @@ use std::path::PathBuf;
 enum Page {
     #[default]
     Library,
-    Detail,
     Targets,
     Heroes,
     Runs,
@@ -32,7 +31,6 @@ enum Page {
     Edit,
     Picker,
     Rename,
-    Delete,
 }
 #[derive(Default)]
 pub(in crate::desktop) struct Planner {
@@ -189,7 +187,6 @@ impl Planner {
         }
         self.commit(false)?;
         self.index = Some(self.index.unwrap_or(self.saved.len() - 1));
-        self.go(Page::Detail);
         Ok(())
     }
 
@@ -360,14 +357,12 @@ impl App {
                     match page {
                         Library => "Builds",
                         Heroes => "Choose a hero",
-                        Detail => "Build details",
                         Targets => "Target on all devices",
                         Runs => "Extract from a run",
                         Imports => "Imported builds & replays",
                         Edit => "Edit build",
                         Picker => m.picker.heading(),
                         Rename => "Name your build",
-                        Delete => "Delete this build?",
                     },
                     26.,
                 )
@@ -394,7 +389,9 @@ impl App {
         } else {
             m.targets = Default::default();
         }
-        if matches!(page, Detail | Edit) {
+        if page == Edit
+            || (page == Library && m.destination.show_result() && self.actions.is_none())
+        {
             if let Some(id) = remote {
                 let name = self
                     .device_names
@@ -407,7 +404,7 @@ impl App {
             } else {
                 ui.label(small("Target destination · This device"));
             }
-        } else {
+        } else if self.actions.is_none() {
             m.destination = Default::default();
         }
         if page == Targets {
@@ -442,9 +439,6 @@ impl App {
             }
             Imports => "Choose a build or a downloaded replay to save a local copy.",
             Runs => "Uses the final recorded build from the selected library.",
-            Delete => {
-                "Only this local plan will be removed. Your runs and original files stay intact."
-            }
             Rename => "",
             _ => "An active target replaces the previous target for this hero.",
         };
@@ -457,37 +451,10 @@ impl App {
         }
         let fixed: &[&str] = match page {
             Library => LIBRARY_ACTIONS,
-            Detail => &[
-                if remote.is_some() && !m.destination.ready() {
-                    "Refresh target"
-                } else if !local && remote.is_none() {
-                    "Target on all devices"
-                } else if remote.is_some() && m.destination.active(&m.draft)
-                    || local && m.draft.active
-                {
-                    "Clear target"
-                } else {
-                    "Set as target"
-                },
-                "Edit build",
-                if m.draft.favorite {
-                    "Remove favorite"
-                } else {
-                    "Favorite"
-                },
-                "Share build",
-            ],
-            Delete => &["Cancel", "Delete permanently"],
             _ => &[],
         };
         labels.extend(fixed.iter().map(|s| s.to_string()));
         match page {
-            Detail => {
-                if remote.is_some() || local {
-                    labels.push("Target on all devices".into());
-                }
-                labels.push("Delete build".into());
-            }
             Library => labels.extend(order.iter().map(|&i| m.saved[i].name.clone())),
             Heroes => labels.extend(heroes::plan_catalog().map(|(h, _)| h.into())),
             Runs => labels.extend(runs.iter().map(|r| {
@@ -547,7 +514,18 @@ impl App {
                                 ui.add_sized([ui.available_width(), 40.], button)
                                     .on_hover_text(label)
                             };
-                            if hit.clicked() {
+                            if page == Library
+                                && i >= LIBRARY_ACTIONS.len()
+                                && (hit.secondary_clicked() || (focus && input.menu))
+                            {
+                                m.inspect = None;
+                                m.cursor = i;
+                                m.index = Some(order[i - LIBRARY_ACTIONS.len()]);
+                                m.draft = m.saved[m.index.unwrap()].clone();
+                                self.actions =
+                                    Some(actions::Menu::build(hit.rect, m.draft.favorite));
+                                select = false;
+                            } else if hit.clicked() {
                                 m.cursor = i;
                                 select = true;
                             }
@@ -612,8 +590,7 @@ impl App {
                     if page == Library {
                         shown.active = m.targets.active(p, local, remote);
                     } else if !local {
-                        shown.active =
-                            page == Detail && remote.is_some() && m.destination.active(p);
+                        shown.active = false;
                     }
                     self.plan_preview(ui, &shown, &mut m.inspect, input);
                 });
@@ -637,7 +614,7 @@ impl App {
                 _ => {
                     m.index = Some(order[i - LIBRARY_ACTIONS.len()]);
                     m.draft = preview.unwrap();
-                    m.go(Detail)
+                    m.go(Edit)
                 }
             },
             Heroes => {
@@ -659,37 +636,6 @@ impl App {
                 m.create(hero)
             }
             Runs | Imports => m.edit(preview.ok_or("No compatible build recorded")?),
-            Detail => match i {
-                0 if remote.is_some() => m.destination.update(&m.draft, true)?,
-                0 if !local => self.all_targets(m)?,
-                4 if remote.is_some() || local => self.all_targets(m)?,
-                0 | 2 => {
-                    if i == 0 {
-                        m.draft.active ^= true
-                    } else {
-                        m.draft.favorite ^= true
-                    }
-                    m.commit(false)?
-                }
-                1 => m.go(Edit),
-                3 => {
-                    if self.share_task.is_none() {
-                        let p = m.draft.clone();
-                        self.share_task = Some(std::thread::spawn(move || {
-                            plan::share_saved(&p).map_err(|e| e.to_string())
-                        }));
-                        m.message = "Preparing to share…".into()
-                    }
-                }
-                _ => m.go(Delete),
-            },
-            Delete => {
-                if i == 1 {
-                    m.commit(true)?
-                } else {
-                    m.back();
-                }
-            }
             Edit | Picker | Targets => unreachable!(),
             Rename => {}
         }
@@ -708,5 +654,102 @@ fn shared_build_is_available_once_before_and_after_host_import() {
         std::fs::write(file, data).unwrap();
         let (found, skipped) = scan(Some(dir.path().into()), None);
         assert_eq!((found.len(), skipped), (1, 0));
+    }
+}
+
+impl Planner {
+    pub(super) fn selected_name(&self) -> &str {
+        &self.draft.name
+    }
+}
+
+impl App {
+    pub(super) fn extract_plan(&mut self, row: &Row) {
+        match plan::extract(row) {
+            Ok(p) => {
+                if self.planner.page != Page::Library {
+                    self.tell("Finish editing the current build first.");
+                    return;
+                }
+                self.tab(Tab::Builds);
+                self.planner.edit(p);
+            }
+            Err(e) => self.tell(e.to_string()),
+        }
+    }
+
+    pub(super) fn target_actions(&mut self, ui: &mut Ui) -> Vec<(actions::Command, String)> {
+        use actions::Command::*;
+        let m = &mut self.planner;
+        let mut rows = Vec::new();
+        if let Some(id) = self.src.peer.as_deref() {
+            let name = self
+                .device_names
+                .get(id)
+                .map(String::as_str)
+                .unwrap_or("Selected device");
+            m.destination.poll(ui, id, name, &m.draft.goals.hero);
+            let label = if !m.destination.ready() {
+                "Refresh target"
+            } else if m.destination.active(&m.draft) {
+                "Clear target"
+            } else {
+                "Selected device"
+            };
+            rows.push((Device, label.into()));
+        } else if self.src.local && !cfg!(target_os = "macos") {
+            rows.push((
+                Device,
+                if m.draft.active {
+                    "Clear target"
+                } else {
+                    "This device"
+                }
+                .into(),
+            ));
+        }
+        rows.push((All, "All devices".into()));
+        rows.push((Cancel, "Back".into()));
+        rows
+    }
+
+    pub(super) fn build_action(&mut self, cmd: actions::Command) {
+        use actions::Command::*;
+        let mut m = std::mem::take(&mut self.planner);
+        let result = match cmd {
+            Edit => {
+                m.go(Page::Edit);
+                Ok(())
+            }
+            Favorite => {
+                m.draft.favorite ^= true;
+                m.commit(false)
+            }
+            ConfirmDelete => m.commit(true),
+            Device if self.src.peer.is_some() => {
+                m.targets = Default::default();
+                m.destination.update(&m.draft, true)
+            }
+            Device if self.src.local && !cfg!(target_os = "macos") => {
+                m.draft.active ^= true;
+                m.commit(false)
+            }
+            All => self.all_targets(&mut m),
+            Share => {
+                if self.share_task.is_none() {
+                    let p = m.draft.clone();
+                    self.share_task = Some(std::thread::spawn(move || {
+                        plan::share_saved(&p).map_err(|e| e.to_string())
+                    }));
+                    self.tell("Preparing to share…");
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        };
+        if let Err(e) = result {
+            m.message = e.to_string();
+        }
+        self.planner = m;
     }
 }
