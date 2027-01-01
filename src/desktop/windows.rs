@@ -11,6 +11,7 @@ use std::{
 
 struct Detected {
     game: PathBuf,
+    executable: PathBuf,
     support: Option<crate::bridge::compatibility::Support>,
     summaries: Vec<String>,
 }
@@ -64,8 +65,39 @@ fn detect() -> Result<Detected> {
     Ok(Detected {
         support: support(&game.join("Ravenswatch.exe")).ok(),
         summaries: summaries(&game),
+        executable: game.join("Ravenswatch.exe").canonicalize()?,
         game,
     })
+}
+
+// A viewer may outlive several game windows. Make at most one automatic
+// attempt for each actual game window/process; manual retry remains available.
+#[derive(Default)]
+struct AutoAttach {
+    attempted: Option<(usize, u32)>,
+}
+
+impl AutoAttach {
+    fn ready(&mut self, game: Option<(usize, u32)>, idle: bool) -> bool {
+        let Some(game) = game else {
+            self.attempted = None;
+            return false;
+        };
+        if !idle || self.attempted == Some(game) {
+            return false;
+        }
+        self.attempted = Some(game);
+        true
+    }
+}
+
+fn window_identity(executable: &Path) -> Option<(usize, u32)> {
+    let window = crate::hud::windows::find_game(executable)?;
+    let mut pid = 0;
+    unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(window, &mut pid);
+    }
+    (pid != 0).then_some((window as usize, pid))
 }
 
 enum Update {
@@ -80,16 +112,34 @@ pub(super) struct Integration {
     detected: Option<std::result::Result<Detected, String>>,
     busy: bool,
     output: Output,
+    automatic: AutoAttach,
+    auto_enabled: bool,
+    status_seen: bool,
 }
 
 impl Integration {
     pub(super) fn idle() -> Self {
         let (send, receive) = mpsc::channel();
-        Self { send, receive, detected:None, busy:false, output:Output::Idle }
+        Self {
+            send,
+            receive,
+            detected: None,
+            busy: false,
+            output: Output::Idle,
+            automatic: AutoAttach::default(),
+            auto_enabled: false,
+            status_seen: false,
+        }
     }
 
     pub fn new() -> Self {
         let mut this = Self::idle();
+        // Explicit imported/shared recording views and standalone viewers
+        // retain their existing read-only/manual semantics.
+        this.auto_enabled = std::env::args_os()
+            .nth(1)
+            .is_some_and(|arg| arg == "--buddy-plugin-ui")
+            && std::env::args_os().nth(2).is_none();
         let poll = this.send.clone();
         std::thread::spawn(move || {
             while poll
@@ -116,10 +166,13 @@ impl Integration {
             match self.receive.try_recv().ok()? {
                 Update::Status(output) => {
                     self.output = output;
+                    self.status_seen = true;
+                    self.auto_attach();
                     continue;
                 }
                 Update::Found(result) => {
                     self.detected = Some(result);
+                    self.auto_attach();
                 }
                 Update::End(text) => {
                     self.busy = false;
@@ -128,6 +181,40 @@ impl Integration {
                 }
             }
         }
+    }
+
+    fn auto_attach(&mut self) {
+        use crate::bridge::compatibility::Support;
+        if !self.auto_enabled || !self.status_seen {
+            return;
+        }
+        let Some(Ok(info)) = &self.detected else {
+            return;
+        };
+        if !matches!(info.support, Some(Support::Full | Support::Limited(_))) {
+            return;
+        }
+        let game = window_identity(&info.executable);
+        // Never start or restart the actual game automatically. The native
+        // recorder acquires its existing launch/capture/HUD leases itself.
+        if self
+            .automatic
+            .ready(game, self.output == Output::Idle && !self.busy)
+        {
+            self.start("native", info.game.clone());
+        }
+    }
+
+    fn start(&mut self, mode: &'static str, game: PathBuf) {
+        self.busy = true;
+        let send = self.send.clone();
+        std::thread::spawn(move || {
+            let message = match launch(mode, game) {
+                Ok(()) => "HUD session closed".into(),
+                Err(error) => error.to_string(),
+            };
+            let _ = send.send(Update::End(message));
+        });
     }
 
     pub fn panel(&mut self, ui: &mut egui::Ui, compact: bool) {
@@ -175,7 +262,13 @@ impl Integration {
             if self.output == Output::Idle {
                 use crate::bridge::compatibility::Support;
                 if info.support.is_none() {
-                    ui.colored_label(amber, tr("Cannot read Ravenswatch.exe. Check the game folder.", "Не удалось прочитать Ravenswatch.exe. Проверь папку игры."));
+                    ui.colored_label(
+                        amber,
+                        tr(
+                            "Cannot read Ravenswatch.exe. Check the game folder.",
+                            "Не удалось прочитать Ravenswatch.exe. Проверь папку игры.",
+                        ),
+                    );
                 } else if info.support == Some(Support::Unknown) {
                     ui.colored_label(
                         amber,
@@ -186,13 +279,22 @@ impl Integration {
                     );
                 } else {
                     if matches!(info.support, Some(Support::Limited(_))) {
-                        ui.colored_label(amber, tr("Recording and stats only. Advice and automatic backups paused.", "Только запись и статистика. Подсказки и автокопии отключены."));
+                        ui.colored_label(
+                            amber,
+                            tr(
+                                "Recording and stats only. Advice and automatic backups paused.",
+                                "Только запись и статистика. Подсказки и автокопии отключены.",
+                            ),
+                        );
                     }
                     ui.horizontal_wrapped(|ui| {
                         if ui
                             .add_enabled(
                                 !self.busy,
-                                egui::Button::new(tr("Launch Ravenswatch", "Запустить Ravenswatch")),
+                                egui::Button::new(tr(
+                                    "Launch Ravenswatch",
+                                    "Запустить Ravenswatch",
+                                )),
                             )
                             .on_hover_text(tr(
                                 "Open Ravenswatch through Steam with Buddy Bridge",
@@ -236,15 +338,7 @@ impl Integration {
             });
         }
         if let Some(mode) = mode {
-            self.busy = true;
-            let send = self.send.clone();
-            std::thread::spawn(move || {
-                let message = match launch(mode, game) {
-                    Ok(()) => "HUD session closed".into(),
-                    Err(error) => error.to_string(),
-                };
-                let _ = send.send(Update::End(message));
-            });
+            self.start(mode, game);
         }
     }
 }
@@ -280,4 +374,19 @@ fn log_summaries_only_pair_observed_boundaries() {
         ["2026-12-23  01:09   ·   7433 damage by source"]
     );
     assert!(recent(log.lines().next().unwrap()).is_empty());
+}
+
+#[test]
+fn automatic_attach_waits_for_a_game_and_does_not_duplicate_a_recorder() {
+    let mut automatic = AutoAttach::default();
+    assert!(!automatic.ready(None, true));
+    assert!(!automatic.ready(Some((42, 100)), false));
+    assert!(automatic.ready(Some((42, 100)), true));
+    assert!(!automatic.ready(Some((42, 100)), true));
+    // A failed attempt can still be retried manually. A new process/window
+    // must not inherit the previous automatic attempt.
+    assert!(automatic.ready(Some((42, 200)), true));
+    assert!(!automatic.ready(Some((42, 200)), true));
+    assert!(!automatic.ready(None, true));
+    assert!(automatic.ready(Some((42, 200)), true));
 }

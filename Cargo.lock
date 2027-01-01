@@ -416,6 +416,7 @@ dependencies = [
 name = "buddy-plugin-api"
 version = "0.2.0-rc1"
 dependencies = [
+ "buddy-widgets",
  "dk2b-overlay-wire",
  "egui",
  "objc2 0.6.5",

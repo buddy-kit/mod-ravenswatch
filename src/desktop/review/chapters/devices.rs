@@ -11,7 +11,10 @@ impl Aliases {
         let mut candidates = BTreeMap::<_, Vec<_>>::new();
         for path in files.iter() {
             // Profile names repeat across different saves with their own summaries.
-            if path.extension().is_some_and(|ext| ext == "ob" || ext == "bin") {
+            if path
+                .extension()
+                .is_some_and(|ext| ext == "ob" || ext == "bin")
+            {
                 continue;
             }
             if let Ok(meta) = path.metadata()
@@ -157,6 +160,132 @@ fn adjacent(prev: &Run, next: &Run) -> bool {
         && num(last, "level") == num(first, "resume_level")
 }
 
+// A recorder interruption is not a chapter resume: native cumulative state
+// is already current. Require a verified seed, monotonic clocks, and identity.
+fn restart_gap(prev: &Run, next: &Run) -> Option<(u64, u64)> {
+    if prev.file == next.file
+        || prev.offset > 1000
+        || next.offset > 1000
+        || prev.result != "Recorded"
+        || prev.marks.iter().any(|m| m.kind == Kind::Result)
+        || prev.last().contains_key("recording_save")
+        || next
+            .frames
+            .first()?
+            .party
+            .first()?
+            .contains_key("recording_fork")
+    {
+        return None;
+    }
+    let last = prev.last();
+    let first = next
+        .frames
+        .iter()
+        .filter_map(|f| f.party.first())
+        .find(|row| row.contains_key("hero_name") && row.contains_key("play_ms"))?;
+    if [last, first]
+        .iter()
+        .any(|r| text(r, "bridge_provider") != "native" || text(r, "game_build") != "verified")
+    {
+        return None;
+    }
+    let same = |key| last.get(key).is_some() && last.get(key) == first.get(key);
+    if ![
+        "hero_name",
+        "hero_rank",
+        "game_difficulty",
+        "game_session_size",
+    ]
+    .into_iter()
+    .all(same)
+        || text(last, "hero_name").is_empty()
+    {
+        return None;
+    }
+    let stamp = |path: &Path| {
+        chrono::NaiveDateTime::parse_from_str(
+            continuity::id(path)?.strip_prefix("run-")?,
+            "%Y%m%d-%H%M%S-%6f",
+        )
+        .ok()
+    };
+    let wall_delta = (stamp(&next.file)? - stamp(&prev.file)?).num_milliseconds();
+    let wall_gap =
+        wall_delta.checked_sub(i64::try_from(prev.wall_ms.saturating_add(prev.offset)).ok()?)?;
+    if !(0..=300_000).contains(&wall_gap) {
+        return None;
+    }
+    let old_identity = text(last, "journal_run_identity");
+    let new_identity = text(first, "journal_run_identity");
+    let identified = !old_identity.is_empty() && old_identity == new_identity;
+    if !old_identity.is_empty() && !new_identity.is_empty() && !identified {
+        return None;
+    }
+    let (a, b) = (num(last, "chapter")?, num(first, "chapter")?);
+    let (x, y) = (num(last, "play_ms")?, num(first, "play_ms")?);
+    let clock_gap = if a == b {
+        if !same("random_seed") || num(last, "random_seed")? == 0 {
+            return None;
+        }
+        y.checked_sub(x)?
+    } else if identified && b == a + 1 && b <= 3 {
+        y
+    } else {
+        return None;
+    };
+    if clock_gap > wall_gap as u64 + 3000 || num(first, "level")? < num(last, "level")? {
+        return None;
+    }
+    if a == b
+        && num(last, "xp")
+            .zip(num(first, "xp"))
+            .is_some_and(|(a, b)| b < a)
+    {
+        return None;
+    }
+    let size = num(last, "game_session_size")? as usize;
+    if !(1..=4).contains(&size) {
+        return None;
+    }
+    if size > 1 {
+        let roster = |f: &Frame| -> Option<Vec<String>> {
+            if f.party.len() != size {
+                return None;
+            }
+            let mut names: Vec<_> = f
+                .party
+                .iter()
+                .map(|r| text(r, "hero_name").to_owned())
+                .collect();
+            if names.iter().any(|n| n.is_empty()) {
+                return None;
+            }
+            names.sort();
+            Some(names)
+        };
+        let old = prev.frames.iter().rev().take(100).find_map(roster)?;
+        let new = next.frames.iter().take(100).find_map(roster)?;
+        if old != new {
+            return None;
+        }
+    }
+    // Legacy files lack the journal opening key; require independent state
+    // anchors as well as a nonzero seed. Empty starting menus are ambiguous.
+    if !identified
+        && (text(last, "held_talents").is_empty()
+            || !same("held_talents")
+            || !same("talent_tiers")
+            || ["max_hp", "hp", "shards", "damage", "rerolls", "revives"]
+                .into_iter()
+                .filter(|k| same(*k))
+                .count()
+                < 3)
+    {
+        return None;
+    }
+    Some((clock_gap, wall_gap as u64))
+}
 #[derive(Default)]
 struct Boundary {
     saved: Vec<usize>,
@@ -166,10 +295,14 @@ struct Boundary {
 pub fn group(list: Vec<Arc<Run>>) -> Vec<Arc<Run>> {
     // Remote cards are display-only and never influence chapter reconstruction.
     let (saves, recordings): (Vec<_>, Vec<_>) = list.into_iter().partition(|r| r.save.is_some());
-    let local:Vec<_>=saves.iter().filter(|s|!s.file.ends_with("catalog.bin")).cloned().collect();
-    let mut runs=join(unique(recordings), &local, true);
+    let local: Vec<_> = saves
+        .iter()
+        .filter(|s| !s.file.ends_with("catalog.bin"))
+        .cloned()
+        .collect();
+    let mut runs = join(unique(recordings), &local, true);
     runs.extend(saves);
-    runs.sort_by_key(|r|std::cmp::Reverse(r.when));
+    runs.sort_by_key(|r| std::cmp::Reverse(r.when));
     runs
 }
 
@@ -194,6 +327,7 @@ pub(super) fn join(
         }
     }
     let mut successors = vec![None; sessions.len()];
+    let mut restart_links = vec![None; sessions.len()];
     let mut roots = vec![true; sessions.len()];
     for boundary in boundaries.values() {
         if let ([a], [b]) = (boundary.saved.as_slice(), boundary.resumed.as_slice())
@@ -225,6 +359,15 @@ pub(super) fn join(
                 .find(|r| r.contains_key("recording_parent") || r.contains_key("hero_name"));
             if successors[a].is_none()
                 && roots[b]
+                && let Some(gap) = restart_gap(prev, next)
+            {
+                successors[a] = Some(b);
+                restart_links[a] = Some(gap);
+                roots[b] = false;
+                continue;
+            }
+            if successors[a].is_none()
+                && roots[b]
                 && let Some(row) = opening
                 && !row.contains_key("recording_fork")
                 && !prev.last().contains_key("recording_save")
@@ -237,12 +380,16 @@ pub(super) fn join(
         }
     }
 
-    // Every link advances a chapter, regardless of clock skew between hosts.
+    // Links either advance a verified chapter or continue an interrupted local recording.
     let mut runs = Vec::new();
     for (mut i, _) in roots.into_iter().enumerate().filter(|(_, root)| *root) {
         let mut run = sessions[i].clone();
         while let Some(next) = successors[i] {
-            Arc::make_mut(&mut run).append(&sessions[next], saves);
+            if let Some((clock, wall)) = restart_links[i] {
+                Arc::make_mut(&mut run).append_interrupted(&sessions[next], clock, wall);
+            } else {
+                Arc::make_mut(&mut run).append(&sessions[next], saves);
+            }
             i = next;
         }
         if run.parts.len() > 1 {
@@ -294,6 +441,120 @@ mod tests {
         file
     }
 
+    fn interruption_file(
+        root: &Path,
+        name: &str,
+        seed: u64,
+        clock: u64,
+        identity: Option<&str>,
+        ally: &str,
+        terminal: bool,
+        chapter: u64,
+    ) -> PathBuf {
+        let dir = root.join("recordings");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(format!("run-{name}.jsonl"));
+        let mut row = json!({"bridge_provider":"native","game_build":"verified","hero_name":"Beowulf","hero_rank":3,"chapter":chapter,"game_difficulty":0,"hero_count":2,"game_session_size":2,"combat_run":1,"party_rows":[{}, {"hero_name":ally,"slot":1}],"random_seed":seed,"play_ms":clock,"level":3,"xp":900,"held_talents":"Skill Controller Defense Dash","talent_tiers":"Skill Controller Defense Dash=1","max_hp":240,"hp":200,"shards":150,"damage":500,"rerolls":2,"revives":3,"recording_parent":""});
+        if let Some(id) = identity {
+            row["journal_run_identity"] = json!(id);
+        }
+        let event = |ms, row: &Value| {
+            json!({"version":1,"elapsed_ms":ms,"snapshot":{"status":"fresh","data":row}})
+                .to_string()
+        };
+        let mut lines = vec![event(4, &row)];
+        row["play_ms"] = json!(clock + 1000);
+        lines.push(event(1000, &row));
+        if terminal {
+            lines.push(event(1001, &json!({"buddy_status":"victory"})));
+        }
+        fs::write(&file, lines.join("\n") + "\n").unwrap();
+        file
+    }
+
+    #[test]
+    fn native_interrupted_duo_grouping_preserves_distinct_runs_and_original_files() {
+        for (seed, clock, old_id, new_id, ally, ended, next_chapter, expected) in [
+            (13, 2000, None, None, "Sun Wukong", false, 0, 1),
+            (14, 2000, None, None, "Sun Wukong", false, 0, 2),
+            (13, 0, None, None, "Sun Wukong", false, 0, 2),
+            (13, 2000, None, None, "Merlin", false, 0, 2),
+            (13, 2000, None, None, "Sun Wukong", true, 0, 2),
+            (13, 2000, Some("a"), Some("b"), "Sun Wukong", false, 0, 2),
+            (14, 0, Some("a"), Some("a"), "Sun Wukong", false, 1, 1),
+            (14, 0, None, None, "Sun Wukong", false, 1, 2),
+        ] {
+            let tmp = Temp::new();
+            let first = interruption_file(
+                &tmp.0,
+                "20270101-120000-000000",
+                13,
+                1000,
+                old_id,
+                "Sun Wukong",
+                ended,
+                0,
+            );
+            let second = interruption_file(
+                &tmp.0,
+                "20270101-120003-000000",
+                seed,
+                clock,
+                new_id,
+                ally,
+                false,
+                next_chapter,
+            );
+            let first_bytes = fs::read(&first).unwrap();
+            let second_bytes = fs::read(&second).unwrap();
+            let runs = Index::default().scan(&tmp.0).unwrap();
+            assert_eq!(
+                runs.len(),
+                expected,
+                "seed {seed}, clock {clock}, old {old_id:?}, new {new_id:?}, ally {ally}, terminal {ended}, chapter {next_chapter}"
+            );
+            if expected == 1 {
+                assert_eq!(runs[0].parts.len(), 2);
+                assert_eq!(runs[0].last()["damage"], 500);
+                assert!(
+                    runs[0]
+                        .marks
+                        .iter()
+                        .any(|m| m.label == "Recording interrupted")
+                );
+            }
+            assert_eq!(fs::read(first).unwrap(), first_bytes);
+            assert_eq!(fs::read(second).unwrap(), second_bytes);
+        }
+    }
+
+    #[test]
+    #[ignore = "Optional read-only local recording smoke test"]
+    fn actual_restart_recordings_group_together() {
+        let Some(dir) = std::env::var_os("BUDDY_RESTART_TEST_RECORDINGS") else {
+            return;
+        };
+        let tmp = Temp::new();
+        let dest = tmp.recordings();
+        fs::create_dir_all(&dest).unwrap();
+        let mut paths: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .map(|e| e.path())
+            .filter(|p| continuity::id(p).is_some() && p.extension().is_some_and(|s| s == "jsonl"))
+            .collect();
+        paths.sort();
+        assert!(paths.len() >= 3);
+        for path in &paths {
+            fs::copy(path, dest.join(path.file_name().unwrap())).unwrap();
+        }
+        let runs = Index::default().scan(&tmp.0).unwrap();
+        assert!(
+            runs.iter().any(|run| run.parts.len() >= 3),
+            "parts: {:?}",
+            runs.iter().map(|r| &r.parts).collect::<Vec<_>>()
+        );
+    }
     #[test]
     fn epilogue_completes_the_same_run_unless_restored() {
         for fork in [false, true] {
@@ -389,7 +650,10 @@ mod tests {
         assert_eq!(all[0].parts.len(), 2);
         for id in [a, b] {
             let source = crate::desktop::source::Source {
-                root: root.clone(), local: false, all_devices: true, peer: Some(id.clone()),
+                root: root.clone(),
+                local: false,
+                all_devices: true,
+                peer: Some(id.clone()),
             };
             let runs = Index::for_source(&source).scan(root).unwrap();
             assert_eq!(runs.len(), 1);
@@ -460,8 +724,8 @@ mod tests {
         Arc::make_mut(&mut frame.party)[0]
             .insert("checkpoint_damage".into(), json!({"attack":100}));
         let mut runs = group(vec![first, next, Arc::new(save)]);
-        assert_eq!(runs.iter().filter(|r|r.save.is_some()).count(),1);
-        runs.retain(|r|r.save.is_none());
+        assert_eq!(runs.iter().filter(|r| r.save.is_some()).count(), 1);
+        runs.retain(|r| r.save.is_none());
         assert_eq!(runs.len(), 1);
         assert!(runs[0].save.is_none());
         assert_eq!(runs[0].end(), 3501);

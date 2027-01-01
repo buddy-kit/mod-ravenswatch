@@ -53,11 +53,24 @@ fn renderer(current: Output, step: i32, vulkan: bool) -> Output {
     list[(i as i32 + step).rem_euclid(list.len() as i32) as usize]
 }
 
+fn platform_managed() -> bool {
+    #[cfg(windows)]
+    {
+        crate::hud::windows::platform_managed()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 impl App {
     #[cfg(not(all(feature = "buddy-plugin-ui", target_os = "macos")))]
     pub(super) fn bridge_rows(&self) -> usize {
         if !self.src.configurable() {
             0
+        } else if platform_managed() {
+            4
         } else if cfg!(target_os = "linux") {
             9
         } else {
@@ -80,7 +93,9 @@ impl App {
             .unwrap_or(&self.local_device_name)
             .clone();
         let changed = self.editor.saved.is_some_and(|p| p != self.editor.draft);
-        let heading = |ui: &mut Ui| { ui.label(title("Buddy Bridge", 28.)); };
+        let heading = |ui: &mut Ui| {
+            ui.label(title("Buddy Bridge", 28.));
+        };
         let status = |ui: &mut Ui| {
             if self.editor.busy {
                 ui.label(small(if changed { "Saving…" } else { "Loading…" }).color(GOLD));
@@ -108,8 +123,12 @@ impl App {
             ui.colored_label(RED, error);
         }
         let editable = !self.editor.read_only && !self.editor.busy && self.editor.saved.is_some();
-        let retry = !self.editor.busy && self.editor.saved.is_none() && (!self.editor.read_only || self.editor.remote.is_some());
+        let retry = !self.editor.busy
+            && self.editor.saved.is_none()
+            && (!self.editor.read_only || self.editor.remote.is_some());
+        let managed = platform_managed();
         let order: &[usize] = match rows {
+            4 if managed => &[8, 1, 2, 3],
             9 => &[0, 4, 5, 6, 7, 8, 1, 2, 3],
             7 => &[0, 6, 7, 8, 1, 2, 3],
             8 => &[0, 4, 5, 6, 7, 1, 2, 3],
@@ -132,11 +151,23 @@ impl App {
         };
 
         let split_at = rows - if order.contains(&1) { 3 } else { 2 };
+        if managed {
+            ui.label(small(
+                "Overlay appearance and controls are managed in Buddy Settings.",
+            ));
+        }
         let group = ui.horizontal_top(|ui| {
             let mut focus = None;
             let mut edit = |ui: &mut Ui| {
                 for (name, range) in [
-                    ("Overlay", 0..split_at),
+                    (
+                        if managed {
+                            "Game-specific alerts"
+                        } else {
+                            "Overlay"
+                        },
+                        0..split_at,
+                    ),
                     ("Run history & saves", split_at..rows),
                 ] {
                     if range.start > 0 {
@@ -372,7 +403,12 @@ impl App {
         }
         let p = ui.painter();
         if let Some(texture) = self.textures.get(KEY) {
-            let size = overlay_size(area, texture.size_vec2(), id, self.editor.draft.overlay.scale);
+            let size = overlay_size(
+                area,
+                texture.size_vec2(),
+                id,
+                self.editor.draft.overlay.scale,
+            );
             p.image(
                 texture.id(),
                 Rect::from_center_size(area.center(), size),
@@ -440,11 +476,17 @@ impl App {
             let top = ui.cursor().top();
             section(ui, name, None);
             let width = ui.available_width();
-            let layout = |text: &str| ui.painter().layout(text.into(), FontId::proportional(15.), PAPER, width);
+            let layout = |text: &str| {
+                ui.painter()
+                    .layout(text.into(), FontId::proportional(15.), PAPER, width)
+            };
             let body = layout(description);
             // Reserve the same caption height while browsing the overlay example.
             let caption_height = if OVERLAY_EXAMPLES.contains(&id) {
-                OVERLAY_EXAMPLES.iter().map(|&i| layout(HELP[i].1).size().y).fold(0., f32::max)
+                OVERLAY_EXAMPLES
+                    .iter()
+                    .map(|&i| layout(HELP[i].1).size().y)
+                    .fold(0., f32::max)
             } else {
                 body.size().y
             };
@@ -546,7 +588,10 @@ const HELP: [(&str, &str); 9] = [
         "Scale",
         "Adjust the size of the overlay. Buddy keeps it within the screen.",
     ),
-    ("Collection alerts", "Show completed sets and Hungry Grass resets after revival during quiet play. Off by default."),
+    (
+        "Collection alerts",
+        "Show completed sets and Hungry Grass resets after revival during quiet play. Off by default.",
+    ),
 ];
 fn setting_row(
     ui: &mut Ui,
@@ -634,11 +679,7 @@ fn choices(
     let legacy = value.filter(|_| current.is_none());
     let width = ui.available_width();
     let stacked = width < 360. || legacy.is_some();
-    let height = if stacked {
-        68.
-    } else {
-        row_height(ui)
-    };
+    let height = if stacked { 68. } else { row_height(ui) };
     let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let p = ui.painter();
     row_background(p, r, selected, response.hovered());
@@ -745,10 +786,8 @@ pub(super) fn value_row(
     selected: bool,
     editable: bool,
 ) -> (Response, i32) {
-    let (r, response) = ui.allocate_exact_size(
-        vec2(ui.available_width(), row_height(ui)),
-        Sense::click(),
-    );
+    let (r, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), row_height(ui)), Sense::click());
     let p = ui.painter();
     row_background(p, r, selected, response.hovered());
     let color = if selected { GOLD } else { PAPER };
@@ -865,9 +904,17 @@ fn restart_warning_tracks_pending_bridge_edits_and_running_game() {
     super::add_fonts(&mut fonts);
     ctx.set_fonts(fonts);
     let mut app = App::new(
-        &ctx, false,
-        Source { root: tmp.0.clone(), local: true, all_devices: false, peer: None },
-        None, Default::default(), Default::default(),
+        &ctx,
+        false,
+        Source {
+            root: tmp.0.clone(),
+            local: true,
+            all_devices: false,
+            peer: None,
+        },
+        None,
+        Default::default(),
+        Default::default(),
     );
     let saved = app.editor.draft;
     app.editor.saved = Some(saved);
@@ -889,7 +936,10 @@ fn restart_warning_tracks_pending_bridge_edits_and_running_game() {
         assert_eq!(status.is_some(), changed);
         if let Some(text) = status {
             assert_eq!(text.text().contains("Requires game restart"), running);
-            assert_eq!(text.job.sections.last().unwrap().format.color, if running { RED } else { GOLD });
+            assert_eq!(
+                text.job.sections.last().unwrap().format.color,
+                if running { RED } else { GOLD }
+            );
         }
     }
 }

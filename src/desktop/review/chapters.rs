@@ -37,6 +37,34 @@ impl Run {
         }
     }
 
+    pub(super) fn append_interrupted(&mut self, next: &Run, clock_gap: u64, wall_gap: u64) {
+        let offset = self.end().saturating_add(clock_gap.max(2));
+        let mut gap = self.frames.last().unwrap().expanded().into_owned();
+        gap.ms = self.end().saturating_add(1);
+        gap.gap = true;
+        self.observe(gap);
+        if let Some(mark) = self.marks.last_mut() {
+            mark.label = "Recording interrupted".into();
+        }
+        self.parts.extend(next.parts.iter().cloned());
+        self.archived &= next.archived;
+        self.wall_ms = self
+            .wall_ms
+            .saturating_add(wall_gap)
+            .saturating_add(next.wall_ms);
+        self.timing = Timing::Estimated;
+        self.result.clone_from(&next.result);
+        let start = self.frames.len();
+        for source in &next.frames {
+            let mut frame = source.expanded().into_owned();
+            frame.ms = frame.ms.saturating_add(offset);
+            self.observe(frame);
+        }
+        revivals::collect(self, start);
+        if let Some(mark) = next.marks.last().filter(|m| m.kind == Kind::Result) {
+            self.result_mark(offset.saturating_add(mark.ms), mark.label.clone());
+        }
+    }
     pub(super) fn append(&mut self, next: &Run, saves: &[Arc<Run>]) {
         let mut offset = self.end().saturating_add(1);
         // Only a recording starting in Dark Hills shares the save's time origin.
@@ -105,10 +133,7 @@ impl Run {
         }
         revivals::collect(self, start);
         if let Some(mark) = next.marks.last().filter(|m| m.kind == Kind::Result) {
-            self.result_mark(
-                offset.saturating_add(mark.ms),
-                mark.label.clone(),
-            );
+            self.result_mark(offset.saturating_add(mark.ms), mark.label.clone());
         }
     }
 }
@@ -167,7 +192,12 @@ pub(super) mod tests {
     use super::*;
     use serde_json::json;
 
-    pub(in crate::desktop) fn segment(root: &Path, chapter: u64, parent: Option<&str>, end: &str) -> String {
+    pub(in crate::desktop) fn segment(
+        root: &Path,
+        chapter: u64,
+        parent: Option<&str>,
+        end: &str,
+    ) -> String {
         let id = format!("run-20261217-12000{chapter}-000000");
         let mut row = json!({"chapter":chapter,"level":6,"hero_name":"Pied Piper","hero_rank":9,
             "talent_tiers":"Sniper=1","held_talents":"Sniper","shards":58.5,"max_hp":150,"rerolls":2,"revives":3,
@@ -218,7 +248,12 @@ pub(super) mod tests {
         use std::fs;
         let tmp = library::tests::Temp::new();
         let dir = tmp.recordings();
-        let src = Source { root: tmp.0.clone(), local: true, all_devices: false, peer: None };
+        let src = Source {
+            root: tmp.0.clone(),
+            local: true,
+            all_devices: false,
+            peer: None,
+        };
         let first = segment(&dir, 0, Some(""), "");
         let second = segment(&dir, 1, Some(&first), "");
         let mut index = Index::default();
@@ -227,7 +262,11 @@ pub(super) mod tests {
         for id in [&first, &second] {
             let path = dir.join(format!("{id}.jsonl"));
             let body = fs::read(&path).unwrap();
-            fs::write(path.with_extension("jsonl.zst"), zstd::encode_all(body.as_slice(), 1).unwrap()).unwrap();
+            fs::write(
+                path.with_extension("jsonl.zst"),
+                zstd::encode_all(body.as_slice(), 1).unwrap(),
+            )
+            .unwrap();
             fs::remove_file(path).unwrap();
         }
         let run = index.scan(&tmp.0).unwrap().remove(0);

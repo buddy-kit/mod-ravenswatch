@@ -147,6 +147,9 @@ impl Collector {
         row.insert("bridge_provider".into(), "native".into());
         row.insert("game_build".into(), "verified".into());
         row.insert("combat_run".into(), phase.run.into());
+        if let Some(identity) = self.journal.run_identity() {
+            row.insert("journal_run_identity".into(), identity.into());
+        }
         if let Some(chapter) = phase.chapter {
             row.insert("chapter".into(), chapter.into());
         }
