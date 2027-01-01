@@ -209,6 +209,9 @@ pub fn classify(row: &Row) -> Screen {
         return Screen::Blocked;
     }
     if context.contains("refugee") {
+        if crate::history::scenario_name(source).is_none() {
+            return hint("Refugees’ Camp", "Unknown trade · Check the in-game terms");
+        }
         if crate::item_coach::verified_ids(row).is_some() {
             return Screen::Normal;
         }
@@ -229,15 +232,16 @@ pub fn classify(row: &Row) -> Screen {
             Some("Johann") => "Sacrifice your least-used ability for 90s",
             Some("Victor") if risky => "Protect Vitality · Skip the larger crit trade",
             Some("Victor") => "10 or 30 Vitality for 10% or 20% crit chance",
-            Some("Elaine") if low => "Skip · Both choices cost 25% of max HP",
+            Some("Elaine") if low => "Skip · Damage or Armor costs 25% max HP",
             Some("Elaine") => "25% of max HP for Damage or Armor",
             Some("Shoe Lady") if stars == Some(0) => "Out of Stars · Take the palm for one",
             Some("Shoe Lady") => "Fist · 100 shards · Palm · 1 Star",
             Some("Matchstick") => "Hug for Vitality or trade 5 Armor for 100 shards",
             Some("King’s Man") => "200 shards cost 6 Damage or 10 Armor",
-            Some("Hua") if low || stars == Some(0) => "Take the free heal and save your Stars",
+            Some("Hua") if low || stars == Some(0) => "Take the free heal · Reveals cost 1 Star",
             Some("Hua") => "1 Star reveals 3 locations · Healing is free",
             Some("Cowherd") if stars == Some(0) => "Requires at least 1 Star",
+            Some("Cowherd") if stars == Some(1) => "1 Star for 160 shards · Need 2 for consumables",
             Some("Cowherd") => "1 Star for 160 shards · 2 for 3 consumables",
             Some("Rosina") if risky => "Blue potion · Take 50 Shield",
             Some("Rosina") => "Red · Strength for 90s · Blue · Shield",
@@ -677,4 +681,25 @@ fn lise_requires_reliable_global_prices_and_ignores_shop_discounts() {
     assert!(detail(&row).starts_with("80 shards"));
     row["reduce_all_dream_shard_prices"] = Value::Null;
     assert!(!detail(&row).contains("shards"));
+}
+
+#[test]
+fn camp_advice_refreshes_on_cancel_reopen_and_unknown_deal() {
+    use serde_json::json;
+    let mut row = json!({"selection_screen":"SelectionMenu","selection_kind":"refugee",
+        "selection_context":"Refugee_Scenario_Old_Man_1","rerolls":1});
+    let hint = |row:&Value| match classify(row.as_object().unwrap()) {
+        Screen::Hint(a) => Some((a.title,a.detail)),
+        _ => None,
+    };
+    assert!(hint(&row).unwrap().1.contains("Need 2"));
+    row["selection_blocked"] = json!(true);
+    assert!(hint(&row).is_none());
+    row["selection_blocked"] = json!(false);
+    row["rerolls"] = json!(0);
+    assert!(hint(&row).unwrap().1.contains("Requires"));
+    row["selection_context"] = json!("Refugee_Scenario_Unknown");
+    assert!(hint(&row).unwrap().1.starts_with("Unknown trade"));
+    row["selection_context"] = json!("Refugee_Scenario_Old_Woman_4");
+    assert!(hint(&row).unwrap().1.contains("free heal"));
 }
