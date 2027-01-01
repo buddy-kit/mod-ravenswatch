@@ -1,5 +1,5 @@
 use crate::coach::Row;
-#[cfg(any(feature = "desktop", test))]
+#[cfg(any(feature = "desktop", feature = "report-index", test))]
 use std::collections::HashMap;
 
 const DIFFICULTIES: [&str; 4] = ["Adventure", "Twilight", "Darkness", "Nightmare"];
@@ -56,7 +56,7 @@ pub(super) static MODIFIERS: &[Modifier] = &[
     modifier("StrongerLowLifeEnemies", "BerserkerFoes", false, "Berserker Foes", "Wounded enemies deal up to 50% more damage."),
 ];
 
-#[cfg(any(feature = "desktop", test))]
+#[cfg(any(feature = "desktop", feature = "report-index", test))]
 pub fn add_icons(art: &mut HashMap<String, String>) {
     for (i, name) in DIFFICULTIES.iter().enumerate() {
         art.insert(

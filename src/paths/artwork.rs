@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, path::Path};
 
 pub(crate) type Map = BTreeMap<String, String>;
 
-#[cfg(feature = "desktop")]
+#[cfg(any(feature = "desktop",feature = "report-index"))]
 pub(crate) fn names() -> std::collections::BTreeSet<String> {
     crate::hud::icons::catalog()
         .into_values()

@@ -359,3 +359,102 @@ fn portable_review_recovers_local_settings_across_gaps() -> Result<()> {
     assert_eq!(settings.modifiers[0].id, "MoreStartingHp");
     Ok(())
 }
+
+/// The browser uses desktop Run History with a small index and one open replay.
+pub struct ArchiveViewer {
+    app: Desktop,
+    loaded: Option<Arc<Run>>,
+}
+
+impl ArchiveViewer {
+    pub fn new(ctx: &egui::Context) -> Self {
+        view::style(ctx);
+        let mut app = Desktop::with_channels_mode(
+            false,
+            Source {
+                root: PathBuf::new(),
+                local: false,
+                all_devices: false,
+                peer: None,
+            },
+            None,
+            input::Controls::default(),
+            Arc::new(AtomicBool::new(false)),
+            mpsc::channel().0,
+            mpsc::channel().1,
+            true,
+        );
+        app.pending = 0;
+        app.icons = crate::hud::icons::Icons::browser();
+        Self { app, loaded: None }
+    }
+
+    pub fn missing_artwork(&self) -> impl Iterator<Item = String> + '_ {
+        self.app.icons.missing()
+    }
+    pub fn artwork(&mut self, hash: &str, bytes: &[u8]) {
+        self.app.icons.supply(hash, bytes);
+    }
+
+    pub fn update_list(&mut self, mut value: serde_json::Value) -> Result<()> {
+        if value["version"] != 1 {
+            return Err("Unsupported archive version".into());
+        }
+        let mut rows: Vec<Run> = serde_json::from_value(value["runs"].take())?;
+        for r in &mut rows {
+            if r.frames.len() != 1
+                || r.frames[0].party.is_empty()
+                || r.id.len() != 64
+                || !r.id.bytes().all(|b| b.is_ascii_hexdigit())
+                || r.save.is_some()
+            {
+                return Err("Invalid archive entry".into());
+            }
+            r.challenges.observe(&r.frames[0].party[0]);
+        }
+        self.app.records = rows.into_iter().map(Arc::new).collect();
+        Ok(())
+    }
+
+    pub fn open(&mut self, mut value: serde_json::Value) -> Result<()> {
+        if value["version"] != 1 {
+            return Err("Unsupported recording version".into());
+        }
+        let r = ReportViewer::from_index(value["run"].take())?.run;
+        if self.app.matches(&r) {
+            self.app.select(&r);
+            self.loaded = Some(r);
+        }
+        Ok(())
+    }
+
+    pub fn draw(&mut self, ctx: &egui::Context, status: &str) -> Option<String> {
+        ctx.set_theme(egui::ThemePreference::Dark);
+        view::theme(ctx);
+        let input = self.app.controls.read(ctx, false);
+        let selected = self.app.list(ctx, &input);
+        let mut request = None;
+        egui::CentralPanel::default().show(ctx, |ui| {
+            if !status.is_empty() {
+                ui.label(status);
+            }
+            if let Some(row) = selected {
+                if let Some(run) = &self.loaded
+                    && self.app.matches(run)
+                {
+                    self.app.detail(ui, run, &input);
+                } else {
+                    request = Some(row.id.clone());
+                    ui.spinner();
+                }
+            } else if status.is_empty() {
+                ui.label(if self.app.records.is_empty() {
+                    "No finished runs yet. Pair a device or import a recording."
+                } else {
+                    "No matching runs."
+                });
+            }
+        });
+        request
+    }
+}

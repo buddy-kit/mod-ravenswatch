@@ -5,6 +5,7 @@
 ### Added
 
 - **Desktop** — Saved builds synchronize privately between paired devices. Concurrent edits retain both copies. Each device keeps its own active targets.
+- **Desktop** — Browse private server recordings using the desktop Run History list, timeline and analysis in a browser. The viewer can load artwork from paired devices.
 
 ### Changed
 

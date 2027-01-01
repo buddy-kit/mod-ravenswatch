@@ -225,6 +225,7 @@ impl Run {
             .filter(|&i| self.frames.get(i).is_some_and(|frame| frame.ms == ms))
             .unwrap_or_else(|| self.frames.partition_point(|f| f.ms <= ms).saturating_sub(1))
     }
+    #[cfg(any(feature = "desktop",test))]
     pub(super) fn coop_size(&self) -> Option<usize> {
         if self.save.is_some() {
             return None;
