@@ -271,6 +271,31 @@ impl Run {
         }
     }
 
+    // Only label observed balances on consecutive hands of the same menu.
+    fn replacement_balance(&self, frame: &Frame) -> Option<String> {
+        let row = frame.party.first()?;
+        let serial = num(row, "selection_serial")?;
+        let index = num(row, "roll_index")?;
+        if index < 2 || frame.gap { return None; }
+        let previous = self.frames.iter().rev()
+            .take_while(|f| !f.gap && num(&f.party[0], "selection_serial") == Some(serial))
+            .find(|f| !f.offers.is_empty())?;
+        let old = &previous.party[0];
+        let before = num(row, "roll_stars_before")?;
+        let after = num(row, "roll_stars_after")?;
+        if num(old, "chapter")? != num(row, "chapter")?
+            || num(old, "roll_index")? != index - 1
+            || num(old, "rerolls")? != before || num(row, "rerolls")? != after
+            || after > before || before - after > 2 || frame.offers == previous.offers {
+            return None;
+        }
+        Some(if before == after {
+            "Replacement · Stars unchanged".into()
+        } else {
+            format!("Replacement · Stars {before} → {after}")
+        })
+    }
+
     fn new_offers(&self, frame: &Frame) -> bool {
         if frame.offers.is_empty() {
             return false;
@@ -441,7 +466,8 @@ impl Run {
             changes.push((Kind::Boss, format!("Boss fight · {}", clock(duration))));
         }
         if self.new_offers(&frame) {
-            changes.push((Kind::Choice, format!("Choice · {}", frame.offers)));
+            let label = self.replacement_balance(&frame).unwrap_or_else(|| "Choice".into());
+            changes.push((Kind::Choice, format!("{label} · {}", frame.offers)));
         }
         for (kind, label) in changes {
             self.mark(ms, kind, label);
@@ -540,6 +566,9 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
             k.as_str(),
             "chapter"
                 | "selection_serial"
+                | "roll_index"
+                | "roll_stars_before"
+                | "roll_stars_after"
                 | "shop_revision"
                 | "review_transaction"
                 | "review_upgrade"
@@ -2066,6 +2095,33 @@ mod tests {
         let frame = snapshot(row.as_object().unwrap().clone(), 0, &mut Default::default());
         assert_eq!(frame.offers, "Star Fragment");
         assert!(frame.advice.contains("~45 shards · 3 left"));
+    }
+
+    #[test]
+    fn replacement_labels_compare_balances_only_within_the_same_hand_sequence() {
+        let open = json!({"chapter":0,"selection_kind":"item_or_reward","selection_serial":4,
+            "selection_screen":"SelectionMenu","item_menu":1,"stock_sources":"owner_resource|owner_resource",
+            "stock_probe":"Damage_Attack|Damage_Power","rerolls":3,"roll_index":1});
+        let mut next = open.clone();
+        next["stock_probe"] = json!("Damage_Special|Damage_Power");
+        next["roll_index"] = json!(2);
+        next["roll_stars_before"] = json!(3);
+        let label = |next: Value| {
+            let run = timed(&[(0,open.clone()),(100,next)]);
+            run.marks.iter().find(|m|m.ms==100 && m.kind==Kind::Choice).unwrap().label.clone()
+        };
+        for stars in [1,2,3] {
+            next["rerolls"]=json!(stars);
+            next["roll_stars_after"]=json!(stars);
+            let name=label(next.clone());
+            assert!(name.starts_with("Replacement"));
+            assert_eq!(name.contains("unchanged"),stars==3);
+        }
+        for (field,value) in [("chapter",1),("selection_serial",5),("roll_index",3),("roll_stars_before",4)] {
+            let mut other=next.clone();
+            other[field]=json!(value);
+            assert!(label(other).starts_with("Choice"));
+        }
     }
 
     #[test]

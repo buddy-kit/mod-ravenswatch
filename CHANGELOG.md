@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc4.
 
 ### Added
 
+- **Desktop** — Show the observed Star balance change beside replacement cards in the Chronicle when consecutive hands agree with the recorded balances. An unchanged balance does not imply the next reroll is free.
+
 - **Desktop** — Estimate Dragon Hide armor from rated talents and try a measured Holy Grail base heal with provider-side Mermaid Tears. The preview excludes the Ultimate from armor and suppresses consumed Grail effects.
 
 - **Desktop** — Highlight a nearby stop on the replay map. Compare the selected device’s current build target with recorded stacks and prices to suggest checking a Mirror Room or collecting shards first.
