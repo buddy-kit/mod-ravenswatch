@@ -75,6 +75,8 @@ The current release candidate is 0.8.0-rc7.
 
 ### Fixed
 
+- **Desktop** — Restore replay map suggestions for fountains, Dream Crystals and Mirror Rooms when the game records decimal HP and shard balances.
+
 - **In-game** — Keep the Hungry Grass revival reminder when a teammate also falls. Clear stale reminders after a recording gap or party change.
 
 - **Desktop + In-game** — Keep stale and partial rewards hidden during a paid reroll, even when the Star balance or talent count briefly disappears.
