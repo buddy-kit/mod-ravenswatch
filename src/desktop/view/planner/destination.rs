@@ -86,3 +86,116 @@ impl Destination {
         Ok(())
     }
 }
+
+// One read per distinct hero. Discard the receiver when the selected device changes.
+#[derive(Default)]
+pub(super) struct TargetList {
+    device: String,
+    hashes: std::collections::BTreeMap<String, String>,
+    reads: Option<std::sync::mpsc::Receiver<Option<(String, Option<String>)>>>,
+    refresh: Option<std::time::Instant>,
+}
+
+impl TargetList {
+    pub(super) fn poll(&mut self, ui: &Ui, id: &str, plans: &[Plan]) {
+        use std::{
+            sync::mpsc,
+            time::{Duration, Instant},
+        };
+        if self.device != id {
+            *self = Self {
+                device: id.into(),
+                ..Default::default()
+            };
+        }
+        let now = Instant::now();
+        if self.reads.is_none() && self.refresh.is_none_or(|t| t <= now) && !plans.is_empty() {
+            let mut heroes = Vec::new();
+            for p in plans {
+                if !heroes.contains(&p.goals.hero) {
+                    heroes.push(p.goals.hero.clone());
+                }
+            }
+            let (send, recv) = mpsc::channel();
+            let peer = id.to_owned();
+            std::thread::spawn(move || {
+                for hero in heroes {
+                    let result = targets::fetch(&peer, Request::Read(hero.clone()));
+                    let hash = match result {
+                        Ok(State::Current(target)) => target.map(|(hash, _)| hash),
+                        _ => {
+                            let _ = send.send(None);
+                            break;
+                        }
+                    };
+                    if send.send(Some((hero, hash))).is_err() {
+                        break;
+                    }
+                }
+            });
+            self.reads = Some(recv);
+        }
+        if let Some(recv) = &self.reads {
+            loop {
+                match recv.try_recv() {
+                    Ok(Some((hero, Some(hash)))) => {
+                        self.hashes.insert(hero, hash);
+                    }
+                    Ok(None) => self.hashes.clear(),
+                    Ok(Some((hero, None))) => {
+                        self.hashes.remove(&hero);
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {
+                        ui.ctx().request_repaint_after(Duration::from_millis(100));
+                        break;
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        self.reads = None;
+                        self.refresh = Some(now + Duration::from_secs(30));
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some(next) = self.refresh
+            && self.reads.is_none()
+        {
+            ui.ctx()
+                .request_repaint_after(next.saturating_duration_since(now));
+        }
+    }
+
+    pub(super) fn active(&self, plan: &Plan, local: bool, remote: Option<&str>) -> bool {
+        match remote {
+            None => local && plan.active,
+            Some(id) => {
+                id == self.device
+                    && self
+                        .hashes
+                        .get(&plan.goals.hero)
+                        .is_some_and(|h| *h == targets::digest(plan))
+            }
+        }
+    }
+}
+
+#[test]
+fn target_badges_match_device_and_exact_build() {
+    let mut p = Plan::default();
+    p.active = true;
+    p.goals.hero = "Beowulf".into();
+    let mut list = TargetList {
+        device: "selected".into(),
+        ..Default::default()
+    };
+    assert!(list.active(&p, true, None));
+    assert!(!list.active(&p, false, None));
+    assert!(!list.active(&p, false, Some("selected")));
+    list.hashes
+        .insert(p.goals.hero.clone(), targets::digest(&p));
+    p.active = false;
+    assert!(list.active(&p, false, Some("selected")));
+    assert!(!list.active(&p, false, Some("other")));
+    p.goals.talents.push("Furnace".into());
+    assert!(!list.active(&p, false, Some("selected")));
+}
