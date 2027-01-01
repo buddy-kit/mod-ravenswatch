@@ -561,7 +561,9 @@ pub(crate) fn independent(game: &Path, launch: bool) -> Result<()> {
         None,
         true,
         Some(source?),
-        preferences.hide_overlay,
+        // In a negotiated hosted session, Buddy owns visibility. Retain the
+        // standalone preference only when no platform controls were supplied.
+        preferences.hide_overlay && host_actions::Client::from_env().is_none(),
     )
 }
 

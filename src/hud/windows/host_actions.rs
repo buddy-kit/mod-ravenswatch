@@ -63,7 +63,12 @@ impl Cursor {
         active: bool,
         base: Control,
     ) -> bool {
-        if frame.version != 1 || frame.session != session || frame.expires_unix_ms <= now {
+        if frame.version != 1
+            || frame.session != session
+            || frame.expires_unix_ms <= now
+            || frame.expires_unix_ms.saturating_sub(now) > 10_000
+            || (frame.seq == 0 && (frame.overlay_toggles != 0 || frame.mouse_toggles != 0))
+        {
             return false;
         }
         let next = (frame.seq, frame.overlay_toggles, frame.mouse_toggles);
@@ -222,6 +227,57 @@ mod tests {
         disabled.enabled = false;
         assert!(c.consume(&disabled, "native-window", 100, true, base));
         assert!(!c.resolve(base, None, true, true).visible);
+    }
+
+    #[test]
+    fn real_mailbox_updates_native_controls_and_rejects_stale_frames() {
+        let dir = crate::library::tests::Temp::new();
+        let actions = dir.0.join("actions.json");
+        let settings = dir.0.join("settings.json");
+        let mut client = Client {
+            actions: actions.clone(),
+            settings: Some(settings.clone()),
+            session: "native-window".into(),
+            cursor: Cursor::default(),
+        };
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        let frame = |seq: u64, overlay: u64, mouse: u64, expires: u64| {
+            std::fs::write(
+                &actions,
+                serde_json::to_vec(&serde_json::json!({
+                    "version":1, "session":"native-window", "seq":seq,
+                    "expires_unix_ms":expires, "overlay_toggles":overlay, "mouse_toggles":mouse,
+                    "enabled":true
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        };
+        let base = Control {
+            opacity: 61,
+            vulkan: true,
+            ..Default::default()
+        };
+        frame(0, 0, 0, now + 5000);
+        assert!(client.apply(base, true).visible);
+        frame(1, 1, 0, now + 5000);
+        assert!(!client.apply(base, true).visible);
+        frame(2, 1, 1, now + 5000);
+        let control = client.apply(base, true);
+        assert!(control.visible && control.mouse && !control.vulkan);
+        assert_eq!(control.opacity, 61);
+        std::fs::write(&settings, b"{\"version\":1,\"enabled\":false}").unwrap();
+        assert!(!client.apply(base, true).visible);
+        std::fs::write(&settings, b"{\"version\":1,\"enabled\":true}").unwrap();
+        frame(3, 1, 1, now - 1);
+        assert!(!client.apply(base, true).mouse);
+        frame(3, 2, 1, now + 60_000); // not a short-lived host lease
+        assert!(client.apply(base, true).visible);
+        frame(3, 2, 1, now + 5000);
+        assert!(!client.apply(base, true).visible);
     }
 
     #[test]
