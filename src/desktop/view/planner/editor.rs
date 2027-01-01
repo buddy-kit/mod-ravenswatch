@@ -161,7 +161,7 @@ impl Picker {
     }
 }
 
-fn navigate(cursor: &mut usize, rows: &[std::ops::Range<usize>], input: &Input) {
+pub(super) fn navigate(cursor: &mut usize, rows: &[std::ops::Range<usize>], input: &Input) {
     let Some(r) = rows.iter().position(|row| row.contains(cursor)) else {
         *cursor = 0;
         return;
@@ -192,14 +192,22 @@ impl App {
             if hero.is_empty() {
                 diamond(ui.painter(), r.center(), inner.width() * 0.5, BG, EDGE);
             } else {
-                ui.painter()
-                    .rect_stroke(inner, 4., Stroke::new(1_f32, EDGE), StrokeKind::Inside);
+                let border = if focus { GOLD } else { EDGE };
+                diamond(ui.painter(), r.center(), inner.width() * 0.5, PANEL, border);
+                let frame = Rect::from_center_size(r.center(), inner.size() * 0.75);
+                ui.painter().rect(
+                    frame,
+                    2.,
+                    BG,
+                    Stroke::new(2_f32, border),
+                    StrokeKind::Inside,
+                );
             }
             ui.painter().text(
                 r.center(),
                 Align2::CENTER_CENTER,
-                "+",
-                FontId::proportional(26.),
+                if hero.is_empty() { "+" } else { "?" },
+                face(26.),
                 PAPER,
             );
         } else if hero.is_empty() {
@@ -224,8 +232,25 @@ impl App {
             );
         }
         if focus || hit.hovered() {
-            ui.painter()
-                .rect_stroke(r, 5., Stroke::new(2_f32, GOLD), StrokeKind::Inside);
+            if hero.is_empty() {
+                diamond(
+                    ui.painter(),
+                    r.center(),
+                    r.width() * 0.5 - 1.,
+                    Color32::TRANSPARENT,
+                    GOLD,
+                );
+                diamond(
+                    ui.painter(),
+                    r.center(),
+                    r.width() * 0.5 - 2.,
+                    Color32::TRANSPARENT,
+                    GOLD,
+                );
+            } else {
+                ui.painter()
+                    .rect_stroke(r, 5., Stroke::new(2_f32, GOLD), StrokeKind::Inside);
+            }
         }
         hit
     }
@@ -245,12 +270,14 @@ impl App {
         let mut select = input.accept;
         let key = self.texture(ui, &g.hero, "@Portrait");
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(68., 72.), Sense::hover());
+            let (r, _) = ui.allocate_exact_size(vec2(102., 106.), Sense::hover());
             if let Some(t) = self.textures.get(&key) {
-                roster::portrait(ui.painter(), t.id(), r.center(), 66.);
+                roster::portrait(ui.painter(), t.id(), r.center(), 98.);
             }
             ui.vertical(|ui| {
-                ui.label(title(&format!("{} · {}", g.hero, p.name), 23.).color(PAPER));
+                ui.add(Label::new(title(&p.name, 28.)).truncate())
+                    .on_hover_text(&p.name);
+                ui.label(RichText::new(&g.hero).size(16.).color(GOLD));
                 ui.horizontal_wrapped(|ui| {
                     for (i, label) in ACTIONS.iter().enumerate() {
                         if ui
@@ -266,18 +293,17 @@ impl App {
         });
         let reveal = std::mem::take(&mut m.reveal) || input.row != 0 || input.step != 0;
         let mut detail = String::new();
-        ui.label(small(
-            "Select a slot to edit it. Save keeps your changes. Cancel discards them.",
-        ));
+        ui.add_space(12.);
         let side =
-            ((ui.available_width() - 9. * ui.spacing().item_spacing.x) / 10.).clamp(24., 80.);
+            ((ui.available_width() - 9. * ui.spacing().item_spacing.x) / 10.).clamp(24., 104.);
         ScrollArea::vertical()
             .id_salt("build slots")
             .show(ui, |ui| {
-                ui.label(title("Talents", 22.).color(GOLD));
+                gallery::heading(ui, "Talents", format!("{} / 10", g.talents.len()));
                 for row in &rows[1..] {
                     if row.start == OBJECT {
-                        ui.label(title("Magical objects", 22.).color(GOLD));
+                        ui.add_space(12.);
+                        gallery::heading(ui, "Magical objects", g.items.len().to_string());
                         if let Some(summary) = effects::mortar(&g.items) {
                             ui.colored_label(GOLD, summary);
                         }
@@ -316,8 +342,53 @@ impl App {
                             } else {
                                 ("", "", "", 1, "Add magical object".into())
                             };
-                            let hit =
-                                self.plan_icon(ui, hero, id, tier, count, m.cursor == i, side);
+                            let hit = ui
+                                .allocate_ui_with_layout(
+                                    vec2(side, side + 24.),
+                                    Layout::top_down(Align::Center),
+                                    |ui| {
+                                        let hit = self.plan_icon(
+                                            ui,
+                                            hero,
+                                            id,
+                                            tier,
+                                            count,
+                                            m.cursor == i,
+                                            side,
+                                        );
+                                        let caption = if i < OBJECT {
+                                            let slot = i - FIRST;
+                                            match slot {
+                                                0 => "1 · Start".to_string(),
+                                                4 => "5 · Ult".to_string(),
+                                                9 => "10 · Upgrade".to_string(),
+                                                _ => (slot + 1).to_string(),
+                                            }
+                                        } else if id.is_empty() {
+                                            "Add".into()
+                                        } else {
+                                            String::new()
+                                        };
+                                        ui.add(
+                                            Label::new(small(caption).color(if i == m.cursor {
+                                                GOLD
+                                            } else {
+                                                DUST
+                                            }))
+                                            .truncate(),
+                                        );
+                                        hit
+                                    },
+                                )
+                                .inner;
+                            hit.widget_info(|| {
+                                WidgetInfo::selected(
+                                    WidgetType::Button,
+                                    true,
+                                    m.cursor == i,
+                                    &label,
+                                )
+                            });
                             if hit.clicked() {
                                 m.cursor = i;
                                 select = true;
@@ -418,7 +489,11 @@ impl App {
                 ""
             }
         };
-        let cols = ((ui.available_width() / 78.) as usize).clamp(1, 12);
+        let width = ui.available_width() * 0.47;
+        let [mut grid, mut canvas] = gallery::split(ui, width);
+        let ui = &mut grid;
+        let cols = (((ui.available_width() - 16.) / (66. + ui.spacing().item_spacing.x)) as usize)
+            .clamp(1, 12);
         let mut rows = vec![];
         let mut start = 0;
         while start < picker.options.len() {
@@ -438,7 +513,7 @@ impl App {
         ScrollArea::vertical()
             .id_salt(("build picker", picker.slot))
             .auto_shrink([false, true])
-            .max_height((ui.available_height() - 150.).max(90.))
+            .max_height(ui.available_height())
             .show(ui, |ui| {
                 if input.scroll != 0. {
                     ui.scroll_with_delta(vec2(0., input.scroll));
@@ -470,12 +545,21 @@ impl App {
                                     66.,
                                 )
                             };
+                            let name = if id.is_empty() {
+                                "Remove"
+                            } else if hero.is_empty() {
+                                items::name(id)
+                            } else {
+                                id.as_str()
+                            };
+                            hit.widget_info(|| {
+                                WidgetInfo::selected(WidgetType::Button, true, m.cursor == i, name)
+                            });
                             if hit.hovered() && !reveal {
                                 hovered = Some(i);
                             }
                             if hit.clicked() {
                                 m.cursor = i;
-                                select = true;
                             }
                             if reveal && m.cursor == i {
                                 hit.scroll_to_me(None);
@@ -491,6 +575,38 @@ impl App {
         let adjustable = picker.adjustable(&picker.options[i]);
         let mut cancel = false;
         let [ok, back, down, up] = self.controls.device.labels();
+        let ui = &mut canvas;
+        let draft = &m.draft;
+        let heading = if hero.is_empty() {
+            "Magical objects".to_string()
+        } else {
+            format!("Talent {} · {}", picker.slot + 1, picker.heading())
+        };
+        ui.add(Label::new(title(&draft.name, 24.)).truncate());
+        gallery::heading(ui, &heading, draft.goals.hero.clone());
+        let side =
+            ((ui.available_width() - 9. * ui.spacing().item_spacing.x) / 10.).clamp(24., 62.);
+        let slots = positions(draft);
+        ui.horizontal(|ui| {
+            let first = if hero.is_empty() {
+                10 + ((picker.slot - 10) / 10) * 10
+            } else {
+                0
+            };
+            for slot in first..first + 10 {
+                let (id, tier, count) = if slot < 10 {
+                    let id = slots[slot].as_str();
+                    (id, draft.tiers.get(id).map_or("", String::as_str), 1)
+                } else if let Some(item) = draft.goals.items.get(slot - 10) {
+                    (item.id.as_str(), rarity(&item.id), item.count)
+                } else if slot == picker.slot {
+                    ("", "", 1)
+                } else {
+                    break;
+                };
+                self.plan_icon(ui, hero, id, tier, count, slot == picker.slot, side);
+            }
+        });
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             if adjustable {
@@ -517,6 +633,8 @@ impl App {
                     }
                 }
             }
+        });
+        ui.horizontal_wrapped(|ui| {
             select |= ui
                 .add_sized(
                     [115., 36.],
@@ -537,33 +655,73 @@ impl App {
                 .add_sized([100., 36.], choice(&format!("Cancel · {back}"), false))
                 .clicked();
         });
-        let id = &picker.options[hovered.unwrap_or(i)];
-        if !id.is_empty() {
-            let (label, info) = if hero.is_empty() {
-                (
-                    items::name(id).to_string(),
-                    crate::descriptions::item(items::name(id)),
-                )
-            } else {
-                let rank = catalog(hero)
-                    .into_iter()
-                    .find(|t| t.0 == id)
-                    .map_or(0, |t| t.2);
-                (
-                    format!("{id} · Rank {rank}"),
-                    crate::descriptions::talent(hero, id),
-                )
-            };
-            ui.label(title(&label, 20.).color(GOLD));
-            if let Some(lines) = info
-                && let Some(line) = lines
-                    .get(picker.pending.saturating_sub(1) as usize)
-                    .filter(|_| !hero.is_empty())
-                    .or(lines.first())
-            {
-                ui.label(line);
-            }
-        }
+        let display = hovered.unwrap_or(i);
+        let id = &picker.options[display];
+        let pending = if display == i { picker.pending } else { 1 };
+        ui.separator();
+        ScrollArea::vertical()
+            .id_salt(("selection info", display))
+            .show(ui, |ui| {
+                if !id.is_empty() {
+                    let tier = if hero.is_empty() {
+                        rarity(id)
+                    } else if picker.slot == 4 {
+                        "Ultimate"
+                    } else {
+                        TIERS[pending.saturating_sub(1) as usize]
+                    };
+                    ui.horizontal(|ui| {
+                        self.plan_icon(ui, hero, id, tier, pending, false, 80.);
+                        ui.vertical(|ui| {
+                            ui.label(
+                                title(
+                                    if hero.is_empty() {
+                                        items::name(id)
+                                    } else {
+                                        id.as_str()
+                                    },
+                                    23.,
+                                )
+                                .color(PAPER),
+                            );
+                            ui.colored_label(
+                                color(tier),
+                                if display != i {
+                                    format!("{tier} · Preview")
+                                } else {
+                                    tier.into()
+                                },
+                            );
+                        });
+                    });
+                    let (label, info) = if hero.is_empty() {
+                        (
+                            items::name(id).to_string(),
+                            crate::descriptions::item(items::name(id)),
+                        )
+                    } else {
+                        let rank = catalog(hero)
+                            .into_iter()
+                            .find(|t| t.0 == id)
+                            .map_or(0, |t| t.2);
+                        (
+                            format!("{id} · Rank {rank}"),
+                            crate::descriptions::talent(hero, id),
+                        )
+                    };
+                    if !hero.is_empty() {
+                        ui.label(small(label));
+                    }
+                    if let Some(lines) = info
+                        && let Some(line) = lines
+                            .get(pending.saturating_sub(1) as usize)
+                            .filter(|_| !hero.is_empty())
+                            .or(lines.first())
+                    {
+                        ui.label(line);
+                    }
+                }
+            });
         if cancel {
             m.back();
         } else if select {
@@ -729,4 +887,100 @@ fn handheld_and_desktop_picker_restore_focus_and_cancel_edits() {
         );
         assert_eq!(app.planner.saved, [saved]);
     }
+}
+
+#[test]
+fn pointer_selects_a_pending_talent_before_confirming() {
+    let tmp = crate::library::tests::Temp::new();
+    let ctx = Context::default();
+    let mut fonts = FontDefinitions::default();
+    crate::desktop::view::add_fonts(&mut fonts);
+    ctx.set_fonts(fonts);
+    let mut app = App::new(
+        &ctx,
+        false,
+        Source {
+            root: tmp.0.clone(),
+            local: true,
+            all_devices: false,
+            peer: None,
+        },
+        None,
+        Default::default(),
+        Default::default(),
+    );
+    app.planner.ready = true;
+    let render = |app: &mut App, events| {
+        ctx.run(
+            eframe::egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280., 660.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default().show(ctx, |ui| app.plans_ui(ui, &Input::default()));
+            },
+        )
+    };
+    let click = |app: &mut App, pos| {
+        for pressed in [true, false] {
+            render(
+                app,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+    };
+    let choose = |app: &mut App, s: &str| {
+        let pos = render(app, vec![])
+            .shapes
+            .into_iter()
+            .find_map(|shape| {
+                if let Shape::Text(t) = shape.shape
+                    && t.galley.text().starts_with(s)
+                {
+                    let center = t.pos + t.galley.size() * 0.5;
+                    assert!(shape.clip_rect.contains(center), "{s} clipped");
+                    Some(center)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_else(|| panic!("missing {s}"));
+        click(app, pos);
+    };
+    choose(&mut app, "+ Create");
+    choose(&mut app, "Beowulf");
+    choose(&mut app, "?");
+    assert_eq!(app.planner.page, Page::Picker);
+    let second = render(&mut app, vec![])
+        .shapes
+        .into_iter()
+        .filter_map(|s| match s.shape {
+            Shape::Rect(r)
+                if (r.rect.width() - 56.).abs() < 0.1 && (r.rect.height() - 56.).abs() < 0.1 =>
+            {
+                Some(r.rect.center())
+            }
+            _ => None,
+        })
+        .nth(1)
+        .unwrap();
+    click(&mut app, second);
+    assert_eq!(app.planner.cursor, 1);
+    assert!(app.planner.draft.goals.talents.is_empty());
+    let talent = app.planner.picker.options[1].clone();
+    choose(&mut app, "+ Upgrade");
+    choose(&mut app, "Confirm");
+    assert_eq!(app.planner.page, Page::Edit);
+    assert_eq!(app.planner.draft.tiers[&talent], "Rare");
+    choose(&mut app, "Cancel");
+    assert!(app.planner.saved.is_empty());
 }
