@@ -4,6 +4,9 @@ const MORTAR: &str = "Destroy_Legendary_To_Damage";
 const MIRROR: &str = "Convert_Vitality_Into_AP";
 const EGG: &str = "AP_For_Dream_Shards_Stack";
 const OGRE: &str = "Damage_Per_Vitality";
+const GRAIL: &str = "Defense_Heal";
+const TEARS: &str = "Healing_Effect";
+const HIDE: &str = "Gain_Armor_From_Talents_Rarity";
 const GRASS: &str = "Temp_Dmg_Per_Health_Globe";
 
 #[derive(Default)]
@@ -12,6 +15,7 @@ pub(super) struct Scenario {
     orbs: Option<u16>,
     spent_groups: Option<u16>,
     lucky: bool,
+    grail_base: Option<u16>,
 }
 
 fn legendary(goal: &Goal) -> bool {
@@ -29,7 +33,53 @@ pub(super) fn mortar(goals: &[Goal]) -> Option<String> {
     ))
 }
 
+fn copies(goals: &[Goal], id: &str) -> u64 {
+    goals.iter().find(|o| o.id == id).map_or(0, |o| o.count)
+}
+
+fn hide_armor(plan: &Plan) -> Option<String> {
+    let count = copies(&plan.goals.items, HIDE);
+    if count == 0 {
+        return None;
+    }
+    let talents = catalog(&plan.goals.hero);
+    let mut armor = 0;
+    let mut unknown = 0;
+    for name in &plan.goals.talents {
+        if talents.iter().any(|&(n, stage, _)| n == name && stage == 2) {
+            continue;
+        }
+        match plan.tiers.get(name).map(String::as_str) {
+            Some("Common") => armor += 1,
+            Some("Rare") => armor += 2,
+            Some("Epic") => armor += 3,
+            Some("Legendary") => armor += 4,
+            _ => unknown += 1,
+        }
+    }
+    let mut text = format!(
+        "Dragon Hide · +{} armor from known talent rarities",
+        count.saturating_mul(armor)
+    );
+    if unknown > 0 {
+        text.push_str(&format!(" · {unknown} unrated excluded"));
+    }
+    Some(text)
+}
+
 impl Scenario {
+    fn grail(&self, goals: &[Goal]) -> Option<String> {
+        if copies(goals, GRAIL) == 0 || copies(goals, MORTAR) > 0 {
+            return None;
+        }
+        let bonus = copies(goals, TEARS).saturating_mul(25);
+        let base = self.grail_base?;
+        let amount = f64::from(base) * (1. + bonus as f64 / 100.);
+        Some(format!(
+            "Holy Grail · {base} base × (1 + {bonus}%) = {amount:.2} healing per trigger before rounding. Provider only, no recipient bonuses or healing cap."
+        ))
+    }
+
     fn effect(&self, o: &Goal, consumed: bool) -> String {
         if consumed && legendary(o) {
             return "Destroyed by the Mortar · effect inactive".into();
@@ -88,6 +138,9 @@ pub(super) fn show(ui: &mut Ui, input: &Input, m: &mut Planner) {
     }
     if goals.iter().any(|o| o.id == EGG) {
         fields.push(("Shards spent · groups of 150", &mut s.spent_groups));
+    }
+    if copies(goals, GRAIL) > 0 && copies(goals, MORTAR) == 0 {
+        fields.push(("Grail base at your level", &mut s.grail_base));
     }
     let lucky = fields.len();
     m.cursor = (m.cursor as i32 + input.row).rem_euclid(lucky as i32 + 1) as usize;
@@ -148,6 +201,10 @@ pub(super) fn show(ui: &mut Ui, input: &Input, m: &mut Planner) {
             if input.scroll != 0. {
                 ui.scroll_with_delta(vec2(0., input.scroll));
             }
+            for estimate in [hide_armor(&m.draft), s.grail(goals)].into_iter().flatten() {
+                ui.label(RichText::new(estimate).color(MINT));
+                ui.add_space(6.);
+            }
             for o in goals.iter().filter(|o| o.id != MORTAR) {
                 ui.label(title(&format!("{} ×{}", items::name(&o.id), o.count), 19.).color(GOLD));
                 ui.label(s.effect(o, summary.is_some()));
@@ -194,4 +251,46 @@ fn assumptions_are_optional_and_consumption_is_order_independent() {
     s.lucky = true;
     let effect = s.effect(&tears, false);
     assert!(effect.contains("+100%") && effect.contains("+30 Vitality"));
+}
+
+#[test]
+fn grail_uses_only_explicit_base_and_provider_stacks() {
+    let goal = |id: &str, count| Goal {
+        id: id.into(),
+        count,
+    };
+    let mut goals = vec![goal(GRAIL, 1)];
+    let mut s = Scenario::default();
+    assert!(s.grail(&goals).is_none());
+    s.grail_base = Some(11);
+    assert!(s.grail(&goals).unwrap().contains("11.00 healing"));
+    goals.push(goal(TEARS, 1));
+    assert!(s.grail(&goals).unwrap().contains("13.75 healing"));
+    goals[1].count = 5;
+    assert!(s.grail(&goals).unwrap().contains("24.75 healing"));
+    goals.push(goal(MORTAR, 1));
+    assert!(s.grail(&goals).is_none());
+}
+
+#[test]
+fn hide_uses_rated_slots_and_excludes_the_ultimate() {
+    let mut p = Plan::default();
+    p.goals.hero = "Beowulf".into();
+    p.goals.items.push(Goal {
+        id: HIDE.into(),
+        count: 2,
+    });
+    for stage in [0, 1, 2, 3] {
+        let name = catalog("Beowulf")
+            .into_iter()
+            .find(|t| t.1 == stage)
+            .unwrap()
+            .0;
+        p.goals.talents.push(name.into());
+        if stage != 1 {
+            p.tiers.insert(name.into(), "Epic".into());
+        }
+    }
+    let text = hide_armor(&p).unwrap();
+    assert!(text.contains("+12 armor") && text.contains("1 unrated"));
 }
