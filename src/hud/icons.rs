@@ -137,6 +137,46 @@ impl Icons {
         icons
     }
 
+    #[cfg(feature = "desktop")]
+    pub(crate) fn browser() -> Self {
+        let paths = catalog()
+            .into_iter()
+            .map(|(key, name)| {
+                let hash = blake3::hash(format!("Ui/{name}.png.Texture.dxt").as_bytes())
+                    .to_hex()
+                    .to_string();
+                (key, (PathBuf::from(hash), style(&name)))
+            })
+            .collect();
+        Self {
+            paths,
+            ..Self::default()
+        }
+    }
+
+    #[cfg(feature = "desktop")]
+    pub(crate) fn missing(&self) -> impl Iterator<Item = String> + '_ {
+        self.cache
+            .iter()
+            .filter(|(_, v)| v.is_none())
+            .filter_map(|(k, _)| self.paths.get(k)?.0.to_str().map(str::to_owned))
+    }
+
+    #[cfg(feature = "desktop")]
+    pub(crate) fn supply(&mut self, hash: &str, bytes: &[u8]) {
+        if bytes.len() > 512 * 1024 + 200 || !valid_texture(bytes) {
+            return;
+        }
+        let Some(image) = minimap::read(bytes).or_else(|| decode(bytes)) else {
+            return;
+        };
+        for (key, (path, _)) in &self.paths {
+            if path.to_str() == Some(hash) {
+                self.cache.insert(key.clone(), Some(image.clone()));
+            }
+        }
+    }
+
     pub fn get(&mut self, hero: &str, title: &str) -> Option<(&RgbaImage, Shape)> {
         let label = icon_name(title);
         let mut key = format!("{hero}/{label}");
@@ -173,7 +213,7 @@ impl Icons {
 pub(crate) fn catalog() -> HashMap<String, String> {
     let mut art: HashMap<String, String> =
         serde_json::from_str(include_str!("../../data/icons.json")).expect("embedded icon paths");
-    #[cfg(feature = "desktop")]
+    #[cfg(any(feature = "desktop", feature = "report-index"))]
     {
         crate::desktop::challenges::add_icons(&mut art);
         for id in ["LuckyHans", "Turtle", "LadyLake", "Hansel", "MerryMen"] {

@@ -15,7 +15,7 @@ mod descriptions;
 mod desktop;
 #[cfg(all(not(feature = "desktop"), feature = "report-index", not(target_arch = "wasm32")))]
 mod desktop {
-    mod challenges;
+    pub(crate) mod challenges;
     mod review;
     mod source;
     mod report_index;

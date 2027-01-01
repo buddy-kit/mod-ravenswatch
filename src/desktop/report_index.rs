@@ -77,3 +77,91 @@ pub fn index_report(
         .ok_or("Selected run not found in recording")?;
     run.portable()
 }
+
+/// Snapshot used by the private browser host. Only opaque keys leave the
+/// server. The desktop index groups continuations and paired duplicates.
+pub struct ArchiveIndex {
+    index: Index,
+    runs: std::collections::BTreeMap<String, std::sync::Arc<super::review::Run>>,
+}
+
+impl Default for ArchiveIndex {
+    fn default() -> Self {
+        Self {
+            index: Index::new(true),
+            runs: Default::default(),
+        }
+    }
+}
+
+impl ArchiveIndex {
+    pub fn list(&mut self, root: &std::path::Path) -> Result<serde_json::Value> {
+        let mut next = std::collections::BTreeMap::new();
+        let mut rows = vec![];
+        for r in self.index.scan(root)? {
+            if !r.archived || r.save.is_some() || r.frames.is_empty() {
+                continue;
+            }
+            let key = blake3::hash(&serde_json::to_vec(&(&r.id, r.offset, &r.parts, r.end()))?)
+                .to_hex()
+                .to_string();
+            let mut row = (*r).clone();
+            row.frames = vec![r.frames.last().unwrap().expanded().into_owned()];
+            row.marks.clear();
+            row.parts.clear();
+            row.id = key.clone();
+            rows.push(row);
+            next.insert(key, r);
+        }
+        self.runs = next;
+        Ok(serde_json::json!({"version":1,"runs":rows,"partial":self.index.warning().is_some()}))
+    }
+
+    pub fn review(&self, key: &str) -> Result<serde_json::Value> {
+        let mut run = self.runs.get(key).ok_or("Unknown recording")?.portable()?;
+        run["id"] = key.into();
+        run["parts"] = serde_json::json!([]);
+        Ok(serde_json::json!({"version":1,"run":run}))
+    }
+}
+
+pub fn archive_artwork() -> std::collections::BTreeSet<String> {
+    crate::paths::artwork::names()
+}
+
+pub fn valid_artwork(bytes: &[u8]) -> bool {
+    crate::hud::icons::valid_texture(bytes)
+}
+
+#[test]
+fn archive_list_opens_a_review_without_exposing_files() -> crate::Result<()> {
+    use std::io::Write;
+    let tmp = crate::library::tests::Temp::new();
+    let folder = tmp.0.join("library/recordings");
+    std::fs::create_dir_all(&folder)?;
+    let mut body = Vec::new();
+    let row = serde_json::json!({"hero_name":"Scarlet","chapter":0,"hp":70,"level":3});
+    for (ms, data) in [
+        (0, row.clone()),
+        (1000, row),
+        (2000, serde_json::json!({"buddy_status":"defeat"})),
+    ] {
+        writeln!(
+            body,
+            "{}",
+            serde_json::json!({"version":1,"elapsed_ms":ms,"snapshot":{"status":"fresh","data":data}})
+        )?;
+    }
+    let file = "run-20270101-130001-123456.jsonl.zst";
+    std::fs::write(folder.join(file), zstd::encode_all(body.as_slice(), 1)?)?;
+    let mut index = ArchiveIndex::default();
+    let list = index.list(&tmp.0)?;
+    assert!(!list.to_string().contains(file));
+    let entry = &list["runs"][0];
+    assert_eq!(entry["frames"].as_array().unwrap().len(), 1);
+    let review = index.review(entry["id"].as_str().unwrap())?;
+    assert!(!review.to_string().contains(file));
+    assert!(review["run"]["frames"].as_array().unwrap().len() > 1);
+    assert!(index.review("../").is_err());
+    Ok(())
+}

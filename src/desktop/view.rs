@@ -316,7 +316,7 @@ impl App {
         }
         self.request(Request::Favorite(run.parts.clone(), star));
     }
-    fn list(&mut self, ctx: &Context, input: &Input) -> Option<Arc<Run>> {
+    pub(super) fn list(&mut self, ctx: &Context, input: &Input) -> Option<Arc<Run>> {
         let mut pick = None;
         let w = if compact(ctx) {
             232.
@@ -338,7 +338,7 @@ impl App {
                     if input.back {
                         r.surrender_focus();
                     }
-                    if ui
+                    if !self.report_only && ui
                         .selectable_label(self.starred, RichText::new("★").color(GOLD))
                         .on_hover_text("Favorites only")
                         .clicked()
