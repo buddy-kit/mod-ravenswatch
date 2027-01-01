@@ -115,6 +115,7 @@ impl Breakdown {
 #[cfg(any(target_os = "linux", windows, test))]
 #[derive(Default)]
 pub(super) struct EndScreen {
+    milestones: super::milestones::Milestones,
     last: Option<Row>,
     menu_since: Option<std::time::Instant>,
     light_feet: Option<(u64, u64)>,
@@ -149,10 +150,20 @@ impl EndScreen {
     }
 
     pub(super) fn panel(&mut self, snapshot: crate::Snapshot) -> Option<Panel> {
-        let mut panel = Panel::from(&snapshot)?;
+        let Some(mut panel) = Panel::from(&snapshot) else {
+            self.milestones = Default::default();
+            return None;
+        };
         let crate::Snapshot::Fresh(row) = snapshot else {
             return None;
         };
+        #[cfg(any(windows, target_os="linux"))]
+        let enabled = crate::bridge::preferences::Overlay::active().milestones;
+        #[cfg(not(any(windows, target_os="linux")))]
+        let enabled = false;
+        if let Some(name) = self.milestones.observe(&row, enabled, !panel.banner && panel.title.is_empty(), std::time::Instant::now()) {
+            panel.title = format!("Collection complete · {name}");
+        }
         if !panel.banner {
             if self.menu_since.take().is_some() {
                 self.last = None;

@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc3.
 
 ### Added
 
+- **Desktop + In-game** — Enable Collection alerts in overlay settings for a three-second notice when a new set completes during quiet gameplay. Alerts start off and skip existing sets on resume.
+
 - **Desktop** — Show game compatibility warnings for paired gaming devices and partial recordings. Distinguish an unreadable executable from an unsupported patch in the Windows launcher.
 
 - **Desktop** — Replay maps distinguish discovery, proximity and observed teleporter activation. Exclude stale markers and unverified teleporters from nearest-pin guidance after gaps.

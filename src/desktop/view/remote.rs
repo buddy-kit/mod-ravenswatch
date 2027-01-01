@@ -120,6 +120,7 @@ impl App {
                     writable,
                     screenshots,
                     overlay_controls,
+                    alerts,
                     vulkan,
                     running,
                     compatibility,
@@ -132,6 +133,7 @@ impl App {
                     self.editor.read_only = !writable;
                     self.editor.screenshots = screenshots;
                     self.editor.overlay_controls = overlay_controls;
+                    self.editor.alerts = alerts;
                     self.editor.vulkan = vulkan;
                     self.editor.runtime.active = running;
                 }

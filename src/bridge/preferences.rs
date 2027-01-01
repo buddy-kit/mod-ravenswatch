@@ -21,6 +21,8 @@ pub(crate) struct Overlay {
     pub opacity: u8,
     pub scale: u8,
     pub position_revision: u32,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub milestones: bool,
 }
 
 impl Default for Overlay {
@@ -30,6 +32,7 @@ impl Default for Overlay {
             opacity: 100,
             scale: 100,
             position_revision: 0,
+            milestones: false,
         }
     }
 }
