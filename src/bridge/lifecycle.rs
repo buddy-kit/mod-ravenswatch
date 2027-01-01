@@ -257,6 +257,7 @@ pub(super) struct Journal {
     path: Option<PathBuf>,
     offset: u64,
     pending: Vec<u8>,
+    run_anchor: Option<u64>,
     pub phase: Phase,
 }
 
@@ -268,6 +269,7 @@ impl Journal {
             path: None,
             offset: 0,
             pending: Vec::new(),
+            run_anchor: None,
             phase: Phase::default(),
         }
     }
@@ -286,6 +288,9 @@ impl Journal {
                 {
                     let emit_exit = s == Signal::Exit && !self.phase.exited && self.phase.run > 0;
                     self.phase.apply(s);
+                    if matches!(s, Signal::Load(_)) && self.phase.opening {
+                        self.run_anchor = Some(self.offset.saturating_add(used as u64));
+                    }
                     if emit_exit {
                         // Publish the ending before consuming a buffered lobby or new run.
                         self.pending.clear();
@@ -298,6 +303,17 @@ impl Journal {
         used
     }
 
+    // The verified journal's opening record is stable when Buddy replays the
+    // same game log. Hash only its filename and byte offset; no player data.
+    pub fn run_identity(&self) -> Option<String> {
+        let name = self.path.as_ref()?.file_name()?.to_str()?;
+        let anchor = self.run_anchor?;
+        let mut hash = blake3::Hasher::new();
+        hash.update(b"ravenswatch-journal-run-v1\0");
+        hash.update(name.as_bytes());
+        hash.update(&anchor.to_le_bytes());
+        Some(hash.finalize().to_hex().to_string())
+    }
     pub fn poll(&mut self) -> io::Result<()> {
         if self.path.is_none() {
             self.path = fs::read_dir(&self.dir)?
@@ -323,6 +339,7 @@ impl Journal {
         let mut file = File::open(path)?;
         if file.metadata()?.len() < self.offset {
             self.offset = 0;
+            self.run_anchor = None;
             self.pending.clear();
             self.phase.apply(Signal::Lobby);
         }
@@ -384,6 +401,35 @@ mod tests {
         );
         future.poll().unwrap();
         assert_eq!(future.phase.generation, 0);
+    }
+    #[test]
+    fn journal_run_identity_survives_replay_but_changes_for_new_run() {
+        let home = crate::library::tests::Temp::new();
+        let logs = home.0.join("_Logs");
+        fs::create_dir(&logs).unwrap();
+        let mut f = File::create(logs.join("logs_1.txt")).unwrap();
+        let load = "00-00-05 INFO     | LevelGs::StateLoadingResource - Loading level Map_Dark_Hills_LiveOps_Update5.level.ot\n00-00-06 INFO     | LevelGs::StateInGame\n";
+        write!(f, "{load}").unwrap();
+        let mut a = Journal::new(&home.0, SystemTime::UNIX_EPOCH);
+        a.poll().unwrap();
+        let original = a.run_identity().unwrap();
+        let mut b = Journal::new(&home.0, SystemTime::UNIX_EPOCH);
+        b.poll().unwrap();
+        assert_eq!(b.run_identity().as_deref(), Some(original.as_str()));
+        write!(f,"00-00-08 INFO     | LevelGs::_Unload\n00-00-09 INFO     | LevelGs::StateLoadingResource - Loading level Map_Storm_Island_LiveOps_Update5.level.ot\n00-00-10 INFO     | LevelGs::StateInGame\n").unwrap();
+        a.poll().unwrap();
+        b.poll().unwrap();
+        assert_eq!(a.run_identity(), b.run_identity());
+        assert_eq!(a.run_identity().as_deref(), Some(original.as_str()));
+        write!(
+            f,
+            "00-00-11 INFO     | Lobby | Host: true | Enter | StateHeroSelection\n{load}"
+        )
+        .unwrap();
+        a.poll().unwrap();
+        b.poll().unwrap();
+        assert_eq!(a.run_identity(), b.run_identity());
+        assert_ne!(a.run_identity().as_deref(), Some(original.as_str()));
     }
     #[test]
     fn buffered_lobby_does_not_swallow_solo_exit() {
