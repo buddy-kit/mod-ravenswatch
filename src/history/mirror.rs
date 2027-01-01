@@ -78,10 +78,9 @@ pub(super) fn purchase(before: &Row, after: &Row) -> Option<(&'static str, u16)>
     }
     // Buying Dreamcatcher changes the next price. Use the previous global
     // multiplier and never apply a Sandman-specific discount here.
-    let factor = items::global_price_factor(before)?;
+    let expected = f64::from(items::mirror_cost(before, id)?);
     let balance = after.get("shards")?.as_f64()?;
     let spent = before.get("shards")?.as_f64()? - balance;
-    let expected = (f64::from(items::shop_price(id)?) * factor).round();
     if balance < 0. || expected < 1. || spent != expected {
         return None;
     }

@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc3.
 
 ### Added
 
+- **In-game** — Show a conditional Magic Mirror budget for a missing target copy when ownership, global discounts and shard balance are known. Check availability in the game menu.
+
 - **Desktop** — Explore Ogre Blood and Golden Egg damage in Build effects using total Vitality and completed groups of 150 shards spent. Leave inputs unknown to see each rule without an assumed total.
 
 - **Desktop + In-game** — Enable Collection alerts in overlay settings for a three-second notice when a new set completes during quiet gameplay. Alerts start off and skip existing sets on resume.

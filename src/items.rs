@@ -123,6 +123,14 @@ pub fn shop_price(id: &str) -> Option<u16> {
     }
 }
 
+// Only global discounts apply. Sandman-specific reductions do not.
+pub(crate) fn mirror_cost(row: &Row, id: &str) -> Option<u16> {
+    let rarity = catalog_item(id)?.rarity.as_str();
+    if !matches!(rarity, "Common" | "Rare" | "Epic") { return None; }
+    let price = (f64::from(shop_price(id)?) * global_price_factor(row)?).round() as u16;
+    (price > 0).then_some(price)
+}
+
 pub(crate) fn global_price_factor(row: &Row) -> Option<f64> {
     // Older collectors reported zero. The scene reports one at normal prices.
     let scene = row.get("dream_shard_costs_modifier")?.as_f64()?;
