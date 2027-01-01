@@ -511,6 +511,17 @@ fn snapshot(mut row: Row, ms: u64, recovery: &mut recovery::Build) -> Frame {
             "Vulnerable"
         };
         format!("Corpse · {} or {risk}", offer.reward)
+    } else if text(&row, "selection_kind") == "refugee"
+        && text(&row, "selection_screen") == "SelectionMenu"
+        && num(&row, "selection_serial").is_some()
+        && !row.contains_key("hero_binding_lost")
+        && (!crate::coach::party(&row) || crate::party::local_menu(&row))
+        && let Some(name) = crate::history::scenario_name(text(&row, "selection_context"))
+        && let crate::screens::Screen::Hint(hint) = crate::screens::classify(&row)
+        && hint.title == name
+    {
+        // Observed outcomes are recorded separately by the transaction tracker.
+        format!("Camp · {name}")
     } else {
         String::new()
     };
@@ -2121,6 +2132,26 @@ mod tests {
             let mut other=next.clone();
             other[field]=json!(value);
             assert!(label(other).starts_with("Choice"));
+        }
+    }
+
+    #[test]
+    fn camp_offers_reopen_without_implying_a_trade() {
+        let open = json!({"chapter":0,"hero_name":"Beowulf","play_ms":100,"selection_serial":1,
+            "selection_screen":"SelectionMenu","selection_kind":"refugee",
+            "selection_context":"Refugee_Scenario_Old_Man_1","rerolls":1});
+        let closed = json!({"chapter":0,"hero_name":"Beowulf","play_ms":300,"rerolls":1});
+        let mut next = open.clone();
+        next["selection_serial"]=json!(2);
+        let run = timed(&[(0,open.clone()),(100,open.clone()),(200,closed),(300,next)]);
+        let labels = run.marks.iter().filter(|m|m.kind==Kind::Choice).map(|m|m.label.as_str()).collect::<Vec<_>>();
+        assert_eq!(labels,["Choice · Camp · Cowherd";2]);
+        assert!(!run.marks.iter().any(|m|m.kind==Kind::Item));
+        for (key,value) in [("selection_context",json!("Refugee_Scenario_Unknown")),
+            ("selection_blocked",json!(true)),("hero_binding_lost",json!(true))] {
+            let mut hidden=open.clone();
+            hidden[key]=value;
+            assert!(timed(&[(0,hidden)]).at(0).offers.is_empty());
         }
     }
 
