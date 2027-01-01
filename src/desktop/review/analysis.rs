@@ -14,6 +14,8 @@ pub struct Position {
     deaths: Option<u64>,
     landmark: Option<(Point, &'static str, u64)>,
     hidden: Option<(Point, u64)>,
+    activated: Option<bool>,
+    need: Option<&'static str>,
 }
 
 fn point(value: &Value) -> Option<Point> {
@@ -58,6 +60,26 @@ fn landmark(probe: &Value) -> Option<(Point, &'static str)> {
     Some(([x, z], label))
 }
 
+// A nearby opportunity, never a promised path or purchase.
+fn objective(row: &Row) -> Option<&'static str> {
+    let seconds = row.get("current_hourglass_time")?.as_f64()?;
+    if !(60.0..=86400.).contains(&seconds)
+        || num(row, "chapter_boss") == Some(1)
+        || num(row, "is_in_overtime") == Some(1)
+    {
+        return None;
+    }
+    let hp = num(row, "hp")?;
+    let max = num(row, "max_hp")?;
+    if hp == 0 || hp > max {
+        return None;
+    }
+    if hp <= max / 2 {
+        return Some("Healing Fountain");
+    }
+    (num(row, "shards") == Some(0)).then_some("Dream Crystal")
+}
+
 impl Position {
     pub(super) fn read(row: &Row) -> Option<Self> {
         let scope = [
@@ -94,6 +116,10 @@ impl Position {
                 let (point, name) = landmark(probe)?;
                 Some((point, name, probe["id"].as_u64()?))
             }),
+            need: objective(row),
+            activated: row
+                .get("marker_probe")
+                .and_then(|v| v["sample"]["activated"].as_bool()),
             hidden: row.get("marker_probe").and_then(|probe| {
                 let sample = &probe["sample"];
                 let inactive = probe["change"] == "activity"
@@ -123,6 +149,9 @@ pub struct Sighting {
     id: u64,
     pub first: u64,
     pub hidden: Option<u64>,
+    pub nearby: Option<u64>,
+    pub activation: Option<bool>,
+    pub stale: bool,
 }
 
 #[derive(Default)]
@@ -132,6 +161,7 @@ pub struct Route {
     pub sightings: BTreeMap<Point, Sighting>,
     pub landmarks: BTreeMap<Point, &'static str>,
     pub latest: [Option<Point>; 4],
+    need: Option<&'static str>,
 }
 
 pub(crate) fn has_map(frames: &[Frame]) -> bool {
@@ -145,8 +175,13 @@ impl Route {
         let mut last_time = None;
         let mut previous: Option<&Position> = None;
         for frame in frames {
+            route.need = None;
             if frame.gap {
                 route.latest = [None; 4];
+                previous = None;
+                for s in route.sightings.values_mut() {
+                    s.stale = true;
+                }
                 last_time = None;
                 continue;
             }
@@ -177,7 +212,13 @@ impl Route {
                             .and_then(|(now, then)| now.checked_sub(then))
                             .is_some_and(|dt| dt <= 2500)
                 });
+            if !contiguous && !stationary_resume {
+                for s in route.sightings.values_mut() {
+                    s.stale = true;
+                }
+            }
             last_time = Some(time);
+            route.need = p.need;
             route.latest = p.players.map(|s| s.map(|(_, point)| point));
             let prior = previous.filter(|_| contiguous);
             previous = Some(p);
@@ -228,20 +269,39 @@ impl Route {
                 s.hidden = Some(frame.ms);
             }
             if let Some((pos, label, id)) = p.landmark {
-                let first = route
+                let old = route
                     .sightings
                     .get(&pos)
                     .filter(|s| s.id == id && route.landmarks.get(&pos) == Some(&label))
-                    .map_or(frame.ms, |s| s.first);
+                    .copied();
                 route.sightings.insert(
                     pos,
                     Sighting {
                         id,
-                        first,
+                        first: old.map_or(frame.ms, |s| s.first),
+                        nearby: old.and_then(|s| s.nearby),
+                        activation: if label == "Teleporter" {
+                            p.activated
+                        } else {
+                            None
+                        },
+                        stale: false,
                         hidden: None,
                     },
                 );
                 route.landmarks.insert(pos, label);
+            }
+            // Horizontal proximity alone says nothing about interaction or floor.
+            if let Some([x, z]) = route.latest[0] {
+                for (&[a, b], s) in &mut route.sightings {
+                    if !s.stale
+                        && s.hidden.is_none()
+                        && s.nearby.is_none()
+                        && (a - x).pow(2) + (b - z).pow(2) <= 25
+                    {
+                        s.nearby = Some(frame.ms);
+                    }
+                }
             }
         }
         route
@@ -285,13 +345,34 @@ impl Route {
         self.sightings.retain(|p, _| visible(*p));
     }
 
+    pub fn opportunity(&self) -> Option<(&'static str, f64)> {
+        let need = self.need?;
+        let [x, z] = self.latest[0]?;
+        let distance = self
+            .landmarks
+            .iter()
+            .filter_map(|(pt, &label)| {
+                let s = self.sightings.get(pt)?;
+                if label != need || s.hidden.is_some() || s.stale || s.nearby.is_some() {
+                    return None;
+                }
+                let d = ((pt[0] - x) as f64).hypot((pt[1] - z) as f64);
+                (d <= 40.).then_some(d)
+            })
+            .min_by(f64::total_cmp)?;
+        Some((need, distance))
+    }
+
     pub fn nearest(&self) -> Option<(&'static str, f64, u64)> {
         let [x, z] = self.latest[0]?;
         self.landmarks
             .iter()
             .filter_map(|(point, &name)| {
                 let sighting = self.sightings.get(point)?;
-                if sighting.hidden.is_some() {
+                if sighting.stale
+                    || sighting.hidden.is_some()
+                    || (name == "Teleporter" && sighting.activation != Some(true))
+                {
                     return None;
                 }
                 let distance = ((point[0] - x) as f64).hypot((point[1] - z) as f64);
@@ -498,6 +579,51 @@ mod tests {
         assert!(!has_map(&[sample]));
     }
 
+    #[test]
+    fn opportunity_needs_clock_resources_and_a_fresh_unapproached_pin() {
+        let mut row = json!({"current_hourglass_time":120,"hp":70,"max_hp":100,"shards":0});
+        let mut route = Route::through(&[frame(0, 0)], Some(0));
+        route.need = objective(row.as_object().unwrap());
+        assert_eq!(route.need, Some("Dream Crystal"));
+        route.landmarks.insert([5, 7], "Wishing Well");
+        assert!(route.opportunity().is_none());
+        route.landmarks.insert([5, 7], "Dream Crystal");
+        assert!(route.opportunity().is_some());
+        route.sightings.get_mut(&[5, 7]).unwrap().nearby = Some(1);
+        assert!(route.opportunity().is_none());
+        row["hp"] = json!(30);
+        assert_eq!(
+            objective(row.as_object().unwrap()),
+            Some("Healing Fountain")
+        );
+        for time in [json!(10), Value::Null] {
+            row["current_hourglass_time"] = time;
+            assert_eq!(objective(row.as_object().unwrap()), None);
+        }
+    }
+
+    #[test]
+    fn approach_and_activation_require_separate_evidence() {
+        let mut frames = [frame(0, 0), frame(500, 5), frame(5000, 6)];
+        for f in &mut frames {
+            let p = Arc::get_mut(f.route.as_mut().unwrap()).unwrap();
+            p.landmark = Some(([5, 0], "Teleporter", 42));
+        }
+        let first = Route::through(&frames[..1], Some(0));
+        assert!(first.nearest().is_none());
+        assert_eq!(first.sightings[&[5, 0]].nearby, Some(0));
+        Arc::get_mut(frames[1].route.as_mut().unwrap())
+            .unwrap()
+            .activated = Some(true);
+        assert!(Route::through(&frames[..2], Some(0)).nearest().is_some());
+        Arc::get_mut(frames[2].route.as_mut().unwrap())
+            .unwrap()
+            .landmark = None;
+        let after = Route::through(&frames, Some(0));
+        assert!(after.sightings[&[5, 0]].stale);
+        assert!(after.nearest().is_none());
+        assert!(Route::through(&frames, Some(1)).sightings.is_empty());
+    }
     #[test]
     fn visibility_is_bound_to_the_same_marker_and_cursor() {
         let mut frames = [frame(0, 0), frame(1000, 1), frame(2000, 2), frame(3000, 3)];

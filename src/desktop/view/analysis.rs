@@ -437,7 +437,7 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
             let n = labels.binary_search(label).unwrap() + 1;
             landmark_pin(&p, at, pins[n - 1], n);
             let sighting = route.sightings.get(&pt);
-            if sighting.is_some_and(|s|s.hidden.is_some()) {
+            if sighting.is_some_and(|s|s.hidden.is_some() || s.stale) {
                 p.circle_filled(at, 10., Color32::from_black_alpha(155));
             }
             if response
@@ -446,7 +446,14 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
             {
                 let detail = sighting.map_or_else(|| label.to_string(), |s| {
                     let hidden = s.hidden.map_or_else(String::new, |t| format!(" · Hidden {}", clock(t)));
-                    format!("{label} · Seen {}{hidden}", clock(s.first))
+                    let nearby = s.nearby.map_or_else(String::new, |t| format!(" · Within 5 map units {}", clock(t)));
+                    let state = match (s.stale, s.activation) {
+                        (true, _) => " · State unknown after gap",
+                        (_, Some(true)) => " · Last seen active",
+                        (_, Some(false)) => " · Last seen inactive",
+                        _ => "",
+                    };
+                    format!("{label} · Seen {}{nearby}{hidden}{state}", clock(s.first))
                 });
                 response.clone().on_hover_text(detail);
             }
@@ -488,11 +495,16 @@ fn map(ui: &mut Ui, route: &Route, chapter: Option<u64>, cursor: u64, art: &mut 
             }
         });
         if !labels.is_empty() {
-            if let Some((name, distance, first)) = route.nearest() {
+            if let Some((name, distance)) = route.opportunity() {
+                let reason = if name == "Healing Fountain" { "Low HP" } else { "No shards" };
+                ui.label(small(format!("{reason} · Check {name} · {distance:.0} units straight line · Availability unknown")).color(MINT));
+            } else if let Some((name, distance, first)) = route.nearest() {
                 ui.label(small(format!("Nearest pin · {name} · {distance:.0} units straight line · Seen {}", clock(first))).color(GOLD));
             }
             let hidden = route.sightings.values().filter(|s|s.hidden.is_some()).count();
-            ui.label(small(format!("{} landmarks seen · {hidden} last seen hidden · Dimmed markers do not confirm completion",route.landmarks.len())));
+            let near = route.sightings.values().filter(|s| s.nearby.is_some()).count();
+            let stale = route.sightings.values().filter(|s| s.stale).count();
+            ui.label(small(format!("{} seen · {near} approached · {hidden} hidden · {stale} uncertain after gaps · Completion unverified",route.landmarks.len())));
             ui.horizontal_wrapped(|ui| {
                 for (i, label) in labels.iter().enumerate() {
                     let first = route.landmarks.iter().filter(|(_, name)| *name == label)
