@@ -14,6 +14,10 @@ pub const TARGETS: [&str; 9] = [
 
 pub type Row = Map<String, Value>;
 
+pub(crate) fn limited(row: &Row) -> bool {
+    row.get("coverage").is_some_and(|v| v == "layout_only")
+}
+
 // A party size can establish shared resources, never a particular teammate.
 pub(crate) fn party(row: &Row) -> bool {
     row.get("party_run") == Some(&Value::Bool(true)) || crate::party::size(row).is_some()
@@ -272,6 +276,9 @@ fn score(row: &Row, owned: &[&str], name: &str, tier: u64) -> Option<(u16, &'sta
 
 // Evaluate only the currently open offer. Analytics arrive at confirmation.
 pub fn recommend(row: &Row) -> Option<Advice> {
+    if crate::coach::limited(row) {
+        return None;
+    }
     if row.get("skill_menu")?.as_u64()? != 1 {
         return None;
     }

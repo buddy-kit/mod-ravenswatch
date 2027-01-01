@@ -60,7 +60,7 @@ fn summaries(game: &Path) -> Vec<String> {
 
 fn detect() -> Result<Detected> {
     let game = crate::steam::windows_game(None)?;
-    let native = crate::bridge::compatibility::verified(&game.join("Ravenswatch.exe")).unwrap_or(false);
+    let native = matches!(crate::bridge::compatibility::detect(&game.join("Ravenswatch.exe")), Ok(crate::bridge::compatibility::Support::Full | crate::bridge::compatibility::Support::Limited));
     Ok(Detected {
         native,
         summaries: summaries(&game),

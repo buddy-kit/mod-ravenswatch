@@ -215,6 +215,9 @@ fn ranked_pick(row: &Row, ids: &[String]) -> Option<Advice> {
 }
 
 pub fn recommend(row: &Row) -> Option<Advice> {
+    if crate::coach::limited(row) {
+        return None;
+    }
     let n = |key: &str| row.get(key).and_then(Value::as_u64);
     let shop =
         n("shop") == Some(1) || row.get("selection_kind").and_then(Value::as_str) == Some("shop");

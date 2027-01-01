@@ -70,6 +70,9 @@ pub(crate) fn context(row: &Row) -> Option<&str> {
 
 // Older collectors also retain UI transitions in a rolling event buffer.
 pub fn classify(row: &Row) -> Screen {
+    if crate::coach::limited(row) {
+        return Screen::Blocked;
+    }
     let text = |k: &str| row.get(k).and_then(Value::as_str);
     let flag = |k: &str| row.get(k).and_then(Value::as_u64) == Some(1);
     if row.get("selection_blocked") == Some(&Value::Bool(true)) {

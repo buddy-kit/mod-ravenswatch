@@ -31,7 +31,7 @@ pub(super) struct Game {
 }
 
 impl Game {
-    pub fn open(exe: &Path) -> io::Result<Option<Self>> {
+    pub fn open(exe: &Path, support: super::compatibility::Support) -> io::Result<Option<Self>> {
         let exe = exe.canonicalize()?;
         let Some(window) = crate::hud::windows::find_game(&exe) else {
             return Ok(None);
@@ -54,7 +54,11 @@ impl Game {
         {
             return Ok(None);
         }
-        super::compatibility::require_supported(&exe)?;
+        if super::compatibility::require_supported(&exe)? != support {
+            return Err(io::Error::other(
+                "Game changed since launch. Restart Ravenswatch.",
+            ));
+        }
         let mut image: HMODULE = null_mut();
         let size = size_of::<HMODULE>() as u32;
         let mut needed = 0;

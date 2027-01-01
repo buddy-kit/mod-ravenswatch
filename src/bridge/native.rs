@@ -12,6 +12,7 @@ use std::{
 pub(super) struct Collector {
     pub(super) waiting: &'static str,
     exe: PathBuf,
+    support: super::compatibility::Support,
     journal: Journal,
     game: Option<Game>,
     reader: Reader,
@@ -29,10 +30,11 @@ pub(super) struct Collector {
 impl Collector {
     pub fn new(game: &Path, preferences: super::preferences::Preferences) -> Result<Self> {
         let exe = game.join("Ravenswatch.exe");
-        super::compatibility::require_supported(&exe)?;
+        let support = super::compatibility::require_supported(&exe)?;
         Ok(Self {
             waiting: "Waiting for game data",
             exe,
+            support,
             journal: Journal::new(game, SystemTime::now()),
             game: None,
             reader: Reader::default(),
@@ -88,7 +90,7 @@ impl Collector {
         }
         if self.game.is_none() {
             if self.attempts.is_multiple_of(16) {
-                self.game = Game::open(&self.exe)?;
+                self.game = Game::open(&self.exe, self.support)?;
                 if self.game.is_some() {
                     eprintln!("Bridge: verified game detected")
                 } else if self.attempts == 0 {
@@ -115,6 +117,7 @@ impl Collector {
                 row.insert("buddy_status".into(), "ready".into());
             }
             self.preferences.attach(&mut row);
+            self.support.attach(&mut row);
             return Ok(Snapshot::Fresh(row));
         }
         if !phase.playing {
@@ -174,7 +177,7 @@ impl Collector {
                 return Ok(Snapshot::Missing);
             }
             self.first = false;
-            if resumed {
+            if resumed && self.support == super::compatibility::Support::Full {
                 self.resume = crate::inventory::Checkpoint::local(anchor)
                     .filter(|cp| cp.native_opening(&row));
             }
@@ -185,6 +188,7 @@ impl Collector {
             cp.mark_resume(&mut row);
         }
         self.preferences.attach(&mut row);
+        self.support.attach(&mut row);
         self.hourglass.observe(&mut row, std::time::Instant::now());
         self.ending.observe(&row);
         Ok(Snapshot::Fresh(row))

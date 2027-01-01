@@ -16,6 +16,8 @@ The current release candidate is 0.8.0-rc2.
 
 ### Changed
 
+- **Desktop + In-game** — Keep recording and HUD stats when only executable resources or build metadata change. Pause advice and automatic backups until verified. A changed native layout still pauses live features.
+
 - **Desktop** — Show the Ravenswatch companion icon beside the title in the repository guide.
 
 ### Fixed
