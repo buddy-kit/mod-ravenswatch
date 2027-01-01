@@ -2,12 +2,15 @@ use super::*;
 
 const MORTAR: &str = "Destroy_Legendary_To_Damage";
 const MIRROR: &str = "Convert_Vitality_Into_AP";
+const EGG: &str = "AP_For_Dream_Shards_Stack";
+const OGRE: &str = "Damage_Per_Vitality";
 const GRASS: &str = "Temp_Dmg_Per_Health_Globe";
 
 #[derive(Default)]
 pub(super) struct Scenario {
     vitality: Option<u16>,
     orbs: Option<u16>,
+    spent_groups: Option<u16>,
     lucky: bool,
 }
 
@@ -36,6 +39,14 @@ impl Scenario {
         MIRROR => match self.vitality {
             Some(v)=>format!("+{:.1} DMG · +{:.1}% maximum health from Vitality instead of +{v}%",f32::from(v)*0.5,f32::from(v)*0.5),
             None=>"Each Vitality adds 0.5 DMG and 0.5% maximum health instead of 1%".into()
+        },
+        OGRE => match self.vitality {
+            Some(v) => format!("+{} DMG from {v} Vitality · full groups of 10", o.count.saturating_mul(u64::from(v / 10))),
+            None => format!("+{} DMG per 10 Vitality", o.count),
+        },
+        EGG => match self.spent_groups {
+            Some(n) => format!("+{} DMG from {} qualifying shards spent",o.count.saturating_mul(u64::from(n)),u32::from(n)*150),
+            None => format!("+{} DMG per 150 qualifying shards spent",o.count),
         },
         GRASS => match self.orbs{
             Some(n)=>format!("+{n} DMG · resets at Death’s Door"),
@@ -69,11 +80,14 @@ pub(super) fn show(ui: &mut Ui, input: &Input, m: &mut Planner) {
     }
     let s = &mut m.scenario;
     let mut fields = Vec::new();
-    if goals.iter().any(|o| o.id == MIRROR) {
+    if goals.iter().any(|o| o.id == MIRROR || o.id == OGRE) {
         fields.push(("Total Vitality (include bonuses)", &mut s.vitality));
     }
     if goals.iter().any(|o| o.id == GRASS) {
         fields.push(("Orbs since last Death’s Door", &mut s.orbs));
+    }
+    if goals.iter().any(|o| o.id == EGG) {
+        fields.push(("Shards spent · groups of 150", &mut s.spent_groups));
     }
     let lucky = fields.len();
     m.cursor = (m.cursor as i32 + input.row).rem_euclid(lucky as i32 + 1) as usize;
@@ -159,7 +173,17 @@ fn assumptions_are_optional_and_consumption_is_order_independent() {
     assert!(!s.effect(&grail, false).contains("inactive"));
     assert!(s.effect(&goal(GRASS, 1), false).contains("per healing orb"));
     s.orbs = Some(0);
+    assert!(s.effect(&goal(OGRE, 2), false).starts_with("+2 DMG per"));
+    assert!(s.effect(&goal(EGG, 2), false).starts_with("+2 DMG per"));
+    s.spent_groups = Some(4);
+    assert!(
+        s.effect(&goal(EGG, 2), false)
+            .starts_with("+8 DMG from 600")
+    );
+    s.vitality = Some(9);
+    assert!(s.effect(&goal(OGRE, 2), false).starts_with("+0 DMG from"));
     s.vitality = Some(31);
+    assert!(s.effect(&goal(OGRE, 2), false).starts_with("+6 DMG from"));
     assert!(s.effect(&goal(GRASS, 1), false).starts_with("+0 DMG"));
     assert!(
         s.effect(&goal(MIRROR, 1), false)

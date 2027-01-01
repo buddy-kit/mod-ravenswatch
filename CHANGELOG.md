@@ -6,6 +6,8 @@ The current release candidate is 0.8.0-rc3.
 
 ### Added
 
+- **Desktop** — Explore Ogre Blood and Golden Egg damage in Build effects using total Vitality and completed groups of 150 shards spent. Leave inputs unknown to see each rule without an assumed total.
+
 - **Desktop + In-game** — Enable Collection alerts in overlay settings for a three-second notice when a new set completes during quiet gameplay. Alerts start off and skip existing sets on resume.
 
 - **Desktop** — Show game compatibility warnings for paired gaming devices and partial recordings. Distinguish an unreadable executable from an unsupported patch in the Windows launcher.
