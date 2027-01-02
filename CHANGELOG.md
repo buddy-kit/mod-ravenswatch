@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop** — Run History and the private web viewer keep the original play date after a recording is copied or synced. New recordings store the start time in UTC. Older files use the local date in their original filename when available.
+
 ## [0.8.1-rc2] - 2027-01-02
 
 This preview syncs saved builds across personal devices and lets friends follow co-op runs. Update both ends to this preview and Buddy 0.4.2-rc3.

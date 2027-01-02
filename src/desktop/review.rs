@@ -799,7 +799,13 @@ fn load_file(
     let live = name.ends_with(".jsonl");
     let mut input = library::reader(path)?;
     let mut hash = blake3::Hasher::new();
-    let mut state = Progress::default();
+    // Legacy names carry local wall time without a timezone.
+    let mut state = Progress {
+        started: library::continuity::local_start(&id)
+            .and_then(|date| date.and_local_timezone(Local).earliest())
+            .map(SystemTime::from),
+        ..Default::default()
+    };
     let mut remaining = MAX_RECORDING_BYTES;
     // A remote cache refresh replaces the file. Verify the previously parsed
     // bytes before reusing player identity, roll evidence or the game clock.
@@ -869,6 +875,7 @@ struct Tail {
 
 #[derive(Default)]
 struct Progress {
+    started: Option<SystemTime>,
     runs: Vec<Run>,
     current: Option<Run>,
     player: heroes::Player,
@@ -886,6 +893,13 @@ struct Progress {
 
 impl Progress {
     fn ingest(&mut self, ev: Event, base: &impl Fn(u64) -> Run) {
+        if self.number == 1
+            && let Some(start) = ev.started_at_unix_ms
+            && (0..253_402_300_800_000).contains(&start) // UTC through year 9999
+        {
+            self.started = SystemTime::UNIX_EPOCH
+                .checked_add(std::time::Duration::from_millis(start as u64));
+        }
         self.end = ev.elapsed_ms;
         let Snapshot::Fresh(mut row) = ev.snapshot else {
             self.theft = Default::default();
@@ -1024,6 +1038,7 @@ impl Progress {
     // the live accumulator in wall-clock time until the next sample.
     fn preview(&self, modified: SystemTime) -> Vec<Arc<Run>> {
         Self {
+            started: self.started,
             current: self.current.clone(),
             legacy: self.legacy.clone(),
             timer: self.timer.clone(),
@@ -1046,9 +1061,11 @@ impl Progress {
             timer.finish(&mut run);
             runs.push(run);
         }
-        let start = modified
-            .checked_sub(std::time::Duration::from_millis(end))
-            .unwrap_or(modified);
+        let start = self.started.unwrap_or_else(|| {
+            modified
+                .checked_sub(std::time::Duration::from_millis(end))
+                .unwrap_or(modified)
+        });
         runs.into_iter()
             .map(|mut run| {
                 run.when = start
@@ -3030,6 +3047,31 @@ mod tests {
                 ("Wild Waltz".into(), "Ultimate".into())
             ]
         );
+    }
+
+    #[test]
+    fn synced_recording_dates_survive_new_file_times() {
+        let tmp = library::tests::Temp::new();
+        let path = tmp.recordings().join("run-20250822-110500-123456.jsonl");
+        let body = [0, 3000].map(|elapsed_ms| json!({
+            "version":1,"elapsed_ms":elapsed_ms,
+            "snapshot":{"status":"fresh","data":{"level":2,"hp":42}}
+        }));
+        let encode = |rows: &[Value]| {
+            rows.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")
+        };
+        let copied = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1800000000);
+        let date = |p: &Path| super::load(p, copied).unwrap()[0].when;
+        let archive = path.with_extension("jsonl.zst");
+        std::fs::write(&archive, zstd::encode_all(encode(&body).as_bytes(), 1).unwrap()).unwrap();
+        assert_eq!(date(&archive).format("%F %T%.6f").to_string(), "2025-08-22 11:05:00.123456");
+        let legacy = tmp.recordings().join("legacy.jsonl");
+        std::fs::write(&legacy, encode(&body)).unwrap();
+        assert_eq!(date(&legacy).timestamp(), 1799999997);
+        let mut stamped = body;
+        stamped[0]["started_at_unix_ms"] = json!(1740000000123i64);
+        std::fs::write(&path, encode(&stamped)).unwrap();
+        assert_eq!(date(&path).timestamp_millis(), 1740000000123);
     }
 
     #[test]

@@ -203,13 +203,7 @@ fn restart_gap(prev: &Run, next: &Run) -> Option<(u64, u64)> {
     {
         return None;
     }
-    let stamp = |path: &Path| {
-        chrono::NaiveDateTime::parse_from_str(
-            continuity::id(path)?.strip_prefix("run-")?,
-            "%Y%m%d-%H%M%S-%6f",
-        )
-        .ok()
-    };
+    let stamp = |path: &Path| continuity::local_start(continuity::id(path)?);
     let wall_delta = (stamp(&next.file)? - stamp(&prev.file)?).num_milliseconds();
     let wall_gap =
         wall_delta.checked_sub(i64::try_from(prev.wall_ms.saturating_add(prev.offset)).ok()?)?;

@@ -159,8 +159,10 @@ fn archive_list_opens_a_review_without_exposing_files() -> crate::Result<()> {
     assert!(!list.to_string().contains(file));
     let entry = &list["runs"][0];
     assert_eq!(entry["frames"].as_array().unwrap().len(), 1);
+    assert!(entry["when"].as_str().unwrap().starts_with("2027-01-01T13:00:01.123456"));
     let review = index.review(entry["id"].as_str().unwrap())?;
     assert!(!review.to_string().contains(file));
+    assert_eq!(review["run"]["when"], entry["when"]);
     assert!(review["run"]["frames"].as_array().unwrap().len() > 1);
     assert!(index.review("../").is_err());
     Ok(())
