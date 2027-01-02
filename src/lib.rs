@@ -256,6 +256,8 @@ enum Command {
 #[derive(Serialize, Deserialize)]
 struct Event {
     version: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    started_at_unix_ms: Option<i64>,
     elapsed_ms: u64,
     snapshot: Snapshot,
 }
@@ -287,9 +289,13 @@ impl Event {
         sample: Option<Snapshot>,
     ) -> Option<Self> {
         let snapshot = sample.filter(|s| previous.as_ref() != Some(s))?;
+        let elapsed_ms = start.elapsed().as_millis() as u64;
         Some(Self {
             version: 1,
-            elapsed_ms: start.elapsed().as_millis() as u64,
+            started_at_unix_ms: previous.is_none().then(|| {
+                chrono::Utc::now().timestamp_millis() - elapsed_ms as i64
+            }),
+            elapsed_ms,
             snapshot,
         })
     }

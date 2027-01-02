@@ -112,8 +112,12 @@ pub fn id(path: &Path) -> Option<&str> {
     let id = name
         .strip_suffix(".jsonl.zst")
         .or_else(|| name.strip_suffix(".jsonl"))?;
-    chrono::NaiveDateTime::parse_from_str(id.strip_prefix("run-")?, "%Y%m%d-%H%M%S-%6f").ok()?;
+    local_start(id)?;
     Some(id)
+}
+
+pub(crate) fn local_start(id: &str) -> Option<chrono::NaiveDateTime> {
+    chrono::NaiveDateTime::parse_from_str(id.strip_prefix("run-")?, "%Y%m%d-%H%M%S-%6f").ok()
 }
 
 // Only legacy archives require scanning past the opening row.

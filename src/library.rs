@@ -288,6 +288,7 @@ impl Session {
             }
             Event {
                 version: 1,
+                started_at_unix_ms: None,
                 elapsed_ms,
                 snapshot,
             }
@@ -730,6 +731,15 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn only_the_first_sample_carries_the_recording_start() {
+        let start = Instant::now();
+        let first = Event::changed(start, &None, Some(Snapshot::Inactive)).unwrap();
+        assert!(first.started_at_unix_ms.is_some());
+        let next = Event::changed(start, &Some(first.snapshot), Some(Snapshot::Missing)).unwrap();
+        assert!(serde_json::to_value(next).unwrap().get("started_at_unix_ms").is_none());
+    }
+
+    #[test]
     fn party_clock_thinning_preserves_edges_health_and_final_sample() {
         let tmp = Temp::new();
         fs::create_dir(tmp.0.join("recordings")).unwrap();
@@ -740,6 +750,7 @@ pub(crate) mod tests {
             session
                 .record(Event {
                     version: 1,
+                    started_at_unix_ms: None,
                     elapsed_ms: t,
                     snapshot: Snapshot::Fresh(row.as_object().unwrap().clone()),
                 })
@@ -766,6 +777,7 @@ pub(crate) mod tests {
             .clone();
         let menu = || Event {
             version: 1,
+            started_at_unix_ms: None,
             elapsed_ms: 0,
             snapshot: Snapshot::Fresh(json!({"buddy_status":"ready"}).as_object().unwrap().clone()),
         };
@@ -844,6 +856,7 @@ pub(crate) mod tests {
             .close(
                 Event {
                     version: 1,
+                    started_at_unix_ms: None,
                     elapsed_ms: 123,
                     snapshot: Snapshot::Fresh(menu),
                 },
